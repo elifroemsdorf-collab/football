@@ -1,0 +1,115 @@
+import { W, H, YS } from './render.js';
+
+const KEYMAP = { w: 'w', a: 'a', s: 's', d: 'd', arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd' };
+
+// Turns keyboard and mouse into key state + "intents" for the game.
+export class Input {
+  constructor(canvas, renderer, getSnap, getMe) {
+    this.canvas = canvas;
+    this.r = renderer;
+    this.getSnap = getSnap;
+    this.getMe = getMe;
+    this.keys = { w: false, a: false, s: false, d: false };
+    this.intents = [];
+    this.drag = null;
+    this.localAim = null;
+    this.onKeys = null;
+
+    this._kd = (e) => this.key(e, true);
+    this._ku = (e) => this.key(e, false);
+    this._blur = () => { for (const k in this.keys) this.keys[k] = false; this.onKeys && this.onKeys(this.keys); };
+    this._pd = (e) => this.down(e);
+    this._pm = (e) => this.move(e);
+    this._pu = (e) => this.up(e);
+    window.addEventListener('keydown', this._kd);
+    window.addEventListener('keyup', this._ku);
+    window.addEventListener('blur', this._blur);
+    canvas.addEventListener('pointerdown', this._pd);
+    window.addEventListener('pointermove', this._pm);
+    window.addEventListener('pointerup', this._pu);
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._kd);
+    window.removeEventListener('keyup', this._ku);
+    window.removeEventListener('blur', this._blur);
+    this.canvas.removeEventListener('pointerdown', this._pd);
+    window.removeEventListener('pointermove', this._pm);
+    window.removeEventListener('pointerup', this._pu);
+  }
+
+  push(intent) { this.intents.push(intent); }
+  drain() { const out = this.intents; this.intents = []; return out; }
+
+  key(e, isDown) {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const k = e.key.toLowerCase();
+    if (KEYMAP[k]) {
+      e.preventDefault();
+      const name = KEYMAP[k];
+      if (this.keys[name] !== isDown) {
+        this.keys[name] = isDown;
+        this.onKeys && this.onKeys({ ...this.keys });
+      }
+    } else if (k === 'q' && isDown && !e.repeat) {
+      this.push({ type: 'cycle' });
+    } else if (k === ' ' && isDown) {
+      e.preventDefault();
+      if (!e.repeat) this.push({ type: 'snap' });
+    }
+  }
+
+  canvasPos(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: ((e.clientX - rect.left) * W) / rect.width, y: ((e.clientY - rect.top) * H) / rect.height };
+  }
+
+  hit(i, pos) {
+    const p = this.r.playerScreen(i);
+    if (!p) return false;
+    return Math.hypot(pos.x - p.sx, pos.y - (p.sy - 14)) < 28;
+  }
+
+  down(e) {
+    const s = this.getSnap();
+    const me = this.getMe();
+    if (!s || s.o !== me) return;
+    const pos = this.canvasPos(e);
+    if (s.ph === 'presnap') {
+      if (this.hit(1, pos)) { this.push({ type: 'handoff' }); return; }
+      if (this.hit(0, pos)) this.startDrag(pos);
+    } else if (s.ph === 'live' && s.ty === 'pass' && s.b.st === 'held' && s.b.c === 0) {
+      if (this.hit(0, pos)) this.startDrag(pos);
+    }
+  }
+
+  startDrag(pos) {
+    this.drag = { x0: pos.x, y0: pos.y };
+    this.localAim = { power: 0, dy: 0 };
+    this.push({ type: 'aimStart' });
+  }
+
+  aimFrom(e) {
+    const pos = this.canvasPos(e);
+    const back = this.drag.x0 - pos.x;
+    const power = Math.max(0, Math.min(1, back / 240));
+    const dy = ((pos.y - this.drag.y0) / YS) * 1.8;
+    return { power, dy: Math.max(-50, Math.min(50, dy)) };
+  }
+
+  move(e) {
+    if (!this.drag) return;
+    const aim = this.aimFrom(e);
+    this.localAim = aim;
+    this.push({ type: 'aim', ...aim });
+  }
+
+  up(e) {
+    if (!this.drag) return;
+    const aim = this.aimFrom(e);
+    this.drag = null;
+    this.localAim = null;
+    this.push({ type: 'throw', ...aim });
+  }
+}

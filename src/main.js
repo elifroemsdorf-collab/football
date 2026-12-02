@@ -1,0 +1,334 @@
+import './style.css';
+import { sb, configured, usernameToEmail, USERNAME_RE } from './supabase.js';
+import { JERSEY_COLORS, COLOR_ORDER, formatRank } from './constants.js';
+import { Renderer } from './game/render.js';
+import { startMatch } from './game/match.js';
+
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let profile = null;   // { id, username, display_name, rank, jersey_color, is_admin }
+let current = null;   // cleanup for the active screen
+const LOCAL_KEY = 'gridiron-rank-offline-profile';
+
+function setScreen(html, cls = '') {
+  if (current) { try { current(); } catch (_) { /* ignore */ } current = null; }
+  app.className = cls;
+  app.innerHTML = html;
+}
+
+function go(path) {
+  if (location.pathname !== path) history.pushState({}, '', path);
+  route();
+}
+window.addEventListener('popstate', () => route());
+
+// ------------------------------------------------------------------ boot
+async function boot() {
+  try { await document.fonts.load('16px "Press Start 2P"'); } catch (_) { /* ignore */ }
+  if (!configured) {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+    profile = saved || { id: 'offline', username: 'player', display_name: 'PLAYER', rank: 1, jersey_color: 'blue', is_admin: false };
+    return route();
+  }
+  const { data } = await sb.auth.getSession();
+  if (data.session) await loadProfile(data.session.user.id);
+  route();
+}
+
+async function loadProfile(id) {
+  const { data, error } = await sb.from('profiles').select('*').eq('id', id).single();
+  if (error) { profile = null; return; }
+  profile = data;
+}
+
+function route() {
+  if (configured && !profile) return authScreen();
+  if (location.pathname === '/admin') return adminScreen();
+  menuScreen();
+}
+
+// ------------------------------------------------------------------ auth
+function authScreen() {
+  setScreen(`
+    <div class="screen center">
+      <div class="logo">GRIDIRON<br>RANK</div>
+      <form class="card auth" autocomplete="on">
+        <label>USERNAME<input name="u" maxlength="16" autocomplete="username" required></label>
+        <label>PASSWORD<input name="p" type="password" minlength="6" autocomplete="current-password" required></label>
+        <p class="err"></p>
+        <div class="row">
+          <button class="btn" type="submit" data-act="login">LOG IN</button>
+          <button class="btn alt" type="button" data-act="signup">SIGN UP</button>
+        </div>
+        <p class="dim small">EVERYONE STARTS AT RANK 1. WIN GAMES TO TAKE RANK FROM OTHER PLAYERS.</p>
+      </form>
+    </div>`);
+  const form = app.querySelector('form');
+  const err = app.querySelector('.err');
+  const submit = async (act) => {
+    err.textContent = '';
+    const u = form.u.value.trim();
+    const p = form.p.value;
+    if (!USERNAME_RE.test(u)) { err.textContent = 'USERNAME: 3-16 LETTERS, NUMBERS OR _'; return; }
+    if (p.length < 6) { err.textContent = 'PASSWORD: AT LEAST 6 CHARACTERS'; return; }
+    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      if (act === 'signup') {
+        const { data, error } = await sb.auth.signUp({ email: usernameToEmail(u), password: p, options: { data: { username: u } } });
+        if (error) throw error;
+        if (!data.session) throw new Error('ACCOUNT CREATED, BUT "CONFIRM EMAIL" IS ON IN SUPABASE. TURN IT OFF (SEE README), THEN LOG IN.');
+        await loadProfile(data.user.id);
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email: usernameToEmail(u), password: p });
+        if (error) throw error;
+        await loadProfile(data.user.id);
+      }
+      if (!profile) throw new Error('COULD NOT LOAD YOUR PROFILE. DID YOU RUN supabase/schema.sql?');
+      route();
+    } catch (e) {
+      let m = (e && e.message) || 'SOMETHING WENT WRONG';
+      if (/invalid login/i.test(m)) m = 'WRONG USERNAME OR PASSWORD';
+      if (/already registered|already exists/i.test(m)) m = 'THAT USERNAME IS TAKEN';
+      err.textContent = m.toUpperCase();
+    } finally {
+      form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); submit('login'); });
+  app.querySelector('[data-act=signup]').addEventListener('click', () => {
+    if (form.reportValidity()) submit('signup');
+  });
+}
+
+// ------------------------------------------------------------------ menu
+async function menuScreen() {
+  if (configured && profile) {
+    // Refresh rank (it may have changed in another game)
+    const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
+    if (data) profile = data;
+  }
+  setScreen(`
+    <div class="screen menu">
+      <div class="topline">
+        <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
+        ${configured ? '' : '<span class="dim small">OFFLINE MODE · ONLINE PLAY NOT SET UP</span>'}
+      </div>
+      <div class="rank-num" title="Your rank">${formatRank(profile.rank)}</div>
+      <nav class="menu-buttons">
+        <button class="btn big" data-go="play">PLAY</button>
+        <div class="row">
+          <button class="btn small" data-go="settings">SETTINGS</button>
+          <button class="btn small" data-go="suggest">SUGGESTIONS</button>
+          ${profile.is_admin ? '<button class="btn small" data-go="admin">INBOX</button>' : ''}
+          ${configured ? '<button class="btn small ghost" data-go="logout">LOG OUT</button>' : ''}
+        </div>
+      </nav>
+    </div>`, 'black');
+  app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
+  app.querySelector('[data-go=settings]').onclick = settingsScreen;
+  app.querySelector('[data-go=suggest]').onclick = suggestScreen;
+  const admin = app.querySelector('[data-go=admin]');
+  if (admin) admin.onclick = () => go('/admin');
+  const lo = app.querySelector('[data-go=logout]');
+  if (lo) lo.onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
+}
+
+// ------------------------------------------------------------------ settings
+function settingsScreen() {
+  let color = profile.jersey_color;
+  setScreen(`
+    <div class="screen center">
+      <div class="card settings">
+        <h2>SETTINGS</h2>
+        <label>NAME SHOWN IN GAME<input name="n" maxlength="16" value="${esc(profile.display_name)}"></label>
+        <p class="label">JERSEY COLOR</p>
+        <div class="preview-row">
+          <canvas class="preview" width="120" height="140"></canvas>
+          <div class="swatches">
+            ${COLOR_ORDER.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" title="${c}" style="background:${JERSEY_COLORS[c]}"></button>`).join('')}
+          </div>
+        </div>
+        <p class="dim small">EXCLUSIVE COLORS & PATTERNS COMING SOON.</p>
+        <p class="err"></p>
+        <div class="row">
+          <button class="btn save">SAVE</button>
+          <button class="btn ghost back">BACK</button>
+        </div>
+      </div>
+    </div>`);
+  const pv = app.querySelector('.preview');
+  const draw = () => {
+    const ctx = pv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pv.width, pv.height);
+    ctx.setTransform(4, 0, 0, 4, 0, 0);
+    Renderer.prototype.drawPlayer.call({ x: ctx }, 15, 33, JERSEY_COLORS[color], 1, false, 0, 0);
+  };
+  draw();
+  app.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
+    color = b.dataset.c;
+    app.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === b));
+    draw();
+  }));
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.save').onclick = async () => {
+    const name = app.querySelector('[name=n]').value.trim();
+    const err = app.querySelector('.err');
+    if (!name || name.length > 16) { err.textContent = 'NAME: 1-16 CHARACTERS'; return; }
+    if (!configured) {
+      profile = { ...profile, display_name: name, jersey_color: color };
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
+      return menuScreen();
+    }
+    const { error } = await sb.from('profiles').update({ display_name: name, jersey_color: color }).eq('id', profile.id);
+    if (error) { err.textContent = error.message.toUpperCase(); return; }
+    profile = { ...profile, display_name: name, jersey_color: color };
+    menuScreen();
+  };
+}
+
+// ------------------------------------------------------------------ suggestions
+function suggestScreen() {
+  setScreen(`
+    <div class="screen center">
+      <div class="card suggest">
+        <h2>SUGGESTIONS</h2>
+        <p class="dim small">WHAT SHOULD BE ADDED NEXT? THE DEVELOPER READS EVERY ONE.</p>
+        <textarea maxlength="1000" rows="6" placeholder="Your idea..."></textarea>
+        <p class="err"></p>
+        <div class="row">
+          <button class="btn send">SEND</button>
+          <button class="btn ghost back">BACK</button>
+        </div>
+      </div>
+    </div>`);
+  const ta = app.querySelector('textarea');
+  const err = app.querySelector('.err');
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.send').onclick = async (e) => {
+    const body = ta.value.trim();
+    if (!body) { err.textContent = 'TYPE A SUGGESTION FIRST'; return; }
+    if (!configured) { err.textContent = 'SUGGESTIONS NEED ONLINE MODE (SEE README)'; return; }
+    e.target.disabled = true;
+    const { error } = await sb.from('suggestions').insert({ body, user_id: profile.id });
+    e.target.disabled = false;
+    if (error) { err.textContent = error.message.toUpperCase(); return; }
+    ta.value = '';
+    err.className = 'ok';
+    err.textContent = 'SENT! THANK YOU.';
+  };
+}
+
+// ------------------------------------------------------------------ admin
+async function adminScreen() {
+  if (!profile || !profile.is_admin) {
+    setScreen(`<div class="screen center"><div class="card"><h2>NOT ALLOWED</h2><p class="dim small">THIS PAGE IS ONLY FOR THE GAME'S OWNER.</p><div class="row"><button class="btn back">MENU</button></div></div></div>`);
+    app.querySelector('.back').onclick = () => go('/');
+    return;
+  }
+  setScreen(`<div class="screen admin"><div class="admin-head"><h2>SUGGESTIONS INBOX</h2><button class="btn small back">MENU</button></div><div class="list"><p class="dim">LOADING...</p></div></div>`);
+  app.querySelector('.back').onclick = () => go('/');
+  const list = app.querySelector('.list');
+  const { data, error } = await sb.from('suggestions').select('id, body, created_at, profiles(username, display_name)').order('created_at', { ascending: false });
+  if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  if (!data.length) { list.innerHTML = '<p class="dim">NO SUGGESTIONS YET.</p>'; return; }
+  list.innerHTML = data.map((s) => `
+    <div class="sugg" data-id="${s.id}">
+      <div class="meta">${esc(s.profiles?.username || 'deleted user')} · ${new Date(s.created_at).toLocaleString()}</div>
+      <div class="body">${esc(s.body)}</div>
+      <button class="btn small ghost del">DELETE</button>
+    </div>`).join('');
+  list.querySelectorAll('.del').forEach((b) => b.addEventListener('click', async () => {
+    const row = b.closest('.sugg');
+    const { error: e } = await sb.from('suggestions').delete().eq('id', row.dataset.id);
+    if (!e) row.remove();
+  }));
+}
+
+// ------------------------------------------------------------------ queue + games
+function queueScreen() {
+  const started = Date.now();
+  let stopped = false;
+  let poll = null, tick = null;
+  setScreen(`
+    <div class="screen center black">
+      <div class="queue">
+        <div class="dots">FINDING OPPONENT</div>
+        <div class="elapsed">0:00</div>
+        <p class="dim small">WAITING FOR ANOTHER PLAYER TO PRESS PLAY</p>
+        <div class="ai-offer hidden">
+          <p class="small">NO ONE YET. KEEP WAITING OR PRACTICE AGAINST THE COMPUTER.</p>
+          <button class="btn ai">PLAY AI (PRACTICE · NO RANK)</button>
+        </div>
+        <button class="btn ghost cancel">CANCEL</button>
+        <p class="err"></p>
+      </div>
+    </div>`, 'black');
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(poll); clearInterval(tick);
+    window.removeEventListener('beforeunload', leave);
+  };
+  const leave = () => { sb.rpc('leave_queue').then(() => {}, () => {}); };
+  window.addEventListener('beforeunload', leave);
+  current = () => { if (!stopped) { stop(); leave(); } };
+
+  tick = setInterval(() => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    const el = app.querySelector('.elapsed');
+    if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (s >= 30) app.querySelector('.ai-offer')?.classList.remove('hidden');
+  }, 250);
+
+  const check = async () => {
+    if (stopped) return;
+    const { data, error } = await sb.rpc('find_match');
+    if (stopped) return;
+    if (error) { app.querySelector('.err').textContent = error.message.toUpperCase(); return; }
+    if (data) { stop(); await joinMatch(data); }
+  };
+  check();
+  poll = setInterval(check, 1500);
+
+  app.querySelector('.cancel').onclick = () => { stop(); leave(); menuScreen(); };
+  app.querySelector('.ai').onclick = () => { stop(); leave(); playAI(); };
+}
+
+async function joinMatch(matchId) {
+  const { data: m, error } = await sb.from('matches').select('*').eq('id', matchId).single();
+  if (error || !m) { alertScreen('COULD NOT JOIN THE MATCH'); return; }
+  const oppId = m.p1 === profile.id ? m.p2 : m.p1;
+  const { data: opp } = await sb.from('profiles').select('id, display_name, jersey_color, rank').eq('id', oppId).single();
+  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, rank: profile.rank };
+  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', rank: opp?.rank };
+  setScreen('<div class="game-root"></div>', 'black');
+  const root = app.querySelector('.game-root');
+  const h = startMatch(root, { mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, onExit: () => { current = null; menuScreen(); } });
+  current = h.cleanup;
+}
+
+function playAI() {
+  const mine = profile.jersey_color;
+  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black'));
+  const cpuColor = options[Math.floor(Math.random() * options.length)];
+  setScreen('<div class="game-root"></div>', 'black');
+  const root = app.querySelector('.game-root');
+  const h = startMatch(root, {
+    mode: 'ai',
+    me: { id: profile.id, name: profile.display_name, color: mine, rank: profile.rank },
+    opp: { id: 'cpu', name: 'CPU', color: cpuColor },
+    onExit: () => { current = null; menuScreen(); },
+  });
+  current = h.cleanup;
+  window.__match = h; // handy for debugging in the console
+}
+
+function alertScreen(msg) {
+  setScreen(`<div class="screen center"><div class="card"><h2>${esc(msg)}</h2><div class="row"><button class="btn back">MENU</button></div></div></div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+}
+
+boot();

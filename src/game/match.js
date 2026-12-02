@@ -1,0 +1,325 @@
+// Runs one game: local vs AI, or online (host simulates, guest mirrors).
+import { Game } from './engine.js';
+import { Renderer } from './render.js';
+import { Input } from './input.js';
+import { resolveColors, formatRank } from '../constants.js';
+
+const SEND_MS = 70;      // host → guest state rate (~14/s)
+const HEARTBEAT_MS = 5000;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function startMatch(root, opts) {
+  const { mode, sb, matchId, onExit } = opts;
+  const online = mode === 'pvp';
+  const isHost = !online || opts.isHost;
+  const me = opts.me, opp = opts.opp;
+  const mySide = isHost ? 'A' : 'B';
+  const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
+  const [ca, cb] = resolveColors(hostP.color, guestP.color);
+  const teams = { A: { name: hostP.name, color: ca }, B: { name: guestP.name, color: cb } };
+
+  root.innerHTML = `
+    <div class="game-wrap">
+      <div class="stage">
+        <canvas></canvas>
+        <div class="overlay hidden"></div>
+        <div class="netstatus hidden"></div>
+      </div>
+      <div class="game-bar">
+        <span class="mode-tag">${online ? 'RANKED MATCH' : 'PRACTICE VS AI · NO RANK CHANGE'}</span>
+        <button class="btn small quit">QUIT</button>
+      </div>
+    </div>`;
+  const canvas = root.querySelector('canvas');
+  const overlay = root.querySelector('.overlay');
+  const netEl = root.querySelector('.netstatus');
+  const quitBtn = root.querySelector('.quit');
+
+  const renderer = new Renderer(canvas, { smooth: !isHost });
+  let snap = null;
+  const input = new Input(canvas, renderer, () => snap, () => mySide);
+
+  let game = null;
+  if (isHost) {
+    game = new Game({ teams, aiSide: online ? null : 'B' });
+    snap = game.snapshot();
+  }
+
+  let alive = true;
+  let ended = false;
+  let channel = null;
+  const guestIn = { keys: {}, intents: [] };
+  let lastHeard = performance.now();
+  let opponentConnected = !online;
+  let timers = [];
+
+  // ------------------------------------------------------------ networking
+  function send(event, payload) {
+    if (channel) channel.send({ type: 'broadcast', event, payload }).catch(() => {});
+  }
+
+  if (online) {
+    channel = sb.channel(`match-${matchId}`, { config: { broadcast: { self: false } } });
+    const heard = () => { lastHeard = performance.now(); opponentConnected = true; };
+    if (isHost) {
+      channel.on('broadcast', { event: 'k' }, ({ payload }) => { heard(); guestIn.keys = payload || {}; });
+      channel.on('broadcast', { event: 'i' }, ({ payload }) => { heard(); if (Array.isArray(payload)) guestIn.intents.push(...payload.slice(0, 20)); });
+      channel.on('broadcast', { event: 'ping' }, heard);
+    } else {
+      channel.on('broadcast', { event: 's' }, ({ payload }) => { heard(); snap = payload; });
+      channel.on('broadcast', { event: 'result' }, ({ payload }) => { heard(); showResult(payload); });
+    }
+    channel.on('broadcast', { event: 'quit' }, () => { heard(); opponentQuit(); });
+    channel.subscribe();
+
+    if (!isHost) {
+      input.onKeys = (k) => send('k', k);
+      timers.push(setInterval(() => { send('ping', 1); send('k', input.keys); }, 1000));
+    } else {
+      timers.push(setInterval(() => send('ping', 1), 1000));
+    }
+    const beat = () => {
+      const args = { mid: matchId };
+      if (isHost && game) { args.s1 = game.score.A; args.s2 = game.score.B; }
+      sb.rpc('match_heartbeat', args).then(() => {}, () => {});
+    };
+    beat();
+    timers.push(setInterval(beat, HEARTBEAT_MS));
+    timers.push(setInterval(checkConnection, 1000));
+  }
+
+  let forfeitTry = 0;
+  function checkConnection() {
+    if (ended) return;
+    const silent = (performance.now() - lastHeard) / 1000;
+    if (!opponentConnected) {
+      netEl.textContent = 'WAITING FOR OPPONENT TO CONNECT...';
+      netEl.classList.remove('hidden');
+    } else if (silent > 4) {
+      netEl.textContent = `OPPONENT CONNECTION LOST... ${silent > 22 ? 'CLAIMING WIN' : Math.ceil(22 - silent) + 's'}`;
+      netEl.classList.remove('hidden');
+    } else netEl.classList.add('hidden');
+
+    if (silent > 22 && performance.now() - forfeitTry > 5000) {
+      forfeitTry = performance.now();
+      sb.rpc('claim_forfeit', { mid: matchId }).then(({ data, error }) => {
+        if (!error && data) showResult(data, 'OPPONENT LEFT THE GAME');
+      });
+    }
+  }
+
+  async function opponentQuit() {
+    if (ended) return;
+    const res = await fetchResult();
+    showResult(res, 'OPPONENT QUIT');
+  }
+
+  async function fetchResult() {
+    const { data } = await sb.from('matches').select('*').eq('id', matchId).single();
+    if (!data) return null;
+    const ids = [data.p1, data.p2];
+    const { data: profs } = await sb.from('profiles').select('id, rank').in('id', ids);
+    const rankOf = (id) => (profs || []).find((p) => p.id === id)?.rank;
+    return { winner: data.winner, amount: data.rank_moved || 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2) };
+  }
+
+  // ------------------------------------------------------------ quit
+  let quitArmed = false;
+  quitBtn.addEventListener('click', async () => {
+    if (ended) return exit();
+    if (!quitArmed) {
+      quitArmed = true;
+      quitBtn.textContent = online ? 'CLICK AGAIN: QUIT = LOSS' : 'CLICK AGAIN TO QUIT';
+      setTimeout(() => { quitArmed = false; if (!ended) quitBtn.textContent = 'QUIT'; }, 3000);
+      return;
+    }
+    if (!online) return exit();
+    ended = true;
+    send('quit', 1);
+    await sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
+    exit();
+  });
+
+  // ------------------------------------------------------------ overlay
+  let overlayKey = '';
+  function setOverlay(key, html, bind) {
+    if (key === overlayKey) return;
+    overlayKey = key;
+    if (!html) { overlay.classList.add('hidden'); overlay.innerHTML = ''; return; }
+    overlay.innerHTML = html;
+    overlay.classList.remove('hidden');
+    if (bind) bind(overlay);
+  }
+  const intentBtn = (el, sel, intent) => el.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => {
+    input.push({ ...intent, v: b.dataset.v });
+    el.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+  }));
+
+  function updateOverlay(s) {
+    if (ended) return;
+    if (!s) return setOverlay('none', '');
+    const name = (side) => esc(s.t[side].name);
+    switch (s.ph) {
+      case 'toss_call':
+        if (s.toss.caller === mySide) {
+          return setOverlay('call-me', `<div class="panel"><h2>COIN TOSS</h2><p>CALL IT!</p>
+            <div class="row"><button class="btn" data-v="heads">HEADS</button><button class="btn" data-v="tails">TAILS</button></div></div>`,
+          (el) => intentBtn(el, 'button', { type: 'call' }));
+        }
+        return setOverlay('call-wait', `<div class="panel"><h2>COIN TOSS</h2><p>${name(s.toss.caller)} IS CALLING HEADS OR TAILS...</p></div>`);
+      case 'toss_result': {
+        const flipping = s.pt < 1.4;
+        const key = flipping ? 'flip' : 'flipped';
+        const face = flipping ? '' : s.toss.result.toUpperCase();
+        return setOverlay(key, `<div class="panel"><h2>COIN TOSS</h2>
+          <div class="coin ${flipping ? 'spin' : ''}">${flipping ? '?' : face[0]}</div>
+          <p>${name(s.toss.caller)} CALLED ${s.toss.call.toUpperCase()}</p>
+          ${flipping ? '<p>&nbsp;</p>' : `<p class="hi">IT'S ${face}! ${s.toss.winner === mySide ? 'YOU WIN' : name(s.toss.winner) + ' WINS'} THE TOSS</p>`}</div>`);
+      }
+      case 'toss_choose':
+        if (s.toss.winner === mySide) {
+          return setOverlay('choose-me', `<div class="panel"><h2>YOU WON THE TOSS</h2><p>CHOOSE YOUR SIDE</p>
+            <div class="row"><button class="btn" data-v="offense">OFFENSE</button><button class="btn" data-v="defense">DEFENSE</button></div></div>`,
+          (el) => intentBtn(el, 'button', { type: 'choose' }));
+        }
+        return setOverlay('choose-wait', `<div class="panel"><h2>${name(s.toss.winner)} WON THE TOSS</h2><p>WAITING FOR THEIR CHOICE...</p></div>`);
+      case 'fourth':
+        if (s.o === mySide) {
+          return setOverlay('4th-me', `<div class="panel"><h2>4TH DOWN</h2><p>WHAT'S THE CALL?</p>
+            <div class="row"><button class="btn" data-v="go">GO FOR IT</button><button class="btn" data-v="punt">PUNT</button>
+            <button class="btn" data-v="fg" ${s.fg ? '' : 'disabled'}>FIELD GOAL</button></div>
+            ${s.fg ? '' : '<p class="dim">TOO FAR FOR A FIELD GOAL</p>'}</div>`,
+          (el) => intentBtn(el, 'button:not([disabled])', { type: 'fourth' }));
+        }
+        return setOverlay('4th-wait', `<div class="panel"><h2>4TH DOWN</h2><p>${name(s.o)} IS DECIDING...</p></div>`);
+      case 'final':
+        return; // handled by endGame
+      default:
+        return setOverlay('none', '');
+    }
+  }
+
+  // ------------------------------------------------------------ results
+  let finalizing = false;
+  async function endGame(s) {
+    if (finalizing || ended) return;
+    finalizing = true;
+    if (!online) {
+      const mine = s.s.A, theirs = s.s.B;
+      showResult({ local: true, mine, theirs });
+      return;
+    }
+    setOverlay('final-wait', `<div class="panel"><h2>FINAL</h2><p>${s.s.A} - ${s.s.B}</p><p class="dim">UPDATING RANKS...</p></div>`);
+    if (isHost) {
+      const { data, error } = await sb.rpc('finish_match', { mid: matchId, s1: s.s.A, s2: s.s.B });
+      const res = error ? await fetchResult() : data;
+      showResult(res);
+      [0, 600, 1500, 3000].forEach((ms) => setTimeout(() => send('result', res), ms));
+    } else {
+      setTimeout(async () => { if (!ended) showResult(await fetchResult()); }, 7000);
+    }
+  }
+
+  function showResult(res, note = '') {
+    if (ended && !finalizing) return;
+    ended = true;
+    let title, lines = [];
+    if (res && res.local) {
+      title = res.mine > res.theirs ? 'YOU WIN!' : res.mine < res.theirs ? 'YOU LOSE' : 'TIE GAME';
+      lines.push(`${res.mine} - ${res.theirs}`, 'PRACTICE GAME · RANK UNCHANGED');
+    } else if (res) {
+      const myId = me.id;
+      const myScore = myId === res.p1 ? res.p1_score : res.p2_score;
+      const oppScore = myId === res.p1 ? res.p2_score : res.p1_score;
+      const myRank = myId === res.p1 ? res.p1_rank : res.p2_rank;
+      title = !res.winner ? 'TIE GAME' : res.winner === myId ? 'YOU WIN!' : 'YOU LOSE';
+      if (note) lines.push(note);
+      lines.push(`${myScore} - ${oppScore}`);
+      const amt = Number(res.amount || 0);
+      if (res.winner && amt > 0) lines.push(`${res.winner === myId ? '+' : '-'}${formatRank(amt)} RANK`);
+      else lines.push('NO RANK CHANGE');
+      if (myRank != null) lines.push(`YOUR RANK: ${formatRank(myRank)}`);
+      me.rank = myRank ?? me.rank;
+    } else {
+      title = 'GAME OVER';
+      lines.push(note || 'COULD NOT LOAD THE RESULT');
+    }
+    overlayKey = 'result';
+    overlay.innerHTML = `<div class="panel"><h2>${title}</h2>${lines.map((l, i) => `<p class="${i === lines.length - 1 && !res?.local ? 'hi' : ''}">${esc(l)}</p>`).join('')}
+      <div class="row"><button class="btn to-menu">MAIN MENU</button></div></div>`;
+    overlay.classList.remove('hidden');
+    netEl.classList.add('hidden');
+    overlay.querySelector('.to-menu').addEventListener('click', exit);
+    quitBtn.textContent = 'MENU';
+  }
+
+  // ------------------------------------------------------------ loop
+  let last = performance.now();
+  let acc = 0;
+  let lastSend = 0;
+  const STEP = 1 / 60;
+  function frame(now) {
+    if (!alive) return;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+
+    if (isHost) {
+      const paused = online && (!opponentConnected || (now - lastHeard) > 4000);
+      if (!paused && !ended) {
+        acc += dt;
+        let first = true;
+        while (acc >= STEP) {
+          const myIntents = first ? input.drain() : [];
+          const theirIntents = first ? guestIn.intents.splice(0) : [];
+          const inp = { A: { keys: input.keys, intents: myIntents }, B: { keys: online ? guestIn.keys : {}, intents: theirIntents } };
+          game.step(STEP, inp);
+          first = false;
+          acc -= STEP;
+        }
+      } else {
+        // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth'].includes(i.type));
+        guestIn.intents.length = 0;
+      }
+      snap = game.snapshot();
+      if (online && now - lastSend > SEND_MS) { lastSend = now; send('s', snap); }
+    } else {
+      // Guest: forward intents (coalesce aim updates)
+      const its = input.drain();
+      if (its.length) {
+        const out = [];
+        let lastAim = null;
+        for (const it of its) { if (it.type === 'aim') lastAim = it; else { if (lastAim) { out.push(lastAim); lastAim = null; } out.push(it); } }
+        if (lastAim) {
+          if (now - (frame.lastAim || 0) > 60) { out.push(lastAim); frame.lastAim = now; } else frame.pendingAim = lastAim;
+        }
+        if (out.length) send('i', out);
+      } else if (frame.pendingAim && now - (frame.lastAim || 0) > 60) {
+        send('i', [frame.pendingAim]); frame.lastAim = now; frame.pendingAim = null;
+      }
+    }
+
+    renderer.render(snap, { me: mySide, localAim: input.localAim }, dt);
+    updateOverlay(snap);
+    if (snap && snap.over) endGame(snap);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function exit() {
+    cleanup();
+    onExit && onExit();
+  }
+
+  function cleanup() {
+    if (!alive) return;
+    alive = false;
+    input.destroy();
+    timers.forEach(clearInterval);
+    timers = [];
+    if (channel) sb.removeChannel(channel);
+  }
+
+  return { cleanup, _debug: () => ({ game, snap, renderer }) };
+}
