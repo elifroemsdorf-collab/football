@@ -177,6 +177,7 @@ export class Game {
         break;
       case 'dead':
         for (const p of this.players) {
+          if (p.fallT > 0) p.fallT += dt;
           const k = Math.max(0, 1 - dt * 4);
           p.vx *= k; p.vy *= k;
           p.x += p.vx * dt; p.y += p.vy * dt;
@@ -266,6 +267,9 @@ export class Game {
     this.ai = { t: 0, plan: null, throwAt: rand(1.3, 2.4) };
     // One linebacker blitzes on some plays
     if (Math.random() < 0.3) this.players[Math.random() < 0.5 ? 9 : 10].blitz = true;
+    this.callCoverage();
+    this.cycleRank = -1;
+    this.cycleAt = -9;
     if (this.down === 4 && this.phase === 'presnap') { /* going for it */ }
   }
 
@@ -357,6 +361,7 @@ export class Game {
             this.banner('BROKEN TACKLE!', '', 0.9);
             continue;
           }
+          this.fallTogether(carrier, d);
           return this.endPlay({ type: 'tackle', x: carrier.x, sack: b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX });
         }
       }
@@ -547,6 +552,7 @@ export class Game {
       if (o.stun > 0 || o.blk > 0) continue;
       if (dist(o, carrier) < 0.85) {
         if (Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
+        this.fallTogether(carrier, o);
         return this.endPlay({ type: 'retdown', x: carrier.x });
       }
     }
@@ -603,6 +609,18 @@ export class Game {
     p.dvx = (dx / m) * 9.5;
     p.dvy = (dy / m) * 9.5;
     if (p.eng >= 0) { this.players[p.eng].eng = -1; p.eng = -1; }
+  }
+
+  // Tackle: ball carrier and tackler go down together, toppling the way the hit drives them.
+  fallTogether(carrier, tackler) {
+    let dir = Math.sign(carrier.x - tackler.x) || Math.sign(tackler.vx) || 1;
+    if (Math.abs(carrier.x - tackler.x) < 0.25 && Math.abs(tackler.vx) > 1) dir = Math.sign(tackler.vx);
+    for (const p of [carrier, tackler]) {
+      p.fallT = 0.001; p.fallDir = dir; p.dive = 0; p.jump = 0;
+    }
+    // A little momentum carries them forward as they fall
+    carrier.vx = carrier.vx * 0.4 + dir * 1.6;
+    tackler.vx = carrier.vx; tackler.vy = carrier.vy * 0.5;
   }
 
   // Returns true while a player is in a dive (and handles landing).
@@ -769,19 +787,26 @@ export class Game {
       return;
     }
     const t = this.liveT;
-    // Ball in the air: break on it
+    // Ball in the air: only defenders who can get there (or who are covering the
+    // targeted receiver) break on it, after their own reaction time. Everyone
+    // else stays with their man / zone until the play is over.
     if (b.st === 'air') {
-      const dt2 = Math.hypot(b.tx - p.x, b.ty - p.y);
-      const react = b.ft > 0.15;
-      if (react && dt2 < 11) return this.seek(p, b.tx, b.ty, engMul, dt);
-      return this.seek(p, b.tx, b.ty, engMul * 0.8, dt);
+      const d2 = Math.hypot(b.tx - p.x, b.ty - p.y);
+      const left = Math.max(0, b.T - b.ft);
+      let targeted = -1, td = 1e9;
+      for (const r of [1, 2, 3]) { const d = Math.hypot(P[r].x - b.tx, P[r].y - b.ty); if (d < td) { td = d; targeted = r; } }
+      const onHim = p.cov && p.cov.kind === 'man' && p.cov.man === targeted;
+      const canGet = d2 < left * p.spd * 1.15 + 2.5;
+      if (b.ft > (p.breakDelay || 0.2) && (canGet || onHim || p.role === 'S')) return this.seek(p, b.tx, b.ty, engMul, dt);
+      if (p.role === 'DL' || (p.role === 'LB' && p.blitz)) return this.steer(p, 0, 0, 0, dt);
+      return this.guard(p, i, dt, engMul);
     }
     if (!carrier) return this.steer(p, 0, 0, 0, dt);
 
     const runnerMode = !(qbHolding && this.playType === 'pass') && !(b.c === 0 && qbHolding);
     if (runnerMode) {
       // Run play / after the catch / QB scramble: pursue with a lead
-      if (p.role === 'CB' && this.playType === 'run' && t < 0.4) return this.coverWR(p, i, dt, engMul);
+      if (p.role === 'CB' && this.playType === 'run' && t < 0.4) return this.guard(p, i, dt, engMul);
       if (p.role === 'S' && t < 0.5) return this.steer(p, 0, 0, 0, dt);
       if (p.role === 'LB' && this.playType === 'run' && t < 0.7) return this.steer(p, 0, 0, 0, dt);
       return this.pursue(p, carrier, dt, engMul);
@@ -790,36 +815,84 @@ export class Game {
     switch (p.role) {
       case 'DL':
         return this.seek(p, P[0].x, P[0].y, engMul, dt);
-      case 'LB': {
+      case 'LB':
         if (p.blitz && t > 0.3) return this.seek(p, P[0].x, P[0].y, engMul, dt);
         if (t < 0.5) return this.steer(p, 0, 0, 0, dt);
-        // Zone drop, then shade toward the nearest receiver
-        const zx = this.lineX + 6.5, zy = i === 9 ? CY - 7 : CY + 7;
-        let near = null, nd = 9;
-        for (const r of [1, 2, 3]) {
-          const d = Math.hypot(P[r].x - zx, P[r].y - zy);
-          if (d < nd) { nd = d; near = P[r]; }
-        }
-        if (near) return this.seek(p, (zx + near.x) / 2 + 1, (zy + near.y) / 2, engMul * 0.9, dt);
-        return this.seek(p, zx, zy, engMul, dt);
-      }
+        return this.guard(p, i, dt, engMul);
       case 'CB':
-        return this.coverWR(p, i, dt, engMul);
-      case 'S': {
-        let deep = P[2].x > P[3].x ? P[2] : P[3];
-        const tx = Math.max(this.lineX + 12, deep.x + 4);
-        const ty = (deep.y * 0.6 + CY * 0.4);
-        return this.seek(p, Math.min(tx, 118), ty, engMul * 0.95, dt);
-      }
+      case 'S':
+        return this.guard(p, i, dt, engMul);
       default:
         return this.steer(p, 0, 0, 0, dt);
     }
   }
 
-  coverWR(p, i, dt, mul) {
-    const wr = this.players[i === 11 ? 2 : 3];
-    // Stay a step deep (cushion) — leaves short routes open underneath
-    this.seek(p, wr.x + 1.6, wr.y + (wr.y < CY ? 0.4 : -0.4), mul, dt);
+  // ---------------------------------------------------------------- pass coverage
+  // Each play the defense mixes man and zone, and each defender gets his own
+  // cushion and reaction speed, so coverage is sometimes tight, sometimes soft,
+  // and sometimes a step behind. They keep covering until the play ends.
+  callCoverage() {
+    const P = this.players;
+    const zone = Math.random() < 0.4;
+    const pickStyle = () => {
+      const r = Math.random();
+      if (r < 0.3) return { cushion: rand(0.3, 0.9), react: rand(5.5, 8) };      // press: in his hip pocket
+      if (r < 0.75) return { cushion: rand(2.2, 4), react: rand(3, 5) };        // off: gives a cushion
+      return { cushion: rand(-1.2, -0.4), react: rand(3.5, 5.5) };              // trail: underneath, a step behind
+    };
+    for (const [i, man] of [[11, 2], [12, 3]]) {
+      const p = P[i];
+      if (zone) p.cov = { kind: 'zone', lane: P[man].y < CY ? 9 : FIELD_H - 9, depth: rand(7, 10), react: rand(3, 5.5) };
+      else p.cov = { kind: 'man', man, shade: rand(-0.8, 0.8), ...pickStyle() };
+      if (Math.random() < 0.15) p.cov.react *= 0.45; // sometimes he gets turned around
+      if (Math.random() < 0.14) p.cov.biteAt = rand(0.8, 1.6); // sometimes he bites on a fake and gets beat
+    }
+    const rbSide = P[1].route && P[1].route.length ? (P[1].route[P[1].route.length - 1][1] < CY ? 9 : 10) : 9;
+    for (const i of [9, 10]) {
+      const p = P[i];
+      if (!p.blitz && i === rbSide && Math.random() < 0.5) p.cov = { kind: 'man', man: 1, shade: 0, cushion: rand(0.5, 2), react: rand(3, 6) };
+      else p.cov = { kind: 'hook', react: rand(3, 6) };
+    }
+    P[13].cov = { kind: 'deep', react: rand(2.5, 4.5) };
+    for (let j = 7; j < 14; j++) { P[j].gx = P[j].x; P[j].gy = P[j].y; P[j].breakDelay = rand(0.1, 0.45); }
+  }
+
+  guard(p, i, dt, mul) {
+    const P = this.players, c = p.cov;
+    if (!c) return this.steer(p, 0, 0, 0, dt);
+    let tx, ty, mark = null;
+    if (c.kind === 'man') {
+      mark = P[c.man];
+      const inside = mark.y < CY ? 1 : -1;
+      tx = mark.x + mark.vx * 0.3 + c.cushion;
+      ty = mark.y + mark.vy * 0.3 + c.shade * inside;
+    } else if (c.kind === 'zone') {
+      // Deep outside zone: sink, then pick up whoever enters it
+      const zx = this.lineX + c.depth + Math.min(this.liveT, 2.5) * 2, zy = c.lane;
+      let best = null, bd = 9;
+      for (const r of [1, 2, 3]) { const d = Math.hypot(P[r].x - zx, P[r].y - zy); if (d < bd) { bd = d; best = P[r]; } }
+      if (best) { mark = best; tx = best.x + 1.5; ty = best.y * 0.7 + zy * 0.3; } else { tx = zx; ty = zy; }
+    } else if (c.kind === 'hook') {
+      // Underneath zone, shading toward the closest receiver
+      const zx = this.lineX + 6.5, zy = i === 9 ? CY - 7 : CY + 7;
+      let near = null, nd = 9;
+      for (const r of [1, 2, 3]) { const d = Math.hypot(P[r].x - zx, P[r].y - zy); if (d < nd) { nd = d; near = P[r]; } }
+      if (near) { tx = (zx + near.x) / 2 + 1; ty = (zy + near.y) / 2; } else { tx = zx; ty = zy; }
+    } else {
+      // Deep safety: stay over the top of the deepest receiver
+      const deep = P[2].x > P[3].x ? P[2] : P[3];
+      tx = Math.min(Math.max(this.lineX + 12, deep.x + 4), 118);
+      ty = deep.y * 0.6 + CY * 0.4;
+    }
+    // Reaction lag: he chases where his man WAS a moment ago, so he can be a little off
+    const bit = c.biteAt && this.liveT > c.biteAt && this.liveT < c.biteAt + 0.9;
+    const k = Math.min(1, dt * (bit ? 0.35 : c.react));
+    if (p.gx == null) { p.gx = p.x; p.gy = p.y; }
+    p.gx += (tx - p.gx) * k;
+    p.gy += (ty - p.gy) * k;
+    // Beaten deep? Turn and run to recover
+    const catchUp = mark && mark.x > p.x + 1.5 ? 1.07 : 1;
+    this.seek(p, Math.min(p.gx, 119), clamp(p.gy, 0.5, FIELD_H - 0.5), mul * catchUp, dt);
   }
 
   pursue(p, c, dt, mul) {
@@ -885,8 +958,21 @@ export class Game {
   cycleDef() {
     const ref = this.ball;
     const order = [7, 8, 9, 10, 11, 12, 13].sort((a, b) => dist(this.players[a], ref) - dist(this.players[b], ref));
-    if (this.ctrlDef < 0) this.ctrlDef = order[0];
-    else this.ctrlDef = order[(order.indexOf(this.ctrlDef) + 1) % order.length];
+    if (this.phase !== 'live') {
+      // Before the snap: step through defenders as before
+      if (this.ctrlDef < 0) this.ctrlDef = order[0];
+      else this.ctrlDef = order[(order.indexOf(this.ctrlDef) + 1) % order.length];
+      return;
+    }
+    // After the snap: Q = the defender closest to the ball. If you already are him,
+    // the 2nd closest; pressing again quickly goes to the 3rd closest, and so on.
+    let rank;
+    if (this.cycleRank >= 0 && this.liveT - this.cycleAt < 1.5) rank = this.cycleRank + 1;
+    else rank = order[0] === this.ctrlDef ? 1 : 0;
+    rank %= order.length;
+    this.ctrlDef = order[rank];
+    this.cycleRank = rank;
+    this.cycleAt = this.liveT;
   }
 
   // ---------------------------------------------------------------- AI offense
@@ -1138,8 +1224,14 @@ export class Game {
       los: this.los,
       lx: this.lineX,
       ty: this.playType,
-      // [x, y, vx, vy, down, pose] pose: 1 = diving, 2 = jumping
-      p: this.players.map((p) => [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 && !(p.dive > 0) ? 1 : 0, p.dive > 0 ? 1 : p.jump > 0 ? 2 : 0]),
+      // [x, y, vx, vy, down, pose, fall progress, fall direction]
+      // pose: 1 = diving, 2 = jumping, 3 = falling from a tackle
+      p: this.players.map((p) => {
+        const falling = p.fallT > 0;
+        const pose = p.dive > 0 ? 1 : falling ? 3 : p.jump > 0 ? 2 : 0;
+        return [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 && !pose ? 1 : 0, pose,
+          falling ? r2(Math.min(1, p.fallT / 0.4)) : 0, falling ? p.fallDir : 0];
+      }),
       b: { st: b.st, x: r2(b.x), y: r2(b.y), h: r2(b.h || 0), c: b.c, tx: r2(b.tx || 0), ty: r2(b.ty || 0) },
       rt: this.phase === 'presnap' ? [1, 2, 3].map((i) => this.players[i].route) : null,
       m: this.msgT > 0 ? this.msg : '',

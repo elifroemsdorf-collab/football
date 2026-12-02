@@ -1,6 +1,6 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, formatRank, GAME_TITLE, ADMIN_USERNAME } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
@@ -126,6 +126,7 @@ async function menuScreen() {
     if (data) profile = data;
   }
   if (configured && profile && profile.banned) return bannedScreen();
+  const tier = rankTier(profile.rank);
   setScreen(`
     <div class="screen menu">
       <div class="game-title">SUPERBOWL RIVALS</div>
@@ -133,7 +134,10 @@ async function menuScreen() {
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <div class="rank-num" title="Your rank">${formatRank(profile.rank)}</div>
+      <div class="rank-wrap">
+        <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
+        <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
+      </div>
       ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
       <nav class="menu-buttons">
         <button class="btn big" data-go="play">PLAY</button>

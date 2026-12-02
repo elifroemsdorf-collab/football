@@ -70,7 +70,7 @@ export class Renderer {
       for (let i = 0; i < s.p.length; i++) {
         const d = this.disp[i], p = s.p[i];
         if (Math.hypot(p[0] - d[0], p[1] - d[1]) > 6) { this.disp[i] = [...p]; continue; }
-        d[0] += (p[0] - d[0]) * k; d[1] += (p[1] - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4]; d[5] = p[5];
+        d[0] += (p[0] - d[0]) * k; d[1] += (p[1] - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4]; d[5] = p[5]; d[6] = p[6]; d[7] = p[7];
       }
     }
     if (!this.dball || Math.hypot(s.b.x - this.dball.x, s.b.y - this.dball.y) > 8) this.dball = { ...s.b };
@@ -153,7 +153,7 @@ export class Renderer {
         const off = i < 7;
         const sc = this.toScreen(p[0], p[1]);
         const moving = Math.hypot(p[2], p[3]) > 0.5;
-        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2]);
+        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1);
       }
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
@@ -179,10 +179,10 @@ export class Renderer {
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
 
-      this.drawBall();
+      this.drawBall(iAmOffense || s.ph === 'battle');
 
-      // Aim
-      const aim = iAmOffense && view.localAim ? view.localAim : s.aim;
+      // Aim: only the quarterback's player sees it; the defense has to read the throw
+      const aim = iAmOffense ? (view.localAim || s.aim) : null;
       if (aim && this.dball.st === 'held' && this.dball.c === 0) {
         const qb = this.disp[0];
         const tx = Math.min(119.5, qb[0] + 4 + aim.power * 51);
@@ -414,16 +414,38 @@ export class Renderer {
     ctx.fill();
   }
 
-  drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0) {
+  drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1) {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
+    if (pose === 3) {
+      // Tackled: topple over from the feet (eased, with a small bounce at the end)
+      const e = fall < 1 ? 1 - Math.pow(1 - fall, 2) : 1;
+      const bounce = fall >= 1 ? 0 : Math.sin(fall * Math.PI) * 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.ellipse(sx + fallDir * 10 * e, sy, 8 + 6 * e, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.translate(sx, sy - bounce);
+      ctx.rotate(fallDir * e * Math.PI * 0.48);
+      this.drawPlayer(0, 0, color, fallDir, false, 0, 0, -1);
+      ctx.restore();
+      if (fall > 0.75 && fall < 1) {
+        // Dust kicked up when they hit the turf
+        ctx.fillStyle = 'rgba(220,220,200,0.6)';
+        for (let k = 0; k < 5; k++) ctx.fillRect(sx + fallDir * (14 + k * 4) - 2, sy - 2 - (k % 2) * 3, 3, 2);
+      }
+      return;
+    }
+    const noShadow = pose === -1;
+    if (noShadow) pose = 0;
     const isWhite = color === JERSEY_COLORS.white;
     const outline = isWhite ? '#777' : shade(color, -70);
     // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (!noShadow) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (pose === 1) {
       // Diving: stretched out flat, a little off the ground, arms reaching ahead
       const dir = vx < -0.1 ? -1 : vx > 0.1 ? 1 : facing;
@@ -477,7 +499,7 @@ export class Renderer {
     ctx.fillRect(facing > 0 ? sx + 4 : sx - 6, sy - 25, 2, 5);
   }
 
-  drawBall() {
+  drawBall(showTarget = true) {
     const b = this.dball;
     if (!b || b.st === 'none') return;
     const ctx = this.x;
@@ -492,13 +514,15 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(g.sx, g.sy, 5, 2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // target marker
-    const tg = this.toScreen(b.tx, b.ty);
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(tg.sx, tg.sy, 12, 6, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    // target marker (offense only — the defense has to track the ball)
+    if (showTarget) {
+      const tg = this.toScreen(b.tx, b.ty);
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(tg.sx, tg.sy, 12, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     this.football(g.sx, g.sy - b.h * 10, this.time * 12);
   }
 

@@ -21,6 +21,29 @@ export const MEDAL_COLORS = { 1: '#ffd700', 2: '#c9d1d9', 3: '#cd7f32' };
 export const GAME_TITLE = 'SuperBowl Rivals';
 export const ADMIN_USERNAME = 'acaciaboat_'; // compared case-insensitively
 
+// The menu's big rank number changes style as you climb:
+// white for 1-5, then solid colors, neon glows, gradients and animated styles.
+export const RANK_TIERS = [
+  { min: 1, name: 'ROOKIE', cls: 't-white' },
+  { min: 6, name: 'GREEN', cls: 't-green' },
+  { min: 10, name: 'SKY BLUE', cls: 't-sky' },
+  { min: 15, name: 'ROYAL PURPLE', cls: 't-purple' },
+  { min: 25, name: 'NEON LIME', cls: 't-neon-lime' },
+  { min: 40, name: 'NEON PINK', cls: 't-neon-pink' },
+  { min: 60, name: 'NEON CYAN', cls: 't-neon-cyan' },
+  { min: 80, name: 'SUNSET', cls: 't-grad-sunset' },
+  { min: 100, name: 'OCEAN', cls: 't-grad-ocean' },
+  { min: 150, name: 'GOLD', cls: 't-grad-gold' },
+  { min: 250, name: 'INFERNO', cls: 't-fire' },
+  { min: 500, name: 'RAINBOW', cls: 't-rainbow' },
+];
+export function rankTier(rank) {
+  const r = Math.round(Number(rank) || 1);
+  let i = 0;
+  while (i + 1 < RANK_TIERS.length && r >= RANK_TIERS[i + 1].min) i++;
+  return { ...RANK_TIERS[i], next: RANK_TIERS[i + 1] || null };
+}
+
 // Ranks are whole numbers
 export function formatRank(r) {
   return String(Math.round(Number(r) || 0));

@@ -304,7 +304,14 @@ export function startMatch(root, opts) {
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
-      if (online && now - lastSend > SEND_MS) { lastSend = now; send('s', snap); }
+      if (online && now - lastSend > SEND_MS) {
+        lastSend = now;
+        // When the guest is on defense, don't even send where the QB is aiming
+        const out = snap.o === 'A' && snap.ph === 'live'
+          ? { ...snap, aim: null, b: snap.b.st === 'air' ? { ...snap.b, tx: snap.b.x, ty: snap.b.y } : snap.b }
+          : snap;
+        send('s', out);
+      }
     } else {
       // Guest: forward intents (coalesce aim updates)
       const its = input.drain();

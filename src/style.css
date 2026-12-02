@@ -115,6 +115,34 @@ label.inline input.n { width: 170px; }
 .menu > *:not(.stadium-bg) { position: relative; z-index: 1; }
 .stadium-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; z-index: 0; }
 .menu .rank-num { text-shadow: 0 0 24px rgba(0,0,0,0.9), 6px 6px 0 #000; }
+
+/* ---------- rank number tiers ---------- */
+.rank-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tier-label { font-size: 9px; letter-spacing: 1px; color: #ddd; background: rgba(0,0,0,0.6); padding: 6px 10px; text-align: center; }
+.menu .rank-num.t-white { color: #fff; }
+.menu .rank-num.t-green { color: #4ade80; }
+.menu .rank-num.t-sky { color: #38bdf8; }
+.menu .rank-num.t-purple { color: #a78bfa; }
+/* Neon: bright core with a colored glow */
+.menu .rank-num.t-neon-lime { color: #eaffd0; text-shadow: 0 0 6px #b6ff3b, 0 0 18px #7cff00, 0 0 42px #7cff00, 0 0 80px #4dcc00, 6px 6px 0 #000; }
+.menu .rank-num.t-neon-pink { color: #ffe0f4; text-shadow: 0 0 6px #ff4fd8, 0 0 18px #ff1fbf, 0 0 42px #ff1fbf, 0 0 80px #c00090, 6px 6px 0 #000; }
+.menu .rank-num.t-neon-cyan { color: #e0fdff; text-shadow: 0 0 6px #5ff6ff, 0 0 18px #00e5ff, 0 0 42px #00e5ff, 0 0 80px #0098b3, 6px 6px 0 #000; }
+.menu .rank-num.t-neon-lime, .menu .rank-num.t-neon-pink, .menu .rank-num.t-neon-cyan { animation: neon-flicker 4s infinite; }
+@keyframes neon-flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: 0.75; } 95% { opacity: 1; } 96% { opacity: 0.85; } }
+/* Gradients: color clipped to the digits */
+.menu .rank-num[class*='t-grad-'], .menu .rank-num.t-fire, .menu .rank-num.t-rainbow {
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  text-shadow: none; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 18px rgba(0,0,0,0.8));
+}
+.menu .rank-num.t-grad-sunset { background-image: linear-gradient(180deg, #ffd166 0%, #ff7b54 50%, #e83f6f 100%); }
+.menu .rank-num.t-grad-ocean { background-image: linear-gradient(180deg, #7df9ff 0%, #2f80ed 55%, #6a00f4 100%); }
+.menu .rank-num.t-grad-gold { background-image: linear-gradient(180deg, #fff6c2 0%, #ffd700 35%, #b8860b 70%, #ffe680 100%); }
+/* Animated */
+.menu .rank-num.t-fire { background-image: linear-gradient(0deg, #ff1e00, #ff8a00, #ffd000, #ff8a00, #ff1e00); background-size: 100% 300%; animation: fire-rise 1.6s linear infinite; }
+@keyframes fire-rise { from { background-position: 0 0%; } to { background-position: 0 300%; } }
+.menu .rank-num.t-rainbow { background-image: linear-gradient(90deg, #ff004c, #ff8a00, #ffe600, #2bff00, #00e5ff, #3d5afe, #d500f9, #ff004c); background-size: 300% 100%; animation: rainbow-slide 3s linear infinite; }
+@keyframes rainbow-slide { from { background-position: 0% 0; } to { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { .menu .rank-num { animation: none !important; } }
 .menu .topline { background: rgba(0,0,0,0.55); padding: 8px 10px; }
 .game-title { font-size: clamp(14px, 3vw, 24px); letter-spacing: 2px; color: var(--hi); text-shadow: 3px 3px 0 #000; text-align: center; }
 .menu .leaderboard { background: rgba(0,0,0,0.82); }

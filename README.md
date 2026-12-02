@@ -13,7 +13,9 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 | **Jump (E)** | While a pass is in the air, press **E** when it's coming down over your player to leap for it. Jumping reaches farther and wins more contested balls. |
 | **Sprint** | Hold **Shift**. The blue bar under your player is your sprint; it drains while you hold Shift and refills when you let go. |
 | **Pass** | Click and **hold the quarterback**, drag the mouse **left (back)** for power. Aim is flipped like a slingshot: move the mouse **down to throw up** the screen and **up to throw down**. **Release** to throw. |
-| **Defense** | Defenders are AI. Press **Q** to take control of the defender nearest the ball (press again to switch), then move him with **WASD**. Run into the ball carrier to tackle. |
+| **Defense** | Defenders are AI. Press **Q** to take control of a defender, then move him with **WASD**. Before the snap, Q steps through your players as usual. After the snap, Q jumps to the defender **closest to the ball**; if you already are him, it picks the 2nd closest, and pressing again quickly goes to the 3rd, 4th and so on. Run into the ball carrier to tackle; both players fall to the ground. |
+| **Coverage** | AI defenders cover until the play ends, even while the ball is in the air. Each play they mix man coverage (press, off or trailing) with zone, and sometimes a defender bites on a route or reacts late, so receivers aren't blanketed every time. |
+| **Hidden aim** | Only the quarterback sees the aim line and the landing spot. The defense sees the ball, not where it's going. |
 | **Contested catches** | Throws into tight coverage fall incomplete more often than they're caught. If you're controlling the defender at the catch point, it becomes **Click for the Ball!**: a big 3-2-1 countdown, then both players click for 3 seconds. **Most clicks wins**: offense = catch, defense = interception (run it back!), tie = incomplete. |
 | **Scoring** | Touchdowns are **6**. Then the scoring team kicks the extra point for **+1**. Field goals are **3**. |
 | **Kicking** | A white marker slides across a red bar with a green zone. **Click while it's in the green.** Longer kicks make the marker faster. |
@@ -25,6 +27,8 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
+
+**Rank colors:** the big rank number on the menu is white for ranks 1-5, then changes as you climb: green (6), sky blue (10), royal purple (15), neon lime (25), neon pink (40), neon cyan (60), sunset gradient (80), ocean gradient (100), gold (150), animated inferno (250) and animated rainbow (500). The label under the number shows when the next color unlocks.
 
 **Names:** no two players can have the same username or display name (upper/lower case doesn't matter).
 
