@@ -1,6 +1,7 @@
 import { W, H, YS } from './render.js';
 
-const KEYMAP = { w: 'w', a: 'a', s: 's', d: 'd', arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd' };
+const KEYMAP = { w: 'w', a: 'a', s: 's', d: 'd', arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd', shift: 'sh' };
+const MASH_GAP_MS = 60; // fastest click rate that counts in the ball battle
 
 // Turns keyboard and mouse into key state + "intents" for the game.
 export class Input {
@@ -9,7 +10,9 @@ export class Input {
     this.r = renderer;
     this.getSnap = getSnap;
     this.getMe = getMe;
-    this.keys = { w: false, a: false, s: false, d: false };
+    this.keys = { w: false, a: false, s: false, d: false, sh: false };
+    this.lastMash = 0;
+    this.kickSent = 0;
     this.intents = [];
     this.drag = null;
     this.localAim = null;
@@ -54,6 +57,8 @@ export class Input {
       }
     } else if (k === 'q' && isDown && !e.repeat) {
       this.push({ type: 'cycle' });
+    } else if (k === 't' && isDown && !e.repeat) {
+      this.push({ type: 'timeout' });
     } else if (k === ' ' && isDown) {
       e.preventDefault();
       if (!e.repeat) this.push({ type: 'snap' });
@@ -74,7 +79,21 @@ export class Input {
   down(e) {
     const s = this.getSnap();
     const me = this.getMe();
-    if (!s || s.o !== me) return;
+    if (!s) return;
+    if (s.ph === 'battle') {
+      // "Click for the Ball!" — both players mash
+      const now = performance.now();
+      if (now - this.lastMash >= MASH_GAP_MS) { this.lastMash = now; this.push({ type: 'mash' }); this.r.mashFx(me); }
+      return;
+    }
+    if (s.ph === 'kick') {
+      if (s.kk && s.kk.side === me && !s.kk.done && this.kickSent !== s.kk.id) {
+        const pos = this.r.kickPos(s);
+        if (pos != null) { this.kickSent = s.kk.id; this.r.freezeKick(pos); this.push({ type: 'kick', id: s.kk.id, pos }); }
+      }
+      return;
+    }
+    if (s.o !== me) return;
     const pos = this.canvasPos(e);
     if (s.ph === 'presnap') {
       if (this.hit(1, pos)) { this.push({ type: 'handoff' }); return; }
@@ -94,7 +113,8 @@ export class Input {
     const pos = this.canvasPos(e);
     const back = this.drag.x0 - pos.x;
     const power = Math.max(0, Math.min(1, back / 240));
-    const dy = ((pos.y - this.drag.y0) / YS) * 1.8;
+    // Inverted aim, like pulling back a slingshot: mouse down = throw up the field (and vice versa)
+    const dy = -((pos.y - this.drag.y0) / YS) * 1.8;
     return { power, dy: Math.max(-50, Math.min(50, dy)) };
   }
 

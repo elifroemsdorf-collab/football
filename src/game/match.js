@@ -17,7 +17,10 @@ export function startMatch(root, opts) {
   const mySide = isHost ? 'A' : 'B';
   const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
   const [ca, cb] = resolveColors(hostP.color, guestP.color);
-  const teams = { A: { name: hostP.name, color: ca }, B: { name: guestP.name, color: cb } };
+  const teams = {
+    A: { name: hostP.name, color: ca, medal: hostP.medal || 0 },
+    B: { name: guestP.name, color: cb, medal: guestP.medal || 0 },
+  };
 
   root.innerHTML = `
     <div class="game-wrap">
@@ -28,17 +31,32 @@ export function startMatch(root, opts) {
       </div>
       <div class="game-bar">
         <span class="mode-tag">${online ? 'RANKED MATCH' : 'PRACTICE VS AI · NO RANK CHANGE'}</span>
-        <button class="btn small quit">QUIT</button>
+        <div class="row">
+          <button class="btn small timeout" disabled>TIMEOUT (T)</button>
+          <button class="btn small quit">QUIT</button>
+        </div>
       </div>
     </div>`;
   const canvas = root.querySelector('canvas');
   const overlay = root.querySelector('.overlay');
   const netEl = root.querySelector('.netstatus');
   const quitBtn = root.querySelector('.quit');
+  const toBtn = root.querySelector('.timeout');
 
   const renderer = new Renderer(canvas, { smooth: !isHost });
   let snap = null;
   const input = new Input(canvas, renderer, () => snap, () => mySide);
+  toBtn.addEventListener('click', () => { input.push({ type: 'timeout' }); toBtn.blur(); });
+  let toLabel = '';
+  function updateTimeoutBtn(s) {
+    const left = s && s.to ? s.to[mySide] : 0;
+    const usable = !!s && !ended && s.rc && left > 0 && ['dead', 'presnap', 'fourth'].includes(s.ph);
+    const label = `TIMEOUT (T) · ${left} LEFT|${usable}`;
+    if (label === toLabel) return;
+    toLabel = label;
+    toBtn.textContent = `TIMEOUT (T) · ${left} LEFT`;
+    toBtn.disabled = !usable;
+  }
 
   let game = null;
   if (isHost) {
@@ -279,7 +297,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
@@ -302,6 +320,7 @@ export function startMatch(root, opts) {
 
     renderer.render(snap, { me: mySide, localAim: input.localAim }, dt);
     updateOverlay(snap);
+    updateTimeoutBtn(snap);
     if (snap && snap.over) endGame(snap);
     requestAnimationFrame(frame);
   }

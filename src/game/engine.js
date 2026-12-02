@@ -1,7 +1,7 @@
 // Authoritative football simulation. Runs on the host (or locally vs AI).
 // Field coordinates are in yards. The offense always attacks to the right:
 // offense goal line at x=10, opponent goal line at x=110, y from 0 to 53.33.
-import { HALF_SECONDS, PLAY_CLOCK } from '../constants.js';
+import { HALF_SECONDS, PLAY_CLOCK, TIMEOUTS } from '../constants.js';
 
 export const FIELD_W = 120;
 export const FIELD_H = 53.33;
@@ -30,6 +30,20 @@ const MAX_THROW = 51; // extra yards beyond the 4-yard minimum
 const HUMAN_DEF_SPEED = 7.1;
 const CARRY_MUL = 0.95;   // ball carriers run a bit slower than empty-handed
 const PURSUIT_MUL = 1.03; // defenders close fast once someone has the ball
+
+// Human-controlled movement
+const JOG_MUL = 0.9;      // speed without sprint
+const SPRINT_MUL = 1.13;  // speed while holding Shift
+const DIAG_MUL = 0.88;    // moving diagonally is slower than straight
+const HUMAN_ACCEL = 4.5;  // lower = more momentum (AI players use 9)
+const SPRINT_DRAIN = 0.42; // full bar lasts about 2.4 s
+const SPRINT_REGEN = 0.16; // per second while not sprinting during a play
+const SPRINT_REGEN_DEAD = 0.4; // per second between plays
+
+// Contested catches and the "Click for the Ball!" battle
+const BATTLE_SECONDS = 5;
+const BATTLE_PUSH = 0.06;
+const KICK_GREEN = 0.18;  // width of the green zone on the kick bar
 
 export class Game {
   constructor({ teams, aiSide = null }) {
@@ -61,6 +75,14 @@ export class Game {
     this.next = null;
     this.over = false;
     this.ai = { t: 0, plan: null, throwAt: 0 };
+    this.timeouts = { A: TIMEOUTS, B: TIMEOUTS };
+    this.runClock = false;  // clock keeps running between plays
+    this.stamina = { A: 1, B: 1 };
+    this.sprinting = { A: false, B: false };
+    this.battle = null;     // "Click for the Ball!" tug of war
+    this.kick = null;       // field goal / extra point timing bar
+    this.kickId = 0;
+    this.ret = false;       // interception return in progress
   }
 
   get defense() { return this.offense === 'A' ? 'B' : 'A'; }
@@ -78,6 +100,19 @@ export class Game {
     if (this.msgT > 0) this.msgT -= dt;
 
     const O = this.offense, D = this.defense;
+    const between = this.phase === 'dead' || this.phase === 'presnap' || this.phase === 'fourth';
+    if (between) {
+      // Timeouts can only be called after a play has ended
+      for (const side of ['A', 'B']) {
+        for (const it of inp[side].intents) if (it.type === 'timeout') this.callTimeout(side);
+        if (this.isAI(side)) this.aiTimeout(side);
+      }
+      for (const side of ['A', 'B']) { this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN_DEAD); this.sprinting[side] = false; }
+      if (this.runClock && this.clock > 0) {
+        this.clock = Math.max(0, this.clock - dt);
+        if (this.clock <= 0 && this.phase !== 'dead') return this.endPeriod();
+      }
+    }
     switch (this.phase) {
       case 'toss_call': {
         const calls = [...inp[this.caller].intents];
@@ -131,7 +166,14 @@ export class Game {
         break;
       }
       case 'live':
-        this.updateLive(dt, inp);
+        if (this.ret) this.updateReturn(dt, inp);
+        else this.updateLive(dt, inp);
+        break;
+      case 'battle':
+        this.updateBattle(dt, inp);
+        break;
+      case 'kick':
+        this.updateKick(dt, inp);
         break;
       case 'dead':
         for (const p of this.players) {
@@ -152,6 +194,8 @@ export class Game {
         if (this.phaseT > 3.5) {
           this.half = 2;
           this.clock = HALF_SECONDS;
+          this.runClock = false;
+          this.timeouts = { A: TIMEOUTS, B: TIMEOUTS };
           this.offense = this.other(this.firstOffense);
           this.startPossession(25);
           this.banner('2ND HALF', `${this.teams[this.offense].name.toUpperCase()} BALL`);
@@ -174,6 +218,9 @@ export class Game {
   // ---------------------------------------------------------------- formation
   enterPresnap() {
     this.setPhase('presnap');
+    this.ret = false;
+    this.battle = null;
+    this.kick = null;
     this.playClock = PLAY_CLOCK;
     this.playType = null;
     this.aim = null;
@@ -250,6 +297,7 @@ export class Game {
     const dHuman = !this.isAI(D);
     this.clock = Math.max(0, this.clock - dt);
     this.liveT += dt;
+    this.sprinting = { A: false, B: false };
 
     if (oHuman) for (const it of oIn.intents) this.offenseIntent(it);
     if (dHuman) for (const it of dIn.intents) if (it.type === 'cycle') this.cycleDef();
@@ -357,28 +405,159 @@ export class Game {
       if (d < bdd) { bdd = d; bd = i; }
     }
     if (b.tx >= 120 || b.ty <= 0 || b.ty >= FIELD_H) return this.endPlay({ type: 'inc' });
+    // Very contested with a human on the defender: "Click for the Ball!" battle
+    const cd = this.ctrlDef;
+    if (bo !== null && cd >= 0 && !this.isAI(this.defense) && P[cd].stun <= 0 && dist(P[cd], t) < 1.6 && bod < 1.7) {
+      return this.startBattle(bo, cd);
+    }
     if (bo !== null && (bd === null || bod <= bdd + 0.35)) {
       const contested = bd !== null && bdd < 1.2;
-      if (Math.random() < (contested ? 0.55 : 0.93)) {
-        this.ball = { st: 'held', c: bo, x: P[bo].x, y: P[bo].y, h: 0.9 };
-        this.banner('CATCH!', '', 0.7);
-        if (P[bo].x >= 110) return this.endPlay({ type: 'td' });
-        return;
-      }
+      // Contested balls fall incomplete more often than they are caught
+      if (Math.random() < (contested ? 0.38 : 0.93)) return this.completeCatch(bo, 'CATCH!');
+      if (contested && Math.random() < 0.22) return this.startReturn(bd);
       return this.endPlay({ type: 'inc', sub: contested ? 'BROKEN UP' : 'DROPPED' });
     }
-    if (bd !== null && Math.random() < 0.5) return this.endPlay({ type: 'int', x: P[bd].x });
+    if (bd !== null && Math.random() < 0.5) return this.startReturn(bd);
     this.endPlay({ type: 'inc' });
   }
 
+  completeCatch(i, label) {
+    const P = this.players;
+    this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
+    this.battle = null;
+    this.banner(label, '', 0.8);
+    if (this.phase !== 'live') this.setPhase('live');
+    if (P[i].x >= 110) return this.endPlay({ type: 'td' });
+  }
+
+  // ---------------------------------------------------------------- ball battle
+  startBattle(rec, def) {
+    this.battle = { v: 0.5, rec, def, t: 0, aiNext: rand(0.25, 0.4) };
+    this.setPhase('battle');
+    for (const p of this.players) { p.vx = 0; p.vy = 0; }
+    this.ball.h = 2.2;
+  }
+
+  updateBattle(dt, inp) {
+    const bt = this.battle;
+    const O = this.offense, D = this.defense;
+    bt.t += dt;
+    // v: 0 = offense catches it, 1 = defense picks it off
+    for (const [side, dir] of [[O, -1], [D, 1]]) {
+      if (this.isAI(side)) {
+        bt.aiNext -= dt;
+        if (bt.aiNext <= 0) { bt.v += dir * BATTLE_PUSH; bt.aiNext = rand(0.13, 0.19); }
+      } else {
+        let n = 0;
+        for (const it of inp[side].intents) if (it.type === 'mash' && n < 3) { n++; bt.v += dir * BATTLE_PUSH; }
+      }
+    }
+    bt.v = clamp(bt.v, 0, 1);
+    if (bt.v <= 0 || (bt.t >= BATTLE_SECONDS && bt.v < 0.5)) return this.completeCatch(bt.rec, 'WON THE BALL!');
+    if (bt.v >= 1 || (bt.t >= BATTLE_SECONDS && bt.v > 0.5)) return this.startReturn(bt.def);
+    if (bt.t >= BATTLE_SECONDS) { this.battle = null; return this.endPlay({ type: 'inc', sub: 'NOBODY CAME DOWN WITH IT' }); }
+  }
+
+  // ---------------------------------------------------------------- interception return
+  startReturn(i) {
+    const P = this.players;
+    this.battle = null;
+    this.ret = true;
+    this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
+    for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
+    if (!this.isAI(this.defense)) this.ctrlDef = i;
+    this.banner('INTERCEPTED!', 'RUN IT BACK!', 1.4);
+    if (this.phase !== 'live') this.setPhase('live');
+  }
+
+  updateReturn(dt, inp) {
+    const O = this.offense, D = this.defense;
+    const P = this.players, b = this.ball;
+    const dIn = inp[D];
+    this.clock = Math.max(0, this.clock - dt);
+    this.liveT += dt;
+    this.sprinting = { A: false, B: false };
+    const carrier = P[b.c];
+
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      if (p.blk > 0) p.blk -= dt;
+      if (p.blkCd > 0) p.blkCd -= dt;
+      if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
+      if (i === b.c) {
+        if (!this.isAI(D)) {
+          const k = this.keysDir(dIn.keys || {});
+          // Returner keeps running toward the other end zone unless told otherwise
+          this.humanSteer(p, D, k.x !== 0 ? k.x : -1, k.y, CARRY_MUL * (7.6 / p.spd), dIn.keys || {}, dt);
+        } else this.carrierAI(p, dt, -1);
+      } else if (p.team === 'D') {
+        // Teammates of the returner turn into blockers
+        let best = null, bs = 1e9;
+        for (let j = 0; j < 7; j++) {
+          const o = P[j];
+          if (o.blk > 0 || o.stun > 0) continue;
+          const s = dist(o, carrier) + dist(o, p) * 0.7;
+          if (s < bs) { bs = s; best = o; }
+        }
+        if (!best) { this.steer(p, -1, 0, 0.8, dt); continue; }
+        const dx = carrier.x - best.x, dy = carrier.y - best.y, m = Math.hypot(dx, dy) || 1;
+        this.seek(p, best.x + (dx / m) * 0.7, best.y + (dy / m) * 0.7, 1, dt);
+        if (p.blkCd <= 0 && dist(p, best) < 0.9) { best.blk = 0.6; p.blkCd = 1.8; }
+      } else {
+        // Offense has to turn around and chase, so it is a touch slower than usual
+        this.pursue(p, carrier, dt, p.blk > 0 ? 0.25 : 0.95);
+      }
+    }
+    for (const p of P) {
+      p.x = clamp(p.x + p.vx * dt, 0.3, FIELD_W - 0.3);
+      p.y += p.vy * dt;
+      if (p !== carrier) p.y = clamp(p.y, 0.4, FIELD_H - 0.4);
+    }
+    this.separate(b.c);
+    b.x = carrier.x; b.y = carrier.y; b.h = 0.9;
+    if (carrier.x <= 10) return this.endPlay({ type: 'pick6' });
+    if (carrier.y < 0 || carrier.y > FIELD_H) return this.endPlay({ type: 'retdown', x: carrier.x, oob: true });
+    for (let i = 0; i < 7; i++) {
+      const o = P[i];
+      if (o.stun > 0 || o.blk > 0) continue;
+      if (dist(o, carrier) < 0.85) {
+        if (Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
+        return this.endPlay({ type: 'retdown', x: carrier.x });
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- movement
-  steer(p, dx, dy, mul, dt) {
+  steer(p, dx, dy, mul, dt, accel = 9) {
     const m = Math.hypot(dx, dy);
     let tvx = 0, tvy = 0;
     if (m > 0.001 && mul > 0) { const s = p.spd * mul; tvx = (dx / m) * s; tvy = (dy / m) * s; }
-    const k = Math.min(1, dt * 9);
+    const k = Math.min(1, dt * accel);
     p.vx += (tvx - p.vx) * k;
     p.vy += (tvy - p.vy) * k;
+  }
+
+  // Movement for a player a human controls: jog by default, hold Shift to sprint
+  // (limited stamina), diagonal is slower than straight, and turns carry momentum.
+  humanSteer(p, side, dx, dy, mul, keys, dt) {
+    const moving = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
+    let m = mul * JOG_MUL;
+    if (moving && keys.sh && this.stamina[side] > 0.01) {
+      m = mul * SPRINT_MUL;
+      this.stamina[side] = Math.max(0, this.stamina[side] - dt * SPRINT_DRAIN);
+      this.sprinting[side] = true;
+    } else {
+      this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN);
+    }
+    if (moving && Math.abs(dx) > 0.001 && Math.abs(dy) > 0.001) m *= DIAG_MUL;
+    // Sharp cuts bleed speed: steering against your momentum is slower
+    const sp = Math.hypot(p.vx, p.vy);
+    if (moving && sp > 1) {
+      const dm = Math.hypot(dx, dy);
+      const dot = (p.vx * dx + p.vy * dy) / (sp * dm);
+      if (dot < 0.3) m *= 0.8;
+    }
+    this.steer(p, dx, dy, moving ? m : 0, dt, HUMAN_ACCEL);
   }
 
   seek(p, tx, ty, mul, dt) {
@@ -398,14 +577,15 @@ export class Game {
     if (isCarrier) {
       if (human) {
         const k = this.keysDir(keys);
+        const side = this.offense;
         if (i === 0 && qbHolding) {
           const slow = this.aim ? 0.55 : 1;
-          if (k.x || k.y) this.steer(p, k.x, k.y, slow, dt);
+          if (k.x || k.y) this.humanSteer(p, side, k.x, k.y, slow, keys, dt);
           else if (this.liveT < 0.9) this.seek(p, this.lineX - 7.5, p.y, 1, dt);
           else this.steer(p, 0, 0, 0, dt);
         } else {
           // Runner keeps going forward unless told otherwise
-          this.steer(p, k.x !== 0 ? k.x : 1, k.y, CARRY_MUL, dt);
+          this.humanSteer(p, side, k.x !== 0 ? k.x : 1, k.y, CARRY_MUL, keys, dt);
         }
       } else {
         if (i === 0 && qbHolding) {
@@ -473,17 +653,19 @@ export class Game {
     this.seek(p, tx, ty, 1, dt);
   }
 
-  carrierAI(p, dt) {
-    if (this.playType === 'run' && this.ball.c === 1 && p.x < this.lineX + 0.5 && this.liveT < 1.4) {
+  carrierAI(p, dt, dir = 1) {
+    if (dir === 1 && this.playType === 'run' && this.ball.c === 1 && p.x < this.lineX + 0.5 && this.liveT < 1.4) {
       // Hit the hole beside the pile first
       return this.seek(p, this.lineX + 3, CY + this.runGap, CARRY_MUL, dt);
     }
-    let ax = 1.2, ay = 0;
-    for (let j = 7; j < 14; j++) {
+    let ax = 1.2 * dir, ay = 0;
+    const [j0, j1] = dir === 1 ? [7, 14] : [0, 7];
+    for (let j = j0; j < j1; j++) {
       const d = this.players[j];
+      if (d.blk > 0) continue;
       const dx = p.x - d.x, dy = p.y - d.y;
       const dd = Math.hypot(dx, dy);
-      if (dd < 7 && d.x > p.x - 2) {
+      if (dd < 7 && (d.x - p.x) * dir > -2) {
         const w = 2.2 / Math.max(dd * dd, 0.5);
         ay += (dy === 0 ? (Math.random() - 0.5) : Math.sign(dy)) * w * 1.6;
         ax += (dx / dd) * w * 0.5;
@@ -491,7 +673,8 @@ export class Game {
     }
     if (p.y < 4) ay += 0.8;
     if (p.y > FIELD_H - 4) ay -= 0.8;
-    this.steer(p, Math.max(ax, 0.3), ay, CARRY_MUL, dt);
+    const fwd = dir === 1 ? Math.max(ax, 0.3) : Math.min(ax, -0.3);
+    this.steer(p, fwd, ay, CARRY_MUL, dt);
   }
 
   moveDefense(p, i, dt, keys, human, carrier, qbHolding) {
@@ -501,7 +684,7 @@ export class Game {
       const k = this.keysDir(keys);
       const base = p.spd;
       p.spd = HUMAN_DEF_SPEED;
-      this.steer(p, k.x, k.y, k.x || k.y ? engMul : 0, dt);
+      this.humanSteer(p, this.defense, k.x, k.y, engMul, keys, dt);
       p.spd = base;
       return;
     }
@@ -673,6 +856,7 @@ export class Game {
       const spot = this.los + rand(34, 47);
       const recv = spot >= 100 ? 20 : clamp(100 - spot, 1, 99);
       this.clock = Math.max(0, this.clock - 5);
+      this.runClock = false;
       this.next = { kind: 'possession', team: D, los: recv };
       this.banner('PUNT', spot >= 100 ? 'TOUCHBACK' : `${Math.round(spot - this.los)} YARDS`);
       this.deadHold = 1.8;
@@ -680,19 +864,86 @@ export class Game {
       return;
     }
     if (choice === 'fg' && this.canFG()) {
-      const d = 100 - this.los + 17;
-      const p = clamp(1.02 - (d - 18) * 0.017, 0.2, 0.98);
       this.clock = Math.max(0, this.clock - 5);
-      if (Math.random() < p) {
-        this.score[O] += 3;
-        this.banner('FIELD GOAL IS GOOD!', `${d} YARDS · +3`, 2.2);
-        this.next = { kind: 'possession', team: D, los: 25 };
-      } else {
-        this.banner('NO GOOD!', `${d}-YARD ATTEMPT MISSED`, 2.2);
-        this.next = { kind: 'possession', team: D, los: clamp(100 - this.los + 7, 20, 99) };
+      this.runClock = false;
+      this.startKick('fg', O);
+    }
+  }
+
+  // ---------------------------------------------------------------- kicking bar
+  // A white marker slides across a red bar with a green zone in the middle.
+  // The kicker clicks while it is in the green. Longer kicks = faster marker.
+  startKick(kind, side) {
+    if (kind === 'pat') { this.offense = side; this.los = 98; this.down = 1; this.toGo = 2; }
+    this.enterPresnap(); // lines the teams up at the spot
+    const d = Math.round(100 - this.los + 17);
+    const spd = 0.55 + Math.max(0, d - 18) * 0.035; // bar crossings per second
+    this.kick = { id: ++this.kickId, kind, side, dist: d, spd: r2(spd), g0: 0.5 - KICK_GREEN / 2, g1: 0.5 + KICK_GREEN / 2, aiAt: rand(0.9, 1.6) };
+    this.setPhase('kick');
+  }
+
+  updateKick(dt, inp) {
+    const k = this.kick;
+    let pos = null;
+    if (this.isAI(k.side)) {
+      if (this.phaseT >= k.aiAt) {
+        const p = k.kind === 'pat' ? 0.95 : clamp(1.02 - (k.dist - 18) * 0.017, 0.2, 0.97);
+        pos = Math.random() < p ? rand(k.g0 + 0.01, k.g1 - 0.01) : (Math.random() < 0.5 ? rand(0, k.g0 - 0.02) : rand(k.g1 + 0.02, 1));
       }
-      this.deadHold = 2.4;
-      this.setPhase('dead');
+    } else {
+      for (const it of inp[k.side].intents) if (it.type === 'kick' && it.id === k.id && Number.isFinite(+it.pos)) { pos = clamp(+it.pos, 0, 1); break; }
+    }
+    if (pos === null && this.phaseT > 8) pos = -1; // waited too long
+    if (pos === null) return;
+    this.resolveKick(pos >= k.g0 && pos <= k.g1, pos < 0, pos);
+  }
+
+  resolveKick(good, late, pos) {
+    const k = this.kick;
+    const side = k.side, other = this.other(side);
+    this.kick = { ...k, done: true, good, pos: pos < 0 ? null : pos };
+    this.deadHold = 2.4;
+    this.runClock = false;
+    if (k.kind === 'pat') {
+      if (good) { this.score[side] += 1; this.banner('EXTRA POINT IS GOOD!', `${this.teams[side].name.toUpperCase()} +1`, 2.2); }
+      else this.banner('EXTRA POINT NO GOOD', late ? 'TOO SLOW!' : 'MISSED IT', 2.2);
+      this.next = { kind: 'possession', team: other, los: 25 };
+    } else if (good) {
+      this.score[side] += 3;
+      this.banner('FIELD GOAL IS GOOD!', `${k.dist} YARDS · +3`, 2.2);
+      this.next = { kind: 'possession', team: other, los: 25 };
+    } else {
+      this.banner('NO GOOD!', late ? 'TOO SLOW!' : `${k.dist}-YARD ATTEMPT MISSED`, 2.2);
+      this.next = { kind: 'possession', team: other, los: clamp(100 - this.los + 7, 20, 99) };
+    }
+    this.setPhase('dead');
+  }
+
+  // ---------------------------------------------------------------- clock + timeouts
+  callTimeout(side) {
+    if (this.timeouts[side] <= 0 || !this.runClock || this.clock <= 0) return;
+    this.timeouts[side] -= 1;
+    this.runClock = false;
+    if (this.phase === 'presnap') this.playClock = PLAY_CLOCK;
+    const n = this.timeouts[side];
+    this.banner('TIMEOUT', `${this.teams[side].name.toUpperCase()} · ${n} LEFT`, 1.8);
+  }
+
+  aiTimeout(side) {
+    if (!this.runClock || this.half !== 2 || this.clock > 60 || this.timeouts[side] <= 0) return;
+    if (this.score[side] <= this.score[this.other(side)]) this.callTimeout(side);
+  }
+
+  endPeriod() {
+    this.runClock = false;
+    if (this.half === 1) {
+      this.setPhase('halftime');
+      this.banner('HALFTIME', `${this.score.A} - ${this.score.B}`, 3.5);
+    } else {
+      this.setPhase('final');
+      this.over = true;
+      const { A, B } = this.score;
+      this.banner('FINAL', `${A} - ${B}`, 999);
     }
   }
 
@@ -703,14 +954,33 @@ export class Game {
     this.aim = null;
     this.deadHold = 1.8;
     this.next = { kind: 'same' };
+    this.ret = false;
+    this.battle = null;
+    // Clock keeps running only after an in-bounds tackle with no change of possession
+    this.runClock = r.type === 'tackle' && r.x > 10;
     const spotLos = (x) => x - 10;
     switch (r.type) {
       case 'td':
-        this.score[O] += 7;
-        this.banner('TOUCHDOWN!', `${this.teams[O].name.toUpperCase()} +7`, 2.8);
+        this.score[O] += 6;
+        this.banner('TOUCHDOWN!', `${this.teams[O].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
         this.deadHold = 2.8;
-        this.next = { kind: 'possession', team: D, los: 25 };
+        this.next = { kind: 'pat', team: O };
         break;
+      case 'pick6':
+        this.score[D] += 6;
+        this.banner('PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
+        this.deadHold = 2.8;
+        this.next = { kind: 'pat', team: D };
+        break;
+      case 'retdown': {
+        // Interception returned to here: defense takes over, now attacking the other way
+        const recv = r.x >= 110 ? 20 : clamp(Math.round((110 - r.x) * 2) / 2, 1, 99);
+        const yds = Math.max(0, Math.round(this.lineX - r.x));
+        this.banner('INTERCEPTED!', r.x >= 110 ? 'TOUCHBACK' : `RETURNED ${yds} YDS · ${this.teams[D].name.toUpperCase()} BALL`, 2.2);
+        this.deadHold = 2.2;
+        this.next = { kind: 'possession', team: D, los: recv };
+        break;
+      }
       case 'tackle':
       case 'oob': {
         if (r.x <= 10) {
@@ -729,14 +999,6 @@ export class Game {
       case 'inc':
         this.advance(this.los, 'INCOMPLETE', r.sub || '');
         break;
-      case 'int': {
-        const x = spotLos(r.x);
-        const recv = x >= 100 ? 20 : clamp(100 - x, 1, 99);
-        this.banner('INTERCEPTED!', `${this.teams[D].name.toUpperCase()} BALL`, 2.2);
-        this.deadHold = 2.2;
-        this.next = { kind: 'possession', team: D, los: recv };
-        break;
-      }
     }
   }
 
@@ -753,6 +1015,7 @@ export class Game {
     }
     this.los = newLos;
     if (this.down > 4) {
+      this.runClock = false;
       this.banner('TURNOVER ON DOWNS', '', 2.2);
       this.deadHold = 2.2;
       this.next = { kind: 'possession', team: this.defense, los: clamp(100 - newLos, 1, 99) };
@@ -760,24 +1023,21 @@ export class Game {
   }
 
   afterPlay() {
+    if (this.next && this.next.kind === 'pat') {
+      // The extra point is kicked even if time has run out
+      const side = this.next.team;
+      this.next = null;
+      this.ctrlDef = -1;
+      return this.startKick('pat', side);
+    }
     if (this.next && this.next.kind === 'possession') {
       this.offense = this.next.team;
       this.startPossession(this.next.los);
       this.ctrlDef = -1;
+      this.runClock = false;
     }
     this.next = null;
-    if (this.clock <= 0) {
-      if (this.half === 1) {
-        this.setPhase('halftime');
-        this.banner('HALFTIME', `${this.score.A} - ${this.score.B}`, 3.5);
-      } else {
-        this.setPhase('final');
-        this.over = true;
-        const { A, B } = this.score;
-        this.banner('FINAL', `${A} - ${B}`, 999);
-      }
-      return;
-    }
+    if (this.clock <= 0) return this.endPeriod();
     if (this.down === 4) { this.setPhase('fourth'); return; }
     this.enterPresnap();
   }
@@ -809,6 +1069,13 @@ export class Game {
       fg: this.canFG(),
       over: this.over,
       t: this.teams,
+      to: { ...this.timeouts },
+      rc: this.runClock,
+      st: { A: r2(this.stamina.A), B: r2(this.stamina.B) },
+      sp: { ...this.sprinting },
+      ret: this.ret,
+      bt: this.battle ? { v: r2(this.battle.v), t: r2(Math.max(0, BATTLE_SECONDS - this.battle.t)), rec: this.battle.rec, def: this.battle.def } : null,
+      kk: this.kick ? { id: this.kick.id, kind: this.kick.kind, side: this.kick.side, dist: this.kick.dist, spd: this.kick.spd, g0: this.kick.g0, g1: this.kick.g1, done: !!this.kick.done, good: !!this.kick.good, pos: this.kick.pos != null ? r2(this.kick.pos) : null } : null,
     };
   }
 }

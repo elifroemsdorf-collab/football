@@ -6,11 +6,17 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 | | |
 |---|---|
-| **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD** (he keeps running forward on his own). |
-| **Pass** | Click and **hold the quarterback**, drag the mouse **left (back)** for power, move it **up/down** to aim, then **release** to throw. **WASD** moves the QB while he holds the ball. |
+| **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD** (he keeps running forward on his own). Moving diagonally is slower than running straight. |
+| **Sprint** | Hold **Shift**. The blue bar under your player is your sprint; it drains while you hold Shift and refills when you let go. |
+| **Pass** | Click and **hold the quarterback**, drag the mouse **left (back)** for power. Aim is flipped like a slingshot: move the mouse **down to throw up** the screen and **up to throw down**. **Release** to throw. |
 | **Defense** | Defenders are AI. Press **Q** to take control of the defender nearest the ball (press again to switch), then move him with **WASD**. Run into the ball carrier to tackle. |
+| **Contested catches** | Throws into tight coverage fall incomplete more often than they're caught. If you're controlling the defender at the catch point, it becomes **Click for the Ball!**: both players click as fast as they can. Defense wins = interception, and you run it back toward the other end zone. |
+| **Scoring** | Touchdowns are **6**. Then the scoring team kicks the extra point for **+1**. Field goals are **3**. |
+| **Kicking** | A white marker slides across a red bar with a green zone. **Click while it's in the green.** Longer kicks make the marker faster. |
+| **Clock & timeouts** | Two halves of 3:00. After a tackle in bounds the clock **keeps running** until the next snap. Each team has **3 timeouts per half**: press **T** (or the TIMEOUT button) after a play ends to stop the clock. |
 | **4th down** | Choose **Go for it**, **Punt** or **Field goal** (within 57 yards). |
-| **Match** | Two halves of 2:00. The clock only runs during plays. Touchdowns are worth 7 (extra point included). |
+
+**Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.
 

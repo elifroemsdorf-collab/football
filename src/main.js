@@ -115,6 +115,7 @@ async function menuScreen() {
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
       <div class="rank-num" title="Your rank">${formatRank(profile.rank)}</div>
+      ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
       <nav class="menu-buttons">
         <button class="btn big" data-go="play">PLAY</button>
         <div class="row">
@@ -132,6 +133,45 @@ async function menuScreen() {
   if (admin) admin.onclick = () => go('/admin');
   const lo = app.querySelector('[data-go=logout]');
   if (lo) lo.onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
+  if (configured) renderLeaderboard(app.querySelector('.lb-list'));
+}
+
+// ------------------------------------------------------------------ leaderboard
+async function fetchTop(n = 10) {
+  const { data, error } = await sb.from('profiles')
+    .select('id, display_name, rank')
+    .order('rank', { ascending: false })
+    .order('created_at', { ascending: true })
+    .limit(n);
+  if (error) throw error;
+  return data || [];
+}
+
+// 1 = gold, 2 = silver, 3 = bronze, 0 = none
+async function medalLookup() {
+  if (!configured) return () => 0;
+  try {
+    const top = await fetchTop(3);
+    return (id) => { const i = top.findIndex((p) => p.id === id); return i >= 0 ? i + 1 : 0; };
+  } catch (_) { return () => 0; }
+}
+
+async function renderLeaderboard(list) {
+  if (!list) return;
+  try {
+    const rows = await fetchTop(10);
+    if (!list.isConnected) return;
+    if (!rows.length) { list.innerHTML = '<li class="dim">NO PLAYERS YET</li>'; return; }
+    const medal = ['gold', 'silver', 'bronze'];
+    list.innerHTML = rows.map((p, i) => `
+      <li class="${medal[i] || ''} ${p.id === profile.id ? 'me' : ''}">
+        <span class="pos">${i + 1}</span>
+        <span class="nm">${esc(p.display_name)}</span>
+        <span class="rk">${formatRank(p.rank)}</span>
+      </li>`).join('');
+  } catch (e) {
+    if (list.isConnected) list.innerHTML = `<li class="err">COULD NOT LOAD THE LEADERBOARD</li>`;
+  }
 }
 
 // ------------------------------------------------------------------ settings
@@ -302,15 +342,17 @@ async function joinMatch(matchId) {
   if (error || !m) { alertScreen('COULD NOT JOIN THE MATCH'); return; }
   const oppId = m.p1 === profile.id ? m.p2 : m.p1;
   const { data: opp } = await sb.from('profiles').select('id, display_name, jersey_color, rank').eq('id', oppId).single();
-  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, rank: profile.rank };
-  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', rank: opp?.rank };
+  const medalOf = await medalLookup();
+  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, rank: profile.rank, medal: medalOf(profile.id) };
+  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', rank: opp?.rank, medal: medalOf(oppId) };
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, { mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, onExit: () => { current = null; menuScreen(); } });
   current = h.cleanup;
 }
 
-function playAI() {
+async function playAI() {
+  const medalOf = await medalLookup();
   const mine = profile.jersey_color;
   const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black'));
   const cpuColor = options[Math.floor(Math.random() * options.length)];
@@ -318,7 +360,7 @@ function playAI() {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
-    me: { id: profile.id, name: profile.display_name, color: mine, rank: profile.rank },
+    me: { id: profile.id, name: profile.display_name, color: mine, rank: profile.rank, medal: medalOf(profile.id) },
     opp: { id: 'cpu', name: 'CPU', color: cpuColor },
     onExit: () => { current = null; menuScreen(); },
   });

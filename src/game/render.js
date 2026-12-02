@@ -1,4 +1,4 @@
-import { JERSEY_COLORS } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS } from '../constants.js';
 import { FIELD_H } from './engine.js';
 
 export const W = 960;
@@ -29,7 +29,22 @@ export class Renderer {
     this.disp = null;
     this.dball = null;
     this.time = 0;
+    this.kickId = 0;      // which kick the local marker belongs to
+    this.kickT0 = 0;      // local time that kick's marker started
+    this.kickFrozen = null;
+    this.mash = [];       // click bursts for the ball battle
   }
+
+  // ------------------------------------------------------------ kick bar timing (local, so clicks feel exact)
+  kickPos(s) {
+    if (!s || !s.kk || s.kk.id !== this.kickId) return null;
+    if (this.kickFrozen != null) return this.kickFrozen;
+    if (s.kk.done) return s.kk.pos != null ? s.kk.pos : 0;
+    const u = ((performance.now() / 1000 - this.kickT0) * s.kk.spd) % 2;
+    return u <= 1 ? u : 2 - u;
+  }
+  freezeKick(pos) { this.kickFrozen = pos; }
+  mashFx(side) { this.mash.push({ side, t: 0.35, x: (Math.random() - 0.5) * 60 }); }
 
   toScreen(x, y) { return { sx: (x - this.camX) * XS + W / 2, sy: TOP + y * YS }; }
   toField(sx, sy) { return { x: (sx - W / 2) / XS + this.camX, y: (sy - TOP) / YS }; }
@@ -66,11 +81,19 @@ export class Renderer {
       Object.assign(this.dball, { st: s.b.st, c: s.b.c, tx: s.b.tx, ty: s.b.ty });
     }
 
+    if (s.ph === 'kick' && s.kk && s.kk.id !== this.kickId) {
+      this.kickId = s.kk.id;
+      this.kickT0 = performance.now() / 1000;
+      this.kickFrozen = null;
+    }
+
     // Camera
     let target = s.lx + 8;
-    if (s.ph === 'live' || s.ph === 'dead') {
-      target = this.dball.st === 'held' && this.disp[this.dball.c] ? this.disp[this.dball.c][0] + 6 : this.dball.x + 4;
+    if (s.ph === 'live' || s.ph === 'dead' || s.ph === 'battle') {
+      const lead = s.ret ? -6 : 6;
+      target = this.dball.st === 'held' && this.disp[this.dball.c] ? this.disp[this.dball.c][0] + lead : this.dball.x + 4;
     }
+    if (s.ph === 'kick') target = s.lx + 14;
     target = Math.max(30, Math.min(90, target));
     this.camX += (target - this.camX) * Math.min(1, dt * 4);
 
@@ -82,12 +105,12 @@ export class Renderer {
 
     this.drawField(offColor, defColor, s);
 
-    const showPlay = ['presnap', 'live', 'dead', 'fourth'].includes(s.ph);
+    const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick'].includes(s.ph);
     if (showPlay) {
       // Line of scrimmage and first-down line
       this.vline(s.lx, '#3fa9ff', 3);
       const fd = s.lx + s.tg;
-      if (fd < 110) this.vline(fd, '#ffe14d', 3);
+      if (fd < 110 && s.ph !== 'kick' && !s.kk) this.vline(fd, '#ffe14d', 3);
 
       // Routes (offense only, before the snap)
       if (s.rt && iAmOffense && s.ph === 'presnap') {
@@ -138,13 +161,22 @@ export class Renderer {
         this.text('PASS', qb.sx, qb.sy - 36, 8, '#fff');
         this.text('RUN', rb.sx, rb.sy + 18, 8, '#64b5f6');
       }
-      if (s.cd >= 0 && this.disp[s.cd] && me !== s.o) {
+      const carrierTeam = s.ret ? def : s.o;
+      if (s.cd >= 0 && this.disp[s.cd] && me !== s.o && !s.ret) {
         const p = this.playerScreen(s.cd);
         this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
-      if (this.dball.st === 'held' && s.ph === 'live' && iAmOffense) {
+      if (this.dball.st === 'held' && s.ph === 'live' && me === carrierTeam) {
         const p = this.playerScreen(this.dball.c);
         if (p) this.arrow(p.sx, p.sy - 40, '#ffe14d');
+      }
+
+      // Sprint meter under the player I control
+      if (s.ph === 'live' && s.st) {
+        let ctl = -1;
+        if (me === carrierTeam && this.dball.st === 'held') ctl = this.dball.c;
+        else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
+        if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
 
       this.drawBall();
@@ -160,9 +192,11 @@ export class Renderer {
     }
 
     this.drawHUD(s, me);
+    if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
+    if (s.kk && (s.ph === 'kick' || (s.ph === 'dead' && s.kk.done))) this.drawKick(s, me);
 
     // Banner
-    if (s.m) {
+    if (s.m && s.ph !== 'battle') {
       this.text(s.m, W / 2, TOP + 150, s.m.length > 14 ? 26 : 34, '#ffe14d', true);
       if (s.ms) this.text(s.ms, W / 2, TOP + 192, 14, '#fff', true);
     }
@@ -175,15 +209,89 @@ export class Renderer {
 
   helpText(s, me) {
     const off = me === s.o;
-    if (s.ph === 'presnap') return off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB AND DRAG BACK TO PASS' : 'PRESS Q TO CONTROL A DEFENDER (AGAIN TO SWITCH)  ·  WASD TO MOVE';
+    const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
+    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
+    if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
+    if (s.ph === 'battle') return 'CLICK AS FAST AS YOU CAN!';
+    if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
+      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  HOLD SHIFT = SPRINT' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (off) {
-        if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE UP/DOWN = AIM  ·  RELEASE = THROW  ·  WASD = MOVE QB';
-        return 'WASD TO RUN';
+        if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE DOWN = AIM UP, UP = AIM DOWN  ·  RELEASE = THROW';
+        return 'WASD = RUN  ·  HOLD SHIFT = SPRINT';
       }
-      return 'Q = CONTROL / SWITCH DEFENDER  ·  WASD = MOVE  ·  RUN INTO THE BALL CARRIER TO TACKLE';
+      return 'Q = SWITCH DEFENDER  ·  WASD = MOVE  ·  HOLD SHIFT = SPRINT  ·  RUN INTO THE CARRIER';
     }
     return '';
+  }
+
+  // ------------------------------------------------------------ minigames
+  drawStamina(p, st, sprinting) {
+    if (!p) return;
+    const ctx = this.x;
+    const w = 34, x = Math.round(p.sx - w / 2), y = Math.round(p.sy + 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(x - 1, y - 1, w + 2, 6);
+    ctx.fillStyle = st < 0.2 ? '#ff5252' : sprinting ? '#64ffda' : '#4fc3f7';
+    ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, st))), 4);
+  }
+
+  drawBattle(s, me, dt) {
+    const ctx = this.x;
+    const off = s.o, def = off === 'A' ? 'B' : 'A';
+    const cO = JERSEY_COLORS[s.t[off].color], cD = JERSEY_COLORS[s.t[def].color];
+    const w = 520, h = 34, x = (W - w) / 2, y = TOP + 24;
+    const pulse = 1 + Math.sin(this.time * 14) * 0.06;
+    // Big headline
+    ctx.save();
+    ctx.translate(W / 2, y + h + 58);
+    ctx.scale(pulse, pulse);
+    this.text('CLICK FOR THE BALL!', 0, 0, 30, '#ffe14d', true);
+    ctx.restore();
+    // Bar: offense color on the left, defense on the right; the split moves with v
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+    const split = x + w * (1 - s.bt.v);
+    ctx.fillStyle = cO; ctx.fillRect(x, y, split - x, h);
+    ctx.fillStyle = cD; ctx.fillRect(split, y, x + w - split, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(x, y, w, 6);
+    // Marker
+    ctx.fillStyle = '#000'; ctx.fillRect(split - 4, y - 10, 8, h + 20);
+    ctx.fillStyle = '#fff'; ctx.fillRect(split - 2, y - 8, 4, h + 16);
+    // Team names under each side
+    const nm = (side) => s.t[side].name.toUpperCase().slice(0, 12) + (side === me ? ' (YOU)' : '');
+    this.text(nm(off), x, y + h + 20, 9, '#fff', true, 'left');
+    this.text(nm(def), x + w, y + h + 20, 9, '#fff', true, 'right');
+    this.text(`${Math.ceil(s.bt.t)}`, W / 2, y + h + 20, 10, '#fff', true);
+    // Click bursts
+    for (const m of this.mash) {
+      m.t -= dt;
+      const a = Math.max(0, m.t / 0.35);
+      ctx.globalAlpha = a;
+      this.text('+1', (m.side === off ? x + 60 : x + w - 60) + m.x, y - 12 - (1 - a) * 26, 12, '#fff', true);
+      ctx.globalAlpha = 1;
+    }
+    this.mash = this.mash.filter((m) => m.t > 0);
+  }
+
+  drawKick(s, me) {
+    const ctx = this.x, k = s.kk;
+    const w = 620, h = 26, x = (W - w) / 2, y = H - 26 - h - 22;
+    const title = k.kind === 'pat' ? 'EXTRA POINT' : `${k.dist}-YARD FIELD GOAL`;
+    this.text(title, W / 2, y - 14, 12, '#fff', true);
+    ctx.fillStyle = '#000'; ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = '#d32f2f'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#2ecc40'; ctx.fillRect(x + w * k.g0, y, w * (k.g1 - k.g0), h);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x, y, w, 5);
+    let pos = this.kickPos(s);
+    if (pos == null) pos = 0;
+    const mx = Math.round(x + w * pos);
+    ctx.fillStyle = '#000'; ctx.fillRect(mx - 4, y - 9, 8, h + 18);
+    ctx.fillStyle = '#fff'; ctx.fillRect(mx - 2, y - 7, 4, h + 14);
   }
 
   // ------------------------------------------------------------ field
@@ -405,17 +513,29 @@ export class Renderer {
       ctx.fillRect(bx, 14, 26, 26);
       if (col === JERSEY_COLORS.black) { ctx.fillStyle = col; ctx.fillRect(bx + 2, 16, 22, 22); }
       const nameX = align === 'left' ? x + 36 : x - 36;
-      const label = team.name.toUpperCase().slice(0, 14) + (side === me ? ' (YOU)' : '');
-      this.text(label, nameX, 26, 9, '#fff', false, align);
+      // Top-3 players wear their medal color: gold, silver, bronze
+      const medal = MEDAL_COLORS[team.medal];
+      const label = (medal ? `#${team.medal} ` : '') + team.name.toUpperCase().slice(0, 14) + (side === me ? ' (YOU)' : '');
+      this.text(label, nameX, 26, 9, medal || '#fff', !!medal, align);
       this.text(String(s.s[side]), nameX, 50, 20, '#fff', false, align);
-      if (s.o === side && ['presnap', 'live', 'dead', 'fourth'].includes(s.ph)) {
+      // Timeouts left: three little bars
+      if (s.to) {
+        for (let i = 0; i < 3; i++) {
+          const tx = align === 'left' ? nameX + 52 + i * 14 : nameX - 62 - i * 14;
+          ctx.fillStyle = i < s.to[side] ? '#ffe14d' : '#333';
+          ctx.fillRect(tx, 42, 10, 6);
+        }
+      }
+      if (s.o === side && ['presnap', 'live', 'dead', 'fourth', 'battle'].includes(s.ph)) {
         this.text('● BALL', nameX, 72, 8, '#ffe14d', false, align);
       }
     }
     const mm = Math.floor(s.c / 60), ss = Math.floor(s.c % 60);
     const clock = `${mm}:${String(ss).padStart(2, '0')}`;
-    this.text(`${s.h === 1 ? '1ST' : '2ND'} HALF  ${clock}`, W / 2, 24, 12, '#fff');
-    if (['presnap', 'live', 'dead', 'fourth'].includes(s.ph)) {
+    this.text(`${s.h === 1 ? '1ST' : '2ND'} HALF  ${clock}`, W / 2, 24, 12, s.rc && s.ph !== 'live' ? '#ffb74d' : '#fff');
+    if (s.ph === 'kick' && s.kk) {
+      this.text(s.kk.kind === 'pat' ? 'EXTRA POINT ATTEMPT' : `FIELD GOAL ATTEMPT · ${s.kk.dist} YDS`, W / 2, 48, 10, '#ffe14d');
+    } else if (['presnap', 'live', 'dead', 'fourth', 'battle'].includes(s.ph)) {
       const ord = ['', '1ST', '2ND', '3RD', '4TH'][Math.min(4, s.dn)] || '4TH';
       const goal = s.tg >= 100 - s.los - 0.01;
       const spot = s.los < 50 ? `OWN ${Math.round(s.los)}` : s.los === 50 ? 'MIDFIELD' : `OPP ${Math.round(100 - s.los)}`;
