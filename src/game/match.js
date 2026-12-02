@@ -139,7 +139,7 @@ export function startMatch(root, opts) {
     const ids = [data.p1, data.p2];
     const { data: profs } = await sb.from('profiles').select('id, rank').in('id', ids);
     const rankOf = (id) => (profs || []).find((p) => p.id === id)?.rank;
-    return { winner: data.winner, amount: data.rank_moved || 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2) };
+    return { winner: data.winner, amount: data.rank_moved || 0, lost: data.rank_lost ?? data.rank_moved ?? 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2) };
   }
 
   // ------------------------------------------------------------ quit
@@ -255,7 +255,10 @@ export function startMatch(root, opts) {
       if (note) lines.push(note);
       lines.push(`${myScore} - ${oppScore}`);
       const amt = Number(res.amount || 0);
-      if (res.winner && amt > 0) lines.push(`${res.winner === myId ? '+' : '-'}${formatRank(amt)} RANK`);
+      const lost = Number(res.lost ?? amt);
+      if (res.winner === myId && amt > 0) lines.push(`+${formatRank(amt)} RANK`);
+      else if (res.winner && res.winner !== myId && lost > 0) lines.push(`-${formatRank(lost)} RANK`);
+      else if (res.winner && res.winner !== myId) lines.push('RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
       else lines.push('NO RANK CHANGE');
       if (myRank != null) lines.push(`YOUR RANK: ${formatRank(myRank)}`);
       me.rank = myRank ?? me.rank;

@@ -18,10 +18,12 @@ export const TIMEOUTS = 3;       // per team, per half
 // Gold / silver / bronze for the top 3 ranks
 export const MEDAL_COLORS = { 1: '#ffd700', 2: '#c9d1d9', 3: '#cd7f32' };
 
+export const GAME_TITLE = 'SuperBowl Rivals';
+export const ADMIN_USERNAME = 'acaciaboat_'; // compared case-insensitively
+
+// Ranks are whole numbers
 export function formatRank(r) {
-  const n = Number(r) || 0;
-  if (Number.isInteger(n)) return String(n);
-  return n.toFixed(2).replace(/\.?0+$/, '');
+  return String(Math.round(Number(r) || 0));
 }
 
 // If both teams picked the same color, the away team (B) wears an alternate.

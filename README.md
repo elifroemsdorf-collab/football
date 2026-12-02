@@ -1,16 +1,20 @@
-# Gridiron Rank
+# SuperBowl Rivals
 
-A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take a percentage of your opponent's rank.
+A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take part of your opponent's rank.
+
+> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin.
 
 ## How to play
 
 | | |
 |---|---|
-| **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD** (he keeps running forward on his own). Moving diagonally is slower than running straight. |
+| **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD**: he only moves while you hold a key. Moving diagonally is slower than running straight. |
+| **Dive (E)** | Ball carrier: dive ahead for extra yards (you're down where you land). Defender: dive at the ball carrier for a longer-reach tackle, but you're on the ground if you miss. Hold a direction while pressing E to dive that way. |
+| **Jump (E)** | While a pass is in the air, press **E** when it's coming down over your player to leap for it. Jumping reaches farther and wins more contested balls. |
 | **Sprint** | Hold **Shift**. The blue bar under your player is your sprint; it drains while you hold Shift and refills when you let go. |
 | **Pass** | Click and **hold the quarterback**, drag the mouse **left (back)** for power. Aim is flipped like a slingshot: move the mouse **down to throw up** the screen and **up to throw down**. **Release** to throw. |
 | **Defense** | Defenders are AI. Press **Q** to take control of the defender nearest the ball (press again to switch), then move him with **WASD**. Run into the ball carrier to tackle. |
-| **Contested catches** | Throws into tight coverage fall incomplete more often than they're caught. If you're controlling the defender at the catch point, it becomes **Click for the Ball!**: both players click as fast as they can. Defense wins = interception, and you run it back toward the other end zone. |
+| **Contested catches** | Throws into tight coverage fall incomplete more often than they're caught. If you're controlling the defender at the catch point, it becomes **Click for the Ball!**: a big 3-2-1 countdown, then both players click for 3 seconds. **Most clicks wins**: offense = catch, defense = interception (run it back!), tie = incomplete. |
 | **Scoring** | Touchdowns are **6**. Then the scoring team kicks the extra point for **+1**. Field goals are **3**. |
 | **Kicking** | A white marker slides across a red bar with a green zone. **Click while it's in the green.** Longer kicks make the marker faster. |
 | **Clock & timeouts** | Two halves of 3:00. After a tackle in bounds the clock **keeps running** until the next snap. Each team has **3 timeouts per half**: press **T** (or the TIMEOUT button) after a play ends to stop the clock. |
@@ -20,7 +24,11 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.
 
-**Rank:** the winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**. Ties don't change rank. Quitting counts as a loss. If your opponent disconnects for 20+ seconds, you can claim the win.
+**Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
+
+**Names:** no two players can have the same username or display name (upper/lower case doesn't matter).
+
+**Admin panel:** only the account **AcaciaBoat_** gets the ADMIN button (also at `/admin`). It can read and delete suggestions, set any player's rank, rename players, and ban or unban them. Banned players can't play or send suggestions. Quitting counts as a loss. If your opponent disconnects for 20+ seconds, you can claim the win.
 
 If nobody else is in the queue after 30 seconds, you can play a practice game against the computer (rank doesn't change).
 
@@ -47,14 +55,9 @@ If nobody else is in the queue after 30 seconds, you can play a practice game ag
    - `VITE_SUPABASE_ANON_KEY` = your anon/publishable key
 4. Click **Deploy**. If you added the variables after deploying, go to **Deployments** and click **Redeploy**.
 
-### 3. Make yourself the admin (to read suggestions)
+### 3. The admin account
 
-1. Open your game and **sign up** with your username.
-2. In Supabase **SQL Editor**, run (with your username):
-   ```sql
-   update public.profiles set is_admin = true where username = 'yourname';
-   ```
-3. Log out and back in. An **INBOX** button appears on your menu, and suggestions are also at `/admin`.
+The admin is always the player whose username is **AcaciaBoat_**. Sign up with that username as soon as the game is live, so nobody else takes it. After logging in, an **ADMIN** button appears on the menu (also at `/admin`).
 
 ---
 

@@ -41,8 +41,8 @@ const SPRINT_REGEN = 0.16; // per second while not sprinting during a play
 const SPRINT_REGEN_DEAD = 0.4; // per second between plays
 
 // Contested catches and the "Click for the Ball!" battle
-const BATTLE_SECONDS = 5;
-const BATTLE_PUSH = 0.06;
+const BATTLE_COUNTDOWN = 3; // "3, 2, 1" before clicks count
+const BATTLE_CLICK = 3;     // seconds of clicking
 const KICK_GREEN = 0.18;  // width of the green zone on the kick bar
 
 export class Game {
@@ -231,6 +231,7 @@ export class Game {
     const mk = (team, role, x, y) => ({
       team, role, x, y, vx: 0, vy: 0, spd: SPEEDS[role],
       stun: 0, eng: -1, engT: 0, shed: 0, assign: null, route: null, wp: 0, settle: false, blitz: false,
+      dive: 0, dove: false, jump: 0, jumped: false, blk: 0, blkCd: 0,
     });
     const dx = (x) => Math.min(x, 119);
     this.players = [
@@ -302,6 +303,8 @@ export class Game {
     if (oHuman) for (const it of oIn.intents) this.offenseIntent(it);
     if (dHuman) for (const it of dIn.intents) if (it.type === 'cycle') this.cycleDef();
     if (!dHuman) this.ctrlDef = -1;
+    if (oHuman) for (const it of oIn.intents) if (it.type === 'e') this.pressE(O, oIn.keys || {});
+    if (dHuman) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
     if (!oHuman) this.aiOffense(dt);
     if (this.phase !== 'live') return;
 
@@ -311,9 +314,12 @@ export class Game {
     const qbHolding = carrier && b.c === 0 && P[0].x <= this.lineX + 0.2;
     if (carrier && b.c === 0 && P[0].x > this.lineX + 0.2) this.aim = null; // crossed the line: now a runner
 
+    let diveDown = false;
     for (let i = 0; i < P.length; i++) {
       const p = P[i];
       if (p.shed > 0) p.shed -= dt;
+      if (p.jump > 0) p.jump -= dt;
+      if (this.stepDive(p, dt)) { if (p.dive <= 0 && carrier === p) diveDown = true; continue; }
       if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
       if (p.team === 'O') this.moveOffense(p, i, dt, oIn.keys || {}, oHuman, carrier, qbHolding);
       else this.moveDefense(p, i, dt, dIn.keys || {}, dHuman, carrier, qbHolding);
@@ -338,12 +344,14 @@ export class Game {
       // Touchdown / out of bounds
       if (carrier.x >= 110) return this.endPlay({ type: 'td' });
       if (carrier.y < 0 || carrier.y > FIELD_H) return this.endPlay({ type: 'oob', x: carrier.x });
-      // Tackles
+      // The carrier's dive ends: he's down where he lands
+      if (diveDown) return this.endPlay({ type: 'tackle', x: carrier.x, dive: true });
+      // Tackles (a diving defender reaches farther and can't be shrugged off)
       for (let i = 7; i < 14; i++) {
         const d = P[i];
         if (d.stun > 0 || d.eng >= 0) continue;
-        if (dist(d, carrier) < 0.85) {
-          const breakChance = b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : 0.09);
+        if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
+          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : 0.09);
           if (Math.random() < breakChance) {
             d.stun = 0.9;
             this.banner('BROKEN TACKLE!', '', 0.9);
@@ -394,30 +402,35 @@ export class Game {
   resolveCatch() {
     const P = this.players, b = this.ball;
     const t = { x: b.tx, y: b.ty };
-    let bo = null, bod = 1.7, bd = null, bdd = 1.5;
+    // A player who jumped (E) at the right time reaches farther for the ball
+    const up = (p) => p.jump > 0;
+    let bo = null, bod = 99, bd = null, bdd = 99;
     for (let i = 1; i <= 3; i++) {
       const d = dist(P[i], t);
-      if (d < bod) { bod = d; bo = i; }
+      if (d < (up(P[i]) ? 2.4 : 1.7) && d < bod) { bod = d; bo = i; }
     }
     for (let i = 7; i < 14; i++) {
       if (P[i].stun > 0) continue;
       const d = dist(P[i], t);
-      if (d < bdd) { bdd = d; bd = i; }
+      if (d < (up(P[i]) ? 2.2 : 1.5) && d < bdd) { bdd = d; bd = i; }
     }
     if (b.tx >= 120 || b.ty <= 0 || b.ty >= FIELD_H) return this.endPlay({ type: 'inc' });
     // Very contested with a human on the defender: "Click for the Ball!" battle
     const cd = this.ctrlDef;
-    if (bo !== null && cd >= 0 && !this.isAI(this.defense) && P[cd].stun <= 0 && dist(P[cd], t) < 1.6 && bod < 1.7) {
+    if (bo !== null && cd >= 0 && !this.isAI(this.defense) && P[cd].stun <= 0 && dist(P[cd], t) < (up(P[cd]) ? 2.3 : 1.6)) {
       return this.startBattle(bo, cd);
     }
-    if (bo !== null && (bd === null || bod <= bdd + 0.35)) {
-      const contested = bd !== null && bdd < 1.2;
-      // Contested balls fall incomplete more often than they are caught
-      if (Math.random() < (contested ? 0.38 : 0.93)) return this.completeCatch(bo, 'CATCH!');
-      if (contested && Math.random() < 0.22) return this.startReturn(bd);
+    if (bo !== null && (bd === null || bod <= bdd + 0.35 || (up(P[bo]) && !up(P[bd])))) {
+      const contested = bd !== null && bdd < (up(P[bd]) ? 1.9 : 1.2);
+      // Contested balls fall incomplete more often than they are caught; jumping helps
+      let pc = contested ? 0.38 : 0.93;
+      if (contested && up(P[bo])) pc += 0.17;
+      if (contested && up(P[bd])) pc -= 0.13;
+      if (Math.random() < pc) return this.completeCatch(bo, up(P[bo]) ? 'LEAPING CATCH!' : 'CATCH!');
+      if (contested && Math.random() < (up(P[bd]) ? 0.4 : 0.22)) return this.startReturn(bd);
       return this.endPlay({ type: 'inc', sub: contested ? 'BROKEN UP' : 'DROPPED' });
     }
-    if (bd !== null && Math.random() < 0.5) return this.startReturn(bd);
+    if (bd !== null && Math.random() < (up(P[bd]) ? 0.7 : 0.5)) return this.startReturn(bd);
     this.endPlay({ type: 'inc' });
   }
 
@@ -431,8 +444,10 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- ball battle
+  // 3-second countdown, then 3 seconds of clicking. Most clicks wins:
+  // offense = catch, defense = interception, tie = incomplete.
   startBattle(rec, def) {
-    this.battle = { v: 0.5, rec, def, t: 0, aiNext: rand(0.25, 0.4) };
+    this.battle = { rec, def, t: 0, n: { O: 0, D: 0 }, ai: 0, aiRate: rand(5.2, 7.2) };
     this.setPhase('battle');
     for (const p of this.players) { p.vx = 0; p.vy = 0; }
     this.ball.h = 2.2;
@@ -442,20 +457,26 @@ export class Game {
     const bt = this.battle;
     const O = this.offense, D = this.defense;
     bt.t += dt;
-    // v: 0 = offense catches it, 1 = defense picks it off
-    for (const [side, dir] of [[O, -1], [D, 1]]) {
-      if (this.isAI(side)) {
-        bt.aiNext -= dt;
-        if (bt.aiNext <= 0) { bt.v += dir * BATTLE_PUSH; bt.aiNext = rand(0.13, 0.19); }
-      } else {
-        let n = 0;
-        for (const it of inp[side].intents) if (it.type === 'mash' && n < 3) { n++; bt.v += dir * BATTLE_PUSH; }
+    if (bt.t < BATTLE_COUNTDOWN) return; // clicks during the countdown don't count
+    if (bt.t < BATTLE_COUNTDOWN + BATTLE_CLICK) {
+      for (const [side, key] of [[O, 'O'], [D, 'D']]) {
+        if (this.isAI(side)) {
+          bt.ai += dt * bt.aiRate;
+          while (bt.ai >= 1) { bt.ai -= 1; bt.n[key]++; }
+        } else {
+          let c = 0;
+          for (const it of inp[side].intents) if (it.type === 'mash' && c < 3) { c++; bt.n[key]++; }
+        }
       }
+      return;
     }
-    bt.v = clamp(bt.v, 0, 1);
-    if (bt.v <= 0 || (bt.t >= BATTLE_SECONDS && bt.v < 0.5)) return this.completeCatch(bt.rec, 'WON THE BALL!');
-    if (bt.v >= 1 || (bt.t >= BATTLE_SECONDS && bt.v > 0.5)) return this.startReturn(bt.def);
-    if (bt.t >= BATTLE_SECONDS) { this.battle = null; return this.endPlay({ type: 'inc', sub: 'NOBODY CAME DOWN WITH IT' }); }
+    // Hold the final count on screen for a moment, then resolve
+    if (bt.t < BATTLE_COUNTDOWN + BATTLE_CLICK + 0.8) return;
+    const { O: co, D: cdn } = bt.n;
+    if (co > cdn) return this.completeCatch(bt.rec, 'WON THE BALL!');
+    if (cdn > co) return this.startReturn(bt.def);
+    this.battle = null;
+    return this.endPlay({ type: 'inc', sub: `DEAD EVEN ${co}-${cdn}` });
   }
 
   // ---------------------------------------------------------------- interception return
@@ -478,17 +499,20 @@ export class Game {
     this.liveT += dt;
     this.sprinting = { A: false, B: false };
     const carrier = P[b.c];
+    if (!this.isAI(D)) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
 
+    let diveDown = false;
     for (let i = 0; i < P.length; i++) {
       const p = P[i];
       if (p.blk > 0) p.blk -= dt;
       if (p.blkCd > 0) p.blkCd -= dt;
+      if (this.stepDive(p, dt)) { if (p.dive <= 0 && p === carrier) diveDown = true; continue; }
       if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
       if (i === b.c) {
         if (!this.isAI(D)) {
           const k = this.keysDir(dIn.keys || {});
-          // Returner keeps running toward the other end zone unless told otherwise
-          this.humanSteer(p, D, k.x !== 0 ? k.x : -1, k.y, CARRY_MUL * (7.6 / p.spd), dIn.keys || {}, dt);
+          // Returner only moves while WASD is held (no auto-run)
+          this.humanSteer(p, D, k.x, k.y, CARRY_MUL * (7.6 / p.spd), dIn.keys || {}, dt);
         } else this.carrierAI(p, dt, -1);
       } else if (p.team === 'D') {
         // Teammates of the returner turn into blockers
@@ -517,6 +541,7 @@ export class Game {
     b.x = carrier.x; b.y = carrier.y; b.h = 0.9;
     if (carrier.x <= 10) return this.endPlay({ type: 'pick6' });
     if (carrier.y < 0 || carrier.y > FIELD_H) return this.endPlay({ type: 'retdown', x: carrier.x, oob: true });
+    if (diveDown) return this.endPlay({ type: 'retdown', x: carrier.x });
     for (let i = 0; i < 7; i++) {
       const o = P[i];
       if (o.stun > 0 || o.blk > 0) continue;
@@ -535,6 +560,61 @@ export class Game {
     const k = Math.min(1, dt * accel);
     p.vx += (tvx - p.vx) * k;
     p.vy += (tvy - p.vy) * k;
+  }
+
+  // E: dive (ball carrier dives forward for yards / defender dives to tackle),
+  // or jump for the ball while a pass is in the air over your player.
+  pressE(side, keys) {
+    const P = this.players, b = this.ball;
+    const O = this.offense;
+    if (b.st === 'air') {
+      let p = null;
+      if (side === O && !this.ret) {
+        let best = 1e9;
+        for (const i of [1, 2, 3]) { const d = Math.hypot(P[i].x - b.tx, P[i].y - b.ty); if (d < best) { best = d; p = P[i]; } }
+      } else if (side !== O && this.ctrlDef >= 0) p = P[this.ctrlDef];
+      // Only when the ball is coming down over his head
+      if (p && !p.jumped && p.stun <= 0 && Math.hypot(p.x - b.tx, p.y - b.ty) < 3.5) { p.jump = 0.6; p.jumped = true; }
+      return;
+    }
+    if (b.st !== 'held') return;
+    const carrier = P[b.c];
+    const carrierSide = this.ret ? this.defense : O;
+    if (side === carrierSide) {
+      const qbHolding = b.c === 0 && !this.ret && carrier.x <= this.lineX + 0.2;
+      if (!qbHolding) this.startDive(carrier, keys, this.ret ? -1 : 1);
+    } else if (!this.ret && this.ctrlDef >= 0) {
+      this.startDive(P[this.ctrlDef], keys, -1, carrier);
+    }
+  }
+
+  startDive(p, keys, fwd, toward = null) {
+    if (p.dove || p.dive > 0 || p.stun > 0) return;
+    const k = this.keysDir(keys);
+    let dx = k.x, dy = k.y;
+    if (!dx && !dy) {
+      // No direction held: carriers dive straight ahead for yards, defenders at the carrier
+      if (toward) { dx = toward.x - p.x; dy = toward.y - p.y; }
+      else dx = fwd;
+    }
+    const m = Math.hypot(dx, dy) || 1;
+    p.dive = 0.42;
+    p.dove = true;
+    p.dvx = (dx / m) * 9.5;
+    p.dvy = (dy / m) * 9.5;
+    if (p.eng >= 0) { this.players[p.eng].eng = -1; p.eng = -1; }
+  }
+
+  // Returns true while a player is in a dive (and handles landing).
+  stepDive(p, dt) {
+    if (!(p.dive > 0)) return false;
+    p.dive -= dt;
+    p.vx = p.dvx; p.vy = p.dvy;
+    if (p.dive <= 0) {
+      p.dive = 0; p.vx = 0; p.vy = 0;
+      p.stun = 0.8; // on the ground after a dive
+    }
+    return true;
   }
 
   // Movement for a player a human controls: jog by default, hold Shift to sprint
@@ -584,8 +664,8 @@ export class Game {
           else if (this.liveT < 0.9) this.seek(p, this.lineX - 7.5, p.y, 1, dt);
           else this.steer(p, 0, 0, 0, dt);
         } else {
-          // Runner keeps going forward unless told otherwise
-          this.humanSteer(p, side, k.x !== 0 ? k.x : 1, k.y, CARRY_MUL, keys, dt);
+          // Runner only moves while WASD is held (no auto-run)
+          this.humanSteer(p, side, k.x, k.y, CARRY_MUL, keys, dt);
         }
       } else {
         if (i === 0 && qbHolding) {
@@ -765,7 +845,7 @@ export class Game {
         }
         continue;
       }
-      if (d.shed > 0 || d.stun > 0) continue;
+      if (d.shed > 0 || d.stun > 0 || d.dive > 0) continue;
       for (let i = 1; i < 7; i++) {
         const bl = P[i];
         if (bl.eng >= 0 || (b.st === 'held' && b.c === i) || bl.stun > 0) continue;
@@ -992,7 +1072,7 @@ export class Game {
         }
         const newLos = clamp(Math.round(spotLos(r.x) * 2) / 2, 1, 99);
         const gain = Math.round(newLos - this.los);
-        const label = r.sack ? 'SACKED!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
+        const label = r.sack ? 'SACKED!' : r.dive ? 'DIVE!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
         this.advance(newLos, label, `${gain >= 0 ? '+' : ''}${gain} YDS`);
         break;
       }
@@ -1058,7 +1138,8 @@ export class Game {
       los: this.los,
       lx: this.lineX,
       ty: this.playType,
-      p: this.players.map((p) => [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 ? 1 : 0]),
+      // [x, y, vx, vy, down, pose] pose: 1 = diving, 2 = jumping
+      p: this.players.map((p) => [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 && !(p.dive > 0) ? 1 : 0, p.dive > 0 ? 1 : p.jump > 0 ? 2 : 0]),
       b: { st: b.st, x: r2(b.x), y: r2(b.y), h: r2(b.h || 0), c: b.c, tx: r2(b.tx || 0), ty: r2(b.ty || 0) },
       rt: this.phase === 'presnap' ? [1, 2, 3].map((i) => this.players[i].route) : null,
       m: this.msgT > 0 ? this.msg : '',
@@ -1074,7 +1155,10 @@ export class Game {
       st: { A: r2(this.stamina.A), B: r2(this.stamina.B) },
       sp: { ...this.sprinting },
       ret: this.ret,
-      bt: this.battle ? { v: r2(this.battle.v), t: r2(Math.max(0, BATTLE_SECONDS - this.battle.t)), rec: this.battle.rec, def: this.battle.def } : null,
+      bt: this.battle ? {
+        t: r2(this.battle.t), cd: BATTLE_COUNTDOWN, len: BATTLE_CLICK,
+        o: this.battle.n.O, d: this.battle.n.D, rec: this.battle.rec, def: this.battle.def,
+      } : null,
       kk: this.kick ? { id: this.kick.id, kind: this.kick.kind, side: this.kick.side, dist: this.kick.dist, spd: this.kick.spd, g0: this.kick.g0, g1: this.kick.g1, done: !!this.kick.done, good: !!this.kick.good, pos: this.kick.pos != null ? r2(this.kick.pos) : null } : null,
     };
   }

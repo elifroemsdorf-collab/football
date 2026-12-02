@@ -57,6 +57,8 @@ export class Input {
       }
     } else if (k === 'q' && isDown && !e.repeat) {
       this.push({ type: 'cycle' });
+    } else if (k === 'e' && isDown && !e.repeat) {
+      this.push({ type: 'e' }); // dive, or jump for a pass in the air
     } else if (k === 't' && isDown && !e.repeat) {
       this.push({ type: 'timeout' });
     } else if (k === ' ' && isDown) {
@@ -81,7 +83,8 @@ export class Input {
     const me = this.getMe();
     if (!s) return;
     if (s.ph === 'battle') {
-      // "Click for the Ball!" — both players mash
+      // "Click for the Ball!" — both players mash (only counts after the countdown)
+      if (!s.bt || s.bt.t < s.bt.cd || s.bt.t > s.bt.cd + s.bt.len) return;
       const now = performance.now();
       if (now - this.lastMash >= MASH_GAP_MS) { this.lastMash = now; this.push({ type: 'mash' }); this.r.mashFx(me); }
       return;

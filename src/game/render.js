@@ -70,7 +70,7 @@ export class Renderer {
       for (let i = 0; i < s.p.length; i++) {
         const d = this.disp[i], p = s.p[i];
         if (Math.hypot(p[0] - d[0], p[1] - d[1]) > 6) { this.disp[i] = [...p]; continue; }
-        d[0] += (p[0] - d[0]) * k; d[1] += (p[1] - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4];
+        d[0] += (p[0] - d[0]) * k; d[1] += (p[1] - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4]; d[5] = p[5];
       }
     }
     if (!this.dball || Math.hypot(s.b.x - this.dball.x, s.b.y - this.dball.y) > 8) this.dball = { ...s.b };
@@ -153,7 +153,7 @@ export class Renderer {
         const off = i < 7;
         const sc = this.toScreen(p[0], p[1]);
         const moving = Math.hypot(p[2], p[3]) > 0.5;
-        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4]);
+        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2]);
       }
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
@@ -212,15 +212,16 @@ export class Renderer {
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
     if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
     if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
-    if (s.ph === 'battle') return 'CLICK AS FAST AS YOU CAN!';
+    if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
-      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  HOLD SHIFT = SPRINT' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
+      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
+      if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
       if (off) {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE DOWN = AIM UP, UP = AIM DOWN  ·  RELEASE = THROW';
-        return 'WASD = RUN  ·  HOLD SHIFT = SPRINT';
+        return 'WASD = RUN  ·  SHIFT = SPRINT  ·  E = DIVE FOR YARDS';
       }
-      return 'Q = SWITCH DEFENDER  ·  WASD = MOVE  ·  HOLD SHIFT = SPRINT  ·  RUN INTO THE CARRIER';
+      return 'Q = SWITCH  ·  WASD = MOVE  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
     }
     return '';
   }
@@ -241,31 +242,59 @@ export class Renderer {
     const off = s.o, def = off === 'A' ? 'B' : 'A';
     const cO = JERSEY_COLORS[s.t[off].color], cD = JERSEY_COLORS[s.t[def].color];
     const w = 520, h = 34, x = (W - w) / 2, y = TOP + 24;
-    const pulse = 1 + Math.sin(this.time * 14) * 0.06;
-    // Big headline
-    ctx.save();
-    ctx.translate(W / 2, y + h + 58);
-    ctx.scale(pulse, pulse);
-    this.text('CLICK FOR THE BALL!', 0, 0, 30, '#ffe14d', true);
-    ctx.restore();
-    // Bar: offense color on the left, defense on the right; the split moves with v
+    const bt = s.bt;
+    const counting = bt.t < bt.cd;
+    const clicking = !counting && bt.t < bt.cd + bt.len;
+    // Dim the field so the minigame stands out
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, TOP, W, H - TOP - 26);
+    // Big center text: 3, 2, 1, then CLICK!
+    const cy = TOP + 250;
+    if (counting) {
+      const n = Math.ceil(bt.cd - bt.t);
+      const frac = (bt.cd - bt.t) % 1 || 1;
+      ctx.save();
+      ctx.translate(W / 2, cy);
+      const sc = 1 + frac * 0.35;
+      ctx.scale(sc, sc);
+      this.text(String(n), 0, 40, 110, '#fff', true);
+      ctx.restore();
+      this.text('GET READY TO CLICK FOR THE BALL!', W / 2, cy + 100, 14, '#ffe14d', true);
+    } else if (clicking) {
+      const pulse = 1 + Math.sin(this.time * 16) * 0.08;
+      ctx.save();
+      ctx.translate(W / 2, cy);
+      ctx.scale(pulse, pulse);
+      this.text('CLICK!', 0, 30, 80, '#ffe14d', true);
+      ctx.restore();
+      this.text(`${Math.max(0, bt.cd + bt.len - bt.t).toFixed(1)}s`, W / 2, cy + 90, 16, '#fff', true);
+    } else {
+      this.text('TIME!', W / 2, cy + 30, 70, '#fff', true);
+      const res = bt.o > bt.d ? 'OFFENSE CATCHES IT!' : bt.d > bt.o ? 'INTERCEPTED!' : 'TIE: INCOMPLETE';
+      this.text(res, W / 2, cy + 90, 16, '#ffe14d', true);
+    }
+    this.text('CLICK FOR THE BALL!', W / 2, y - 12, 18, '#ffe14d', true);
+    // Bar: share of clicks, offense color on the left, defense on the right
     ctx.fillStyle = '#000';
     ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
     ctx.fillStyle = '#fff';
     ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-    const split = x + w * (1 - s.bt.v);
+    const total = bt.o + bt.d;
+    const share = total ? bt.o / total : 0.5;
+    const split = x + w * share;
     ctx.fillStyle = cO; ctx.fillRect(x, y, split - x, h);
     ctx.fillStyle = cD; ctx.fillRect(split, y, x + w - split, h);
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.fillRect(x, y, w, 6);
-    // Marker
     ctx.fillStyle = '#000'; ctx.fillRect(split - 4, y - 10, 8, h + 20);
     ctx.fillStyle = '#fff'; ctx.fillRect(split - 2, y - 8, 4, h + 16);
+    // Click counts on the bar
+    this.text(String(bt.o), x + 12, y + h - 8, 18, '#fff', true, 'left');
+    this.text(String(bt.d), x + w - 12, y + h - 8, 18, '#fff', true, 'right');
     // Team names under each side
     const nm = (side) => s.t[side].name.toUpperCase().slice(0, 12) + (side === me ? ' (YOU)' : '');
-    this.text(nm(off), x, y + h + 20, 9, '#fff', true, 'left');
-    this.text(nm(def), x + w, y + h + 20, 9, '#fff', true, 'right');
-    this.text(`${Math.ceil(s.bt.t)}`, W / 2, y + h + 20, 10, '#fff', true);
+    this.text(nm(off) + ' · CATCH', x, y + h + 20, 9, '#fff', true, 'left');
+    this.text('PICK · ' + nm(def), x + w, y + h + 20, 9, '#fff', true, 'right');
     // Click bursts
     for (const m of this.mash) {
       m.t -= dt;
@@ -385,7 +414,7 @@ export class Renderer {
     ctx.fill();
   }
 
-  drawPlayer(sx, sy, color, facing, moving, t, stunned) {
+  drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0) {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
     const isWhite = color === JERSEY_COLORS.white;
@@ -395,6 +424,19 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (pose === 1) {
+      // Diving: stretched out flat, a little off the ground, arms reaching ahead
+      const dir = vx < -0.1 ? -1 : vx > 0.1 ? 1 : facing;
+      const y = sy - 9;
+      ctx.fillStyle = outline; ctx.fillRect(sx - 13, y - 4, 26, 9);
+      ctx.fillStyle = color; ctx.fillRect(sx - 12, y - 3, 18, 7);
+      ctx.fillStyle = isWhite ? '#5a5a5a' : '#e8e8e8';
+      ctx.fillRect(dir > 0 ? sx - 18 : sx + 12, y - 2, 7, 5); // legs trailing
+      ctx.fillStyle = color; ctx.fillRect(dir > 0 ? sx + 6 : sx - 14, y - 4, 8, 8); // helmet
+      ctx.fillStyle = color; ctx.fillRect(dir > 0 ? sx + 13 : sx - 19, y - 1, 6, 3); // arms
+      return;
+    }
+    if (pose === 2) sy -= 12; // jumping: body lifted off the shadow
     if (stunned) {
       // knocked down: lying flat
       ctx.fillStyle = outline; ctx.fillRect(sx - 11, sy - 7, 22, 8);

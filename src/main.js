@@ -1,8 +1,17 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, formatRank } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, formatRank, GAME_TITLE, ADMIN_USERNAME } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
+import { mountStadium } from './stadium.js';
+
+document.title = GAME_TITLE;
+const isAdmin = () => !!(profile && profile.is_admin && String(profile.username || '').toLowerCase() === ADMIN_USERNAME);
+const nameError = (e) => {
+  const m = (e && e.message) || '';
+  if ((e && e.code === '23505') || /duplicate|unique|taken/i.test(m)) return 'THAT NAME IS TAKEN. TRY ANOTHER ONE.';
+  return m.toUpperCase();
+};
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,15 +53,23 @@ async function loadProfile(id) {
 
 function route() {
   if (configured && !profile) return authScreen();
+  if (configured && profile.banned) return bannedScreen();
   if (location.pathname === '/admin') return adminScreen();
   menuScreen();
+}
+
+function bannedScreen() {
+  setScreen(`<div class="screen center"><div class="logo">SUPERBOWL<br>RIVALS</div><div class="card"><h2>ACCOUNT BANNED</h2>
+    <p class="dim small">THIS ACCOUNT HAS BEEN BANNED BY THE ADMIN.</p>
+    <div class="row"><button class="btn ghost out">LOG OUT</button></div></div></div>`);
+  app.querySelector('.out').onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
 }
 
 // ------------------------------------------------------------------ auth
 function authScreen() {
   setScreen(`
     <div class="screen center">
-      <div class="logo">GRIDIRON<br>RANK</div>
+      <div class="logo">SUPERBOWL<br>RIVALS</div>
       <form class="card auth" autocomplete="on">
         <label>USERNAME<input name="u" maxlength="16" autocomplete="username" required></label>
         <label>PASSWORD<input name="p" type="password" minlength="6" autocomplete="current-password" required></label>
@@ -108,8 +125,10 @@ async function menuScreen() {
     const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
     if (data) profile = data;
   }
+  if (configured && profile && profile.banned) return bannedScreen();
   setScreen(`
     <div class="screen menu">
+      <div class="game-title">SUPERBOWL RIVALS</div>
       <div class="topline">
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
@@ -121,11 +140,12 @@ async function menuScreen() {
         <div class="row">
           <button class="btn small" data-go="settings">SETTINGS</button>
           <button class="btn small" data-go="suggest">SUGGESTIONS</button>
-          ${profile.is_admin ? '<button class="btn small" data-go="admin">INBOX</button>' : ''}
+          ${isAdmin() ? '<button class="btn small alt" data-go="admin">ADMIN</button>' : ''}
           ${configured ? '<button class="btn small ghost" data-go="logout">LOG OUT</button>' : ''}
         </div>
       </nav>
     </div>`, 'black');
+  current = mountStadium(app.querySelector('.menu'), profile.jersey_color);
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
@@ -223,7 +243,7 @@ function settingsScreen() {
       return menuScreen();
     }
     const { error } = await sb.from('profiles').update({ display_name: name, jersey_color: color }).eq('id', profile.id);
-    if (error) { err.textContent = error.message.toUpperCase(); return; }
+    if (error) { err.textContent = nameError(error); return; }
     profile = { ...profile, display_name: name, jersey_color: color };
     menuScreen();
   };
@@ -262,15 +282,94 @@ function suggestScreen() {
 }
 
 // ------------------------------------------------------------------ admin
-async function adminScreen() {
-  if (!profile || !profile.is_admin) {
+// Only AcaciaBoat_ can open this. The database checks it again on every action.
+async function adminScreen(tab = 'players') {
+  if (!configured || !isAdmin()) {
     setScreen(`<div class="screen center"><div class="card"><h2>NOT ALLOWED</h2><p class="dim small">THIS PAGE IS ONLY FOR THE GAME'S OWNER.</p><div class="row"><button class="btn back">MENU</button></div></div></div>`);
     app.querySelector('.back').onclick = () => go('/');
     return;
   }
-  setScreen(`<div class="screen admin"><div class="admin-head"><h2>SUGGESTIONS INBOX</h2><button class="btn small back">MENU</button></div><div class="list"><p class="dim">LOADING...</p></div></div>`);
+  setScreen(`<div class="screen admin">
+    <div class="admin-head"><h2>ADMIN PANEL</h2><button class="btn small back">MENU</button></div>
+    <div class="tabs row">
+      <button class="btn small ${tab === 'players' ? 'alt' : 'ghost'}" data-tab="players">PLAYERS</button>
+      <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
+    </div>
+    <div class="admin-body"></div>
+  </div>`);
   app.querySelector('.back').onclick = () => go('/');
-  const list = app.querySelector('.list');
+  app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => adminScreen(b.dataset.tab); });
+  const body = app.querySelector('.admin-body');
+  if (tab === 'players') return adminPlayers(body);
+  return adminSuggestions(body);
+}
+
+function adminPlayers(body) {
+  body.innerHTML = `
+    <div class="admin-search row">
+      <input class="q" maxlength="16" placeholder="SEARCH USERNAME OR NAME">
+      <button class="btn small find">SEARCH</button>
+    </div>
+    <p class="err msg"></p>
+    <div class="players"><p class="dim small">LOADING...</p></div>`;
+  const list = body.querySelector('.players');
+  const msg = body.querySelector('.msg');
+  const say = (t, good = false) => { msg.className = good ? 'ok msg' : 'err msg'; msg.textContent = t; };
+  const load = async () => {
+    const q = body.querySelector('.q').value.replace(/[^a-zA-Z0-9_ ]/g, '').trim();
+    let req = sb.from('profiles').select('id, username, display_name, rank, wins, losses, banned').order('rank', { ascending: false }).limit(50);
+    if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
+    const { data, error } = await req;
+    if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+    if (!data.length) { list.innerHTML = '<p class="dim small">NO PLAYERS FOUND.</p>'; return; }
+    list.innerHTML = data.map((p) => `
+      <div class="prow ${p.banned ? 'banned' : ''}" data-id="${p.id}">
+        <div class="pinfo">
+          <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span>${p.banned ? ' <span class="err">BANNED</span>' : ''}</div>
+          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L</div>
+        </div>
+        <div class="pact">
+          <label class="inline">RANK <input class="r" type="number" min="1" step="1" value="${formatRank(p.rank)}"></label>
+          <button class="btn small set-rank">SET</button>
+          <label class="inline">NAME <input class="n" maxlength="16" value="${esc(p.display_name)}"></label>
+          <button class="btn small rename">RENAME</button>
+          ${p.id === profile.id ? '' : `<button class="btn small ${p.banned ? '' : 'ghost'} ban">${p.banned ? 'UNBAN' : 'BAN'}</button>`}
+        </div>
+      </div>`).join('');
+    list.querySelectorAll('.prow').forEach((row) => {
+      const id = row.dataset.id;
+      const name = row.querySelector('b').textContent;
+      row.querySelector('.set-rank').onclick = async () => {
+        const r = Math.round(Number(row.querySelector('.r').value));
+        if (!Number.isFinite(r) || r < 1) return say('RANK MUST BE A WHOLE NUMBER, 1 OR MORE');
+        const { error: e } = await sb.rpc('admin_set_rank', { uid: id, new_rank: r });
+        if (e) return say(e.message.toUpperCase());
+        say(`${name.toUpperCase()} IS NOW RANK ${r}`, true); load();
+      };
+      row.querySelector('.rename').onclick = async () => {
+        const n = row.querySelector('.n').value.trim();
+        if (!n || n.length > 16) return say('NAME: 1-16 CHARACTERS');
+        const { error: e } = await sb.rpc('admin_rename', { uid: id, new_name: n });
+        if (e) return say(nameError(e));
+        say(`RENAMED TO ${n.toUpperCase()}`, true); load();
+      };
+      const ban = row.querySelector('.ban');
+      if (ban) ban.onclick = async () => {
+        const banning = ban.textContent === 'BAN';
+        if (banning && !confirm(`Ban ${name}? They won't be able to play or send suggestions.`)) return;
+        const { error: e } = await sb.rpc('admin_set_banned', { uid: id, ban: banning });
+        if (e) return say(e.message.toUpperCase());
+        say(`${name.toUpperCase()} ${banning ? 'BANNED' : 'UNBANNED'}`, true); load();
+      };
+    });
+  };
+  body.querySelector('.find').onclick = load;
+  body.querySelector('.q').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
+  load();
+}
+
+async function adminSuggestions(list) {
+  list.innerHTML = '<p class="dim">LOADING...</p>';
   const { data, error } = await sb.from('suggestions').select('id, body, created_at, profiles(username, display_name)').order('created_at', { ascending: false });
   if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
   if (!data.length) { list.innerHTML = '<p class="dim">NO SUGGESTIONS YET.</p>'; return; }

@@ -1,15 +1,18 @@
 -- ============================================================
--- Gridiron Rank — database setup
+-- SuperBowl Rivals — database setup
 -- Paste this whole file into Supabase → SQL Editor → New query → Run.
 -- Safe to run more than once.
 -- ============================================================
+
+-- The one admin account (by username, case-insensitive)
+create or replace function public._admin_username() returns text language sql immutable as $$ select 'acaciaboat_'::text $$;
 
 -- ---------- Profiles (one per player) ----------
 create table if not exists public.profiles (
   id            uuid primary key references auth.users on delete cascade,
   username      text unique not null,
   display_name  text not null check (char_length(display_name) between 1 and 16),
-  rank          numeric not null default 1 check (rank > 0),
+  rank          integer not null default 1 check (rank >= 1),
   jersey_color  text not null default 'blue'
                 check (jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white')),
   is_admin      boolean not null default false,
@@ -17,6 +20,50 @@ create table if not exists public.profiles (
   losses        int not null default 0,
   created_at    timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists banned boolean not null default false;
+
+-- Ranks are whole numbers and never go below 1 (upgrades older installs)
+do $$
+begin
+  if (select data_type from information_schema.columns
+       where table_schema = 'public' and table_name = 'profiles' and column_name = 'rank') <> 'integer' then
+    alter table public.profiles drop constraint if exists profiles_rank_check;
+    alter table public.profiles alter column rank type integer using greatest(1, round(rank))::integer;
+  end if;
+end $$;
+alter table public.profiles alter column rank set default 1;
+alter table public.profiles drop constraint if exists profiles_rank_check;
+alter table public.profiles drop constraint if exists rank_at_least_one;
+alter table public.profiles add constraint rank_at_least_one check (rank >= 1);
+
+-- One-time reset: everyone back to rank 1 (runs only the first time this file is run)
+create table if not exists public.app_migrations (name text primary key, ran_at timestamptz not null default now());
+alter table public.app_migrations enable row level security;
+revoke all on public.app_migrations from anon, authenticated;
+do $$
+begin
+  if not exists (select 1 from public.app_migrations where name = 'reset_ranks_to_1') then
+    update public.profiles set rank = 1;
+    insert into public.app_migrations (name) values ('reset_ranks_to_1');
+  end if;
+end $$;
+
+-- No two players can share a username or display name (ignoring upper/lower case).
+-- Existing duplicate display names get a short suffix first so the rule can be added.
+with d as (
+  select id, row_number() over (partition by lower(display_name) order by created_at, id) as rn
+  from public.profiles
+)
+update public.profiles p
+   set display_name = left(p.display_name, 11) || '_' || substr(replace(p.id::text, '-', ''), 1, 4)
+  from d where d.id = p.id and d.rn > 1;
+create unique index if not exists profiles_username_lower on public.profiles (lower(username));
+create unique index if not exists profiles_display_name_lower on public.profiles (lower(display_name));
+
+-- Only AcaciaBoat_ is an admin
+update public.profiles set is_admin = (lower(username) = public._admin_username())
+ where is_admin is distinct from (lower(username) = public._admin_username());
 
 alter table public.profiles enable row level security;
 
@@ -35,12 +82,23 @@ grant select on public.profiles to authenticated;
 grant update (display_name, jersey_color) on public.profiles to authenticated;
 
 -- Create a profile automatically when someone signs up.
+-- The username always matches the login (so nobody can claim someone else's name),
+-- and the display name gets a number added if another player already uses it.
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
-declare uname text := left(coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1)), 16);
+declare
+  login text := split_part(new.email, '@', 1);
+  wanted text := new.raw_user_meta_data->>'username';
+  uname text := left(case when lower(wanted) = lower(login) then wanted else login end, 16);
+  dname text := uname;
+  tries int := 0;
 begin
-  insert into public.profiles (id, username, display_name)
-  values (new.id, uname, uname)
+  while exists (select 1 from profiles where lower(display_name) = lower(dname)) and tries < 30 loop
+    tries := tries + 1;
+    dname := left(uname, 12) || (1000 + floor(random() * 9000))::int;
+  end loop;
+  insert into public.profiles (id, username, display_name, is_admin)
+  values (new.id, uname, dname, lower(uname) = _admin_username())
   on conflict (id) do nothing;
   return new;
 end $$;
@@ -62,7 +120,9 @@ alter table public.suggestions enable row level security;
 
 drop policy if exists "players send suggestions" on public.suggestions;
 create policy "players send suggestions" on public.suggestions
-  for insert to authenticated with check (user_id = auth.uid());
+  for insert to authenticated with check (
+    user_id = auth.uid()
+    and not exists (select 1 from public.profiles where id = auth.uid() and banned));
 
 drop policy if exists "admin reads suggestions" on public.suggestions;
 create policy "admin reads suggestions" on public.suggestions
@@ -98,11 +158,13 @@ create table if not exists public.matches (
   p2_score     int not null default 0,
   winner       uuid,
   rank_moved   numeric,
+  rank_lost    numeric,
   p1_seen      timestamptz not null default now(),
   p2_seen      timestamptz not null default now(),
   created_at   timestamptz not null default now(),
   finished_at  timestamptz
 );
+alter table public.matches add column if not exists rank_lost numeric;
 alter table public.matches enable row level security;
 
 drop policy if exists "players see their matches" on public.matches;
@@ -113,17 +175,19 @@ revoke all on public.matches from anon, authenticated;
 grant select on public.matches to authenticated;
 
 -- ---------- Rank transfer ----------
--- Winner takes 10% of the loser's rank, +5% per 7 points of margin, max 40%.
+-- Winner takes 10% of the loser's rank, +5% per 7 points of margin, max 40%,
+-- rounded to a whole number and always at least 1. The loser never drops below 1.
 create or replace function public._settle(mid uuid, win uuid, lose uuid, margin int)
 returns numeric language plpgsql security definer set search_path = public as $$
-declare pct numeric; lrank numeric; amt numeric;
+declare pct numeric; lrank integer; amt integer; lost integer;
 begin
   pct := least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40);
   select rank into lrank from profiles where id = lose for update;
-  amt := round(lrank * pct, 4);
-  update profiles set rank = rank - amt, losses = losses + 1 where id = lose;
+  amt := greatest(1, round(lrank * pct))::integer;
+  lost := least(amt, greatest(lrank - 1, 0));
+  update profiles set rank = rank - lost, losses = losses + 1 where id = lose;
   update profiles set rank = rank + amt, wins = wins + 1 where id = win;
-  update matches set status = 'finished', winner = win, rank_moved = amt, finished_at = now() where id = mid;
+  update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, finished_at = now() where id = mid;
   return amt;
 end $$;
 revoke execute on function public._settle(uuid, uuid, uuid, int) from public, anon, authenticated;
@@ -131,7 +195,7 @@ revoke execute on function public._settle(uuid, uuid, uuid, int) from public, an
 create or replace function public._result(mid uuid)
 returns json language sql security definer set search_path = public as $$
   select json_build_object(
-    'winner', m.winner, 'amount', coalesce(m.rank_moved, 0),
+    'winner', m.winner, 'amount', coalesce(m.rank_moved, 0), 'lost', coalesce(m.rank_lost, m.rank_moved, 0),
     'p1', m.p1, 'p2', m.p2, 'p1_score', m.p1_score, 'p2_score', m.p2_score,
     'p1_rank', (select rank from profiles where id = m.p1),
     'p2_rank', (select rank from profiles where id = m.p2))
@@ -145,6 +209,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); other uuid; mid uuid;
 begin
   if me is null then raise exception 'not signed in'; end if;
+  if exists (select 1 from profiles where id = me and banned) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   perform pg_advisory_xact_lock(424242);
 
   -- Did someone already pair with me?
@@ -238,6 +303,50 @@ begin
   return _result(mid);
 end $$;
 
+-- ---------- Admin panel (AcaciaBoat_ only) ----------
+create or replace function public._is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin and lower(username) = _admin_username() from profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.admin_set_rank(uid uuid, new_rank int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if new_rank is null or new_rank < 1 then raise exception 'RANK MUST BE AT LEAST 1'; end if;
+  update profiles set rank = new_rank where id = uid;
+end $$;
+
+create or replace function public.admin_rename(uid uuid, new_name text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  new_name := btrim(new_name);
+  if char_length(coalesce(new_name, '')) not between 1 and 16 then raise exception 'NAME: 1-16 CHARACTERS'; end if;
+  if exists (select 1 from profiles where lower(display_name) = lower(new_name) and id <> uid) then
+    raise exception 'THAT NAME IS TAKEN';
+  end if;
+  update profiles set display_name = new_name where id = uid;
+end $$;
+
+create or replace function public.admin_set_banned(uid uuid, ban boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if uid = auth.uid() then raise exception 'YOU CANNOT BAN YOURSELF'; end if;
+  update profiles set banned = ban where id = uid;
+  if ban then delete from match_queue where user_id = uid; end if;
+end $$;
+
+revoke execute on function public._is_admin() from public, anon;
+revoke execute on function public.admin_set_rank(uuid, int) from public, anon;
+revoke execute on function public.admin_rename(uuid, text) from public, anon;
+revoke execute on function public.admin_set_banned(uuid, boolean) from public, anon;
+grant execute on function public._is_admin() to authenticated;
+grant execute on function public.admin_set_rank(uuid, int) to authenticated;
+grant execute on function public.admin_rename(uuid, text) to authenticated;
+grant execute on function public.admin_set_banned(uuid, boolean) to authenticated;
+
 revoke execute on function public.find_match() from public, anon;
 revoke execute on function public.leave_queue() from public, anon;
 revoke execute on function public.match_heartbeat(uuid, int, int) from public, anon;
@@ -252,7 +361,6 @@ grant execute on function public.concede_match(uuid) to authenticated;
 grant execute on function public.claim_forfeit(uuid) to authenticated;
 
 -- ============================================================
--- AFTER you sign up in the game, make yourself the admin
--- (replace yourname with your username), then run just this line:
---   update public.profiles set is_admin = true where username = 'yourname';
+-- The admin is always the player with username AcaciaBoat_.
+-- Sign up with that username in the game to get the ADMIN button.
 -- ============================================================

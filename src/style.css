@@ -98,6 +98,26 @@ input:focus, textarea:focus { border-color: var(--fg); }
 .sugg { border: 2px solid #333; padding: 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .sugg .meta { font-size: 8px; color: var(--dim); }
 .sugg .body { font-family: system-ui, sans-serif; font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.admin .tabs { justify-content: flex-start; margin-bottom: 18px; }
+.admin-search { justify-content: flex-start; flex-wrap: nowrap; }
+.admin-search input { max-width: 320px; }
+.prow { border: 2px solid #333; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 10px; font-size: 10px; }
+.prow.banned { border-color: var(--err); opacity: 0.8; }
+.prow b { font-weight: normal; color: var(--hi); }
+.pact { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 8px; }
+label.inline input { width: auto; padding: 7px; font-size: 10px; }
+label.inline input.r { width: 80px; }
+label.inline input.n { width: 170px; }
+
+/* ---------- menu stadium background ---------- */
+.menu { position: relative; overflow: hidden; }
+.menu > *:not(.stadium-bg) { position: relative; z-index: 1; }
+.stadium-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; z-index: 0; }
+.menu .rank-num { text-shadow: 0 0 24px rgba(0,0,0,0.9), 6px 6px 0 #000; }
+.menu .topline { background: rgba(0,0,0,0.55); padding: 8px 10px; }
+.game-title { font-size: clamp(14px, 3vw, 24px); letter-spacing: 2px; color: var(--hi); text-shadow: 3px 3px 0 #000; text-align: center; }
+.menu .leaderboard { background: rgba(0,0,0,0.82); }
 
 /* ---------- game ---------- */
 .game-root { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 8px; }
