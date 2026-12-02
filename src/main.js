@@ -1,5 +1,5 @@
 import './style.css';
-import { sb, configured, usernameToEmail, USERNAME_RE } from './supabase.js';
+import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
 import { JERSEY_COLORS, COLOR_ORDER, formatRank } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -112,7 +112,7 @@ async function menuScreen() {
     <div class="screen menu">
       <div class="topline">
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
-        ${configured ? '' : '<span class="dim small">OFFLINE MODE · ONLINE PLAY NOT SET UP</span>'}
+        ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
       <div class="rank-num" title="Your rank">${formatRank(profile.rank)}</div>
       <nav class="menu-buttons">
