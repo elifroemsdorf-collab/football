@@ -838,8 +838,9 @@ create or replace function public._xmas_gold(tier int) returns int language sql 
   select case when tier % 5 = 0 then 0 when tier < 5 then 10 when tier < 10 then 15 when tier < 15 then 20 else 25 end
 $$;
 
--- Called by _settle() for every win that gives rewards
-create or replace function public._xmas_win(uid uuid) returns void
+-- One step of the pass, exactly like a win: a sword upgrade step (if they already have the sword),
+-- then the next tier and its reward. Returns the new tier, or null if the pass was already finished.
+create or replace function public._xmas_step(uid uuid, pass_open boolean) returns int
 language plpgsql security definer set search_path = public as $$
 declare t int;
 begin
@@ -847,16 +848,45 @@ begin
   update profiles set sword_wins = sword_wins + 1
    where id = uid and sword_wins < 6
      and exists (select 1 from owned_items where user_id = uid and item = 'ball_sword');
-  if now() >= _xmas_pass_end() then return; end if;
+  if not pass_open then return null; end if;
   update profiles set xmas_wins = xmas_wins + 1 where id = uid and xmas_wins < 20 returning xmas_wins into t;
-  if t is null then return; end if;
+  if t is null then return null; end if;
   if _xmas_item(t) is null then
     update profiles set gold = gold + _xmas_gold(t) where id = uid;
   else
     insert into owned_items (user_id, item, source) values (uid, _xmas_item(t), 'pass') on conflict do nothing;
   end if;
+  return t;
+end $$;
+revoke execute on function public._xmas_step(uuid, boolean) from public, anon, authenticated;
+
+-- Called by _settle() for every win that gives rewards
+create or replace function public._xmas_win(uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _xmas_step(uid, now() < _xmas_pass_end());
 end $$;
 revoke execute on function public._xmas_win(uuid) from public, anon, authenticated;
+
+-- Admin only: skip a player's pass forward. whole = false: +1 tier; true: straight to tier 20.
+-- Each skipped tier counts like a win: its gold or item, plus a sword upgrade step once they have the sword.
+-- Returns the player's new tier.
+create or replace function public.admin_skip_pass(uid uuid, whole boolean default false) returns int
+language plpgsql security definer set search_path = public as $$
+declare t int;
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  select xmas_wins into t from profiles where id = uid for update;
+  if t is null then raise exception 'PLAYER NOT FOUND'; end if;
+  if t >= 20 then raise exception 'THEY ALREADY FINISHED THE PASS'; end if;
+  loop
+    t := _xmas_step(uid, true);
+    exit when not whole or t >= 20;
+  end loop;
+  return t;
+end $$;
+revoke execute on function public.admin_skip_pass(uuid, boolean) from public, anon;
+grant execute on function public.admin_skip_pass(uuid, boolean) to authenticated;
 revoke execute on function public._xmas_pass_end() from anon;
 revoke execute on function public._xmas_item(int) from anon;
 revoke execute on function public._xmas_gold(int) from anon;

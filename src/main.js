@@ -1,6 +1,6 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
@@ -864,6 +864,8 @@ function adminPlayers(body) {
           <button class="btn small set-gold">SET</button>
           <label class="inline" title="Christmas pass tier (0-20)">PASS <input class="xp" type="number" min="0" max="20" step="1" value="${Math.max(0, Number(p.xmas_wins) || 0)}"></label>
           <button class="btn small set-pass">SET</button>
+          <button class="btn small skip-tier" title="+1 tier with its reward, like a win">SKIP TIER</button>
+          <button class="btn small alt skip-pass" title="Straight to tier 20 with every reward">SKIP PASS</button>
           ${p.id === profile.id ? '' : `
           <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
           <button class="btn small ghost warn">WARN</button>
@@ -900,6 +902,16 @@ function adminPlayers(body) {
         if (e) return say(/admin_set_pass/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SET PASS TIERS' : e.message.toUpperCase());
         say(`${name.toUpperCase()} IS NOW ON CHRISTMAS PASS TIER ${tier}`, true); load();
       };
+      const skip = async (whole) => {
+        if (whole && !confirm(`Skip ${name}'s whole Christmas pass? They get every reward up to tier 20, including all the gold.`)) return;
+        const { data: t, error: e } = await sb.rpc('admin_skip_pass', { uid: id, whole });
+        if (e) return say(/admin_skip_pass/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SKIP PASSES' : e.message.toUpperCase());
+        const reward = PASS_ITEMS[t] ? ITEM_INFO[PASS_ITEMS[t]].name : `${passGold(t)} GOLD`;
+        say(whole ? `${name.toUpperCase()} FINISHED THE CHRISTMAS PASS WITH EVERY REWARD` : `${name.toUpperCase()} SKIPPED TO TIER ${t} AND GOT ${reward}`, true);
+        load();
+      };
+      row.querySelector('.skip-tier').onclick = () => skip(false);
+      row.querySelector('.skip-pass').onclick = () => skip(true);
       row.querySelector('.rename').onclick = async () => {
         const n = row.querySelector('.n').value.trim();
         if (!n || n.length > 16) return say('NAME: 1-16 CHARACTERS');
