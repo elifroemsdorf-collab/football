@@ -4,6 +4,7 @@ import { JERSEY_COLORS, COLOR_ORDER, formatRank, GAME_TITLE, ADMIN_USERNAME, ran
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
+import { mountChat } from './chat.js';
 
 document.title = GAME_TITLE;
 const isAdmin = () => !!(profile && profile.is_admin && String(profile.username || '').toLowerCase() === ADMIN_USERNAME);
@@ -11,6 +12,16 @@ const nameError = (e) => {
   const m = (e && e.message) || '';
   if ((e && e.code === '23505') || /duplicate|unique|taken/i.test(m)) return 'THAT NAME IS TAKEN. TRY ANOTHER ONE.';
   return m.toUpperCase();
+};
+
+// Banned right now? (permanent, or a timed ban that hasn't run out)
+const bannedNow = (p) => !!p && (p.banned || (p.banned_until && new Date(p.banned_until).getTime() > Date.now()));
+const minsLeft = (t) => Math.max(1, Math.ceil((new Date(t).getTime() - Date.now()) / 60000));
+const timeLeftText = (t) => {
+  const m = minsLeft(t);
+  if (m >= 1440) return `${Math.floor(m / 1440)}D ${Math.floor((m % 1440) / 60)}H`;
+  if (m >= 60) return `${Math.floor(m / 60)}H ${m % 60}M`;
+  return `${m}M`;
 };
 
 const app = document.getElementById('app');
@@ -53,16 +64,44 @@ async function loadProfile(id) {
 
 function route() {
   if (configured && !profile) return authScreen();
-  if (configured && profile.banned) return bannedScreen();
+  if (configured && bannedNow(profile)) return bannedScreen();
   if (location.pathname === '/admin') return adminScreen();
   menuScreen();
 }
 
 function bannedScreen() {
+  const timed = !profile.banned && profile.banned_until;
   setScreen(`<div class="screen center"><div class="logo">SUPERBOWL<br>RIVALS</div><div class="card"><h2>ACCOUNT BANNED</h2>
-    <p class="dim small">THIS ACCOUNT HAS BEEN BANNED BY THE ADMIN.</p>
+    <p class="dim small">${timed ? 'YOU WERE BANNED BY THE ADMIN. YOU CAN PLAY AGAIN IN' : 'THIS ACCOUNT HAS BEEN BANNED BY THE ADMIN.'}</p>
+    ${timed ? '<p class="hi ban-left"></p>' : ''}
     <div class="row"><button class="btn ghost out">LOG OUT</button></div></div></div>`);
   app.querySelector('.out').onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
+  if (!timed) return;
+  const left = app.querySelector('.ban-left');
+  const tick = async () => {
+    const ms = new Date(profile.banned_until).getTime() - Date.now();
+    if (ms <= 0) {
+      clearInterval(t);
+      await loadProfile(profile.id);
+      return route();
+    }
+    const s = Math.ceil(ms / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    left.textContent = `${h ? h + ':' + String(m).padStart(2, '0') : m}:${String(s % 60).padStart(2, '0')}`;
+  };
+  const t = setInterval(tick, 1000);
+  current = () => clearInterval(t);
+  tick();
+}
+
+// A warn or ban notice in chat about me: reload my profile and react
+async function onChatNotice(m, chat, kick = true) {
+  if (!configured || !profile || (m.target && m.target !== profile.id)) return;
+  const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
+  if (!data) return;
+  profile = data;
+  if (kick && bannedNow(profile) && location.pathname !== '/admin') return bannedScreen(); // mid-game bans apply after the game
+  chat && chat.refreshMute();
 }
 
 // ------------------------------------------------------------------ auth
@@ -125,7 +164,7 @@ async function menuScreen() {
     const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
     if (data) profile = data;
   }
-  if (configured && profile && profile.banned) return bannedScreen();
+  if (configured && bannedNow(profile)) return bannedScreen();
   const tier = rankTier(profile.rank);
   setScreen(`
     <div class="screen menu">
@@ -133,6 +172,7 @@ async function menuScreen() {
       <div class="topline">
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
+        <span class="gold" title="Gold: +10 for every online win. Spend it in the shop (coming soon)."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
       </div>
       <div class="rank-wrap">
         <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
@@ -149,7 +189,15 @@ async function menuScreen() {
         </div>
       </nav>
     </div>`, 'black');
-  current = mountStadium(app.querySelector('.menu'), profile.jersey_color);
+  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color);
+  let chat = null;
+  if (configured) {
+    chat = mountChat(app.querySelector('.menu'), {
+      sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile,
+      onNotice: (m) => onChatNotice(m, chat),
+    });
+  }
+  current = () => { stopStadium(); if (chat) chat.destroy(); };
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
@@ -321,25 +369,40 @@ function adminPlayers(body) {
   const say = (t, good = false) => { msg.className = good ? 'ok msg' : 'err msg'; msg.textContent = t; };
   const load = async () => {
     const q = body.querySelector('.q').value.replace(/[^a-zA-Z0-9_ ]/g, '').trim();
-    let req = sb.from('profiles').select('id, username, display_name, rank, wins, losses, banned').order('rank', { ascending: false }).limit(50);
+    let req = sb.from('profiles').select('id, username, display_name, rank, wins, losses, gold, banned, banned_until, muted_until').order('rank', { ascending: false }).limit(50);
     if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
     const { data, error } = await req;
     if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
     if (!data.length) { list.innerHTML = '<p class="dim small">NO PLAYERS FOUND.</p>'; return; }
-    list.innerHTML = data.map((p) => `
-      <div class="prow ${p.banned ? 'banned' : ''}" data-id="${p.id}">
+    const future = (t) => t && new Date(t).getTime() > Date.now();
+    list.innerHTML = data.map((p) => {
+      const isBanned = bannedNow(p);
+      const isWarned = future(p.muted_until);
+      const tags = [
+        p.banned ? '<span class="err">BANNED FOREVER</span>' : '',
+        !p.banned && future(p.banned_until) ? `<span class="err">BANNED · ${timeLeftText(p.banned_until)} LEFT</span>` : '',
+        isWarned ? `<span class="warn-tag">WARNED · ${timeLeftText(p.muted_until)} LEFT</span>` : '',
+      ].join(' ');
+      return `
+      <div class="prow ${isBanned ? 'banned' : ''}" data-id="${p.id}" data-banned="${isBanned ? 1 : ''}" data-warned="${isWarned ? 1 : ''}">
         <div class="pinfo">
-          <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span>${p.banned ? ' <span class="err">BANNED</span>' : ''}</div>
-          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L</div>
+          <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span> ${tags}</div>
+          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD</div>
         </div>
         <div class="pact">
           <label class="inline">RANK <input class="r" type="number" min="1" step="1" value="${formatRank(p.rank)}"></label>
           <button class="btn small set-rank">SET</button>
           <label class="inline">NAME <input class="n" maxlength="16" value="${esc(p.display_name)}"></label>
           <button class="btn small rename">RENAME</button>
-          ${p.id === profile.id ? '' : `<button class="btn small ${p.banned ? '' : 'ghost'} ban">${p.banned ? 'UNBAN' : 'BAN'}</button>`}
+          ${p.id === profile.id ? '' : `
+          <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
+          <button class="btn small ghost warn">WARN</button>
+          ${isWarned ? '<button class="btn small unwarn">UNWARN</button>' : ''}
+          <button class="btn small ghost ban">BAN</button>
+          ${isBanned ? '<button class="btn small unban">UNBAN</button>' : ''}`}
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     list.querySelectorAll('.prow').forEach((row) => {
       const id = row.dataset.id;
       const name = row.querySelector('b').textContent;
@@ -357,14 +420,35 @@ function adminPlayers(body) {
         if (e) return say(nameError(e));
         say(`RENAMED TO ${n.toUpperCase()}`, true); load();
       };
-      const ban = row.querySelector('.ban');
-      if (ban) ban.onclick = async () => {
-        const banning = ban.textContent === 'BAN';
-        if (banning && !confirm(`Ban ${name}? They won't be able to play or send suggestions.`)) return;
-        const { error: e } = await sb.rpc('admin_set_banned', { uid: id, ban: banning });
-        if (e) return say(e.message.toUpperCase());
-        say(`${name.toUpperCase()} ${banning ? 'BANNED' : 'UNBANNED'}`, true); load();
+      const minsBox = row.querySelector('.mins');
+      // blank = null; otherwise a whole number of minutes (or NaN if it isn't one)
+      const readMins = () => {
+        const raw = (minsBox?.value || '').trim();
+        if (!raw) return null;
+        const n = Number(raw);
+        return Number.isInteger(n) && n >= 1 && n <= 525600 ? n : NaN;
       };
+      const durText = (m) => (m % 1440 === 0 ? `${m / 1440} DAY${m === 1440 ? '' : 'S'}`
+        : m % 60 === 0 ? `${m / 60} HOUR${m === 60 ? '' : 'S'}` : `${m} MINUTE${m === 1 ? '' : 'S'}`);
+      const act = async (fn, args, done) => {
+        const { error: e } = await sb.rpc(fn, args);
+        if (e) return say(e.message.toUpperCase());
+        say(done, true); load();
+      };
+      row.querySelector('.warn')?.addEventListener('click', () => {
+        const m = readMins();
+        if (m === null || Number.isNaN(m)) return say('TYPE HOW MANY MINUTES TO WARN FOR (1 TO 525600)');
+        act('admin_warn', { uid: id, minutes: m }, `${name.toUpperCase()} WARNED FOR ${durText(m)}. THEY CAN'T CHAT UNTIL IT ENDS.`);
+      });
+      row.querySelector('.unwarn')?.addEventListener('click', () => act('admin_warn', { uid: id, minutes: 0 }, `${name.toUpperCase()} CAN CHAT AGAIN`));
+      row.querySelector('.ban')?.addEventListener('click', () => {
+        const m = readMins();
+        if (Number.isNaN(m)) return say('MINUTES MUST BE A WHOLE NUMBER FROM 1 TO 525600 (BLANK = PERMANENT)');
+        const how = m ? `for ${durText(m).toLowerCase()}` : 'PERMANENTLY';
+        if (!confirm(`Ban ${name} ${how}? They won't be able to play, chat or send suggestions.`)) return;
+        act('admin_set_banned', { uid: id, ban: true, minutes: m }, `${name.toUpperCase()} BANNED ${m ? 'FOR ' + durText(m) : 'PERMANENTLY'}`);
+      });
+      row.querySelector('.unban')?.addEventListener('click', () => act('admin_set_banned', { uid: id, ban: false, minutes: null }, `${name.toUpperCase()} UNBANNED`));
     });
   };
   body.querySelector('.find').onclick = load;
@@ -450,7 +534,11 @@ async function joinMatch(matchId) {
   const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', rank: opp?.rank, medal: medalOf(oppId) };
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
-  const h = startMatch(root, { mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, onExit: () => { current = null; menuScreen(); } });
+  const h = startMatch(root, {
+    mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them,
+    chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
+    onExit: () => { current = null; menuScreen(); },
+  });
   current = h.cleanup;
 }
 
@@ -465,6 +553,8 @@ async function playAI() {
     mode: 'ai',
     me: { id: profile.id, name: profile.display_name, color: mine, rank: profile.rank, medal: medalOf(profile.id) },
     opp: { id: 'cpu', name: 'CPU', color: cpuColor },
+    // Practice has no opponent to talk to, so it shows global chat instead
+    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; menuScreen(); },
   });
   current = h.cleanup;

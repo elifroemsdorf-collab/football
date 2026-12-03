@@ -3,6 +3,7 @@ import { Game } from './engine.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
+import { mountChat } from '../chat.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
 const HEARTBEAT_MS = 5000;
@@ -42,6 +43,16 @@ export function startMatch(root, opts) {
   const netEl = root.querySelector('.netstatus');
   const quitBtn = root.querySelector('.quit');
   const toBtn = root.querySelector('.timeout');
+  let chat = null;
+  if (opts.chat) {
+    const c = opts.chat;
+    chat = mountChat(root.querySelector('.stage'), {
+      ...c, compact: true, alsoGlobalNotices: c.channel !== 'global',
+      onNotice: (m) => c.onNotice && c.onNotice(m, chat),
+      // Typing in chat lets go of any movement keys you were holding
+      onFocusChange: (typing) => { if (typing) input._blur(); },
+    });
+  }
 
   const renderer = new Renderer(canvas, { smooth: !isHost });
   let snap = null;
@@ -260,6 +271,7 @@ export function startMatch(root, opts) {
       else if (res.winner && res.winner !== myId && lost > 0) lines.push(`-${formatRank(lost)} RANK`);
       else if (res.winner && res.winner !== myId) lines.push('RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
       else lines.push('NO RANK CHANGE');
+      if (res.winner === myId) lines.push(`+${res.gold ?? 10} GOLD`);
       if (myRank != null) lines.push(`YOUR RANK: ${formatRank(myRank)}`);
       me.rank = myRank ?? me.rank;
     } else {
@@ -345,6 +357,7 @@ export function startMatch(root, opts) {
     if (!alive) return;
     alive = false;
     input.destroy();
+    if (chat) chat.destroy();
     timers.forEach(clearInterval);
     timers = [];
     if (channel) sb.removeChannel(channel);

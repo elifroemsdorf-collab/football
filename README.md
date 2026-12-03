@@ -2,7 +2,7 @@
 
 A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take part of your opponent's rank.
 
-> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin.
+> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold) without touching anyone's rank.
 
 ## How to play
 
@@ -28,11 +28,19 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
 
+**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Gold will be spent in the shop (coming later).
+
+**Chat:** the main menu has a **global chat** in the bottom left; it shows the last 50 messages. During an online match, a **game chat** in the bottom left of the field talks only to your opponent. Press **Enter** to type and **Escape** to go back to playing (your player doesn't move while you type). Practice games show global chat instead. Bad words are hidden with ###, and you can send at most one message per second.
+
 **Rank colors:** the big rank number on the menu is white for ranks 1-5, then changes as you climb: green (6), sky blue (10), royal purple (15), neon lime (25), neon pink (40), neon cyan (60), sunset gradient (80), ocean gradient (100), gold (150), animated inferno (250) and animated rainbow (500). The label under the number shows when the next color unlocks.
 
 **Names:** no two players can have the same username or display name (upper/lower case doesn't matter).
 
-**Admin panel:** only the account **AcaciaBoat_** gets the ADMIN button (also at `/admin`). It can read and delete suggestions, set any player's rank, rename players, and ban or unban them. Banned players can't play or send suggestions. Quitting counts as a loss. If your opponent disconnects for 20+ seconds, you can claim the win.
+**Admin panel:** only the account **AcaciaBoat_** gets the ADMIN button (also at `/admin`). It can read and delete suggestions, set any player's rank, rename players, and warn, ban or unban them. Type a number in **MINUTES**, then:
+- **WARN** locks that player's chat for that many minutes.
+- **BAN** bans them for that many minutes, or **permanently if MINUTES is blank**. Banned players can't play, chat or send suggestions; a timed ban ends by itself.
+
+Warns and bans are announced in global chat, like "AcaciaBoat_ has warned Bob for 5 minutes." A player banned during a match finishes that game first. Quitting counts as a loss. If your opponent disconnects for 20+ seconds, you can claim the win.
 
 If nobody else is in the queue after 30 seconds, you can play a practice game against the computer (rank doesn't change).
 
@@ -79,7 +87,8 @@ Without the two values, the game runs in **offline mode**: the menu works and yo
 
 ```
 index.html               page shell
-src/main.js              menu (rank number), login, settings, suggestions, admin, queue
+src/main.js              menu (rank number, gold), login, settings, suggestions, admin, queue
+src/chat.js              global chat and game chat panel
 src/game/engine.js       football rules, physics and AI (runs on the host)
 src/game/render.js       retro pixel graphics
 src/game/input.js        WASD / Q / mouse passing controls

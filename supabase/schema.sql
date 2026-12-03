@@ -21,7 +21,19 @@ create table if not exists public.profiles (
   created_at    timestamptz not null default now()
 );
 
-alter table public.profiles add column if not exists banned boolean not null default false;
+alter table public.profiles add column if not exists banned boolean not null default false;      -- permanent ban
+alter table public.profiles add column if not exists banned_until timestamptz;                     -- timed ban
+alter table public.profiles add column if not exists muted_until timestamptz;                      -- warned: can't chat until then
+alter table public.profiles add column if not exists gold integer not null default 0;              -- +10 per online win
+alter table public.profiles drop constraint if exists gold_not_negative;
+alter table public.profiles add constraint gold_not_negative check (gold >= 0);
+
+-- Is this player banned right now? (permanent, or a timed ban that hasn't run out)
+create or replace function public._is_banned(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select banned or coalesce(banned_until > now(), false) from profiles where id = uid), false);
+$$;
+revoke execute on function public._is_banned(uuid) from public, anon;
+grant execute on function public._is_banned(uuid) to authenticated;
 
 -- Ranks are whole numbers and never go below 1 (upgrades older installs)
 do $$
@@ -121,8 +133,7 @@ alter table public.suggestions enable row level security;
 drop policy if exists "players send suggestions" on public.suggestions;
 create policy "players send suggestions" on public.suggestions
   for insert to authenticated with check (
-    user_id = auth.uid()
-    and not exists (select 1 from public.profiles where id = auth.uid() and banned));
+    user_id = auth.uid() and not public._is_banned(auth.uid()));
 
 drop policy if exists "admin reads suggestions" on public.suggestions;
 create policy "admin reads suggestions" on public.suggestions
@@ -177,6 +188,7 @@ grant select on public.matches to authenticated;
 -- ---------- Rank transfer ----------
 -- Winner takes 10% of the loser's rank, +5% per 7 points of margin, max 40%,
 -- rounded to a whole number and always at least 1. The loser never drops below 1.
+-- The winner also gets 10 gold (online wins only; practice games never reach this).
 create or replace function public._settle(mid uuid, win uuid, lose uuid, margin int)
 returns numeric language plpgsql security definer set search_path = public as $$
 declare pct numeric; lrank integer; amt integer; lost integer;
@@ -186,7 +198,7 @@ begin
   amt := greatest(1, round(lrank * pct))::integer;
   lost := least(amt, greatest(lrank - 1, 0));
   update profiles set rank = rank - lost, losses = losses + 1 where id = lose;
-  update profiles set rank = rank + amt, wins = wins + 1 where id = win;
+  update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 where id = win;
   update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, finished_at = now() where id = mid;
   return amt;
 end $$;
@@ -198,7 +210,8 @@ returns json language sql security definer set search_path = public as $$
     'winner', m.winner, 'amount', coalesce(m.rank_moved, 0), 'lost', coalesce(m.rank_lost, m.rank_moved, 0),
     'p1', m.p1, 'p2', m.p2, 'p1_score', m.p1_score, 'p2_score', m.p2_score,
     'p1_rank', (select rank from profiles where id = m.p1),
-    'p2_rank', (select rank from profiles where id = m.p2))
+    'p2_rank', (select rank from profiles where id = m.p2),
+    'gold', case when m.winner is null then 0 else 10 end)
   from matches m where m.id = mid;
 $$;
 revoke execute on function public._result(uuid) from public, anon, authenticated;
@@ -209,7 +222,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); other uuid; mid uuid;
 begin
   if me is null then raise exception 'not signed in'; end if;
-  if exists (select 1 from profiles where id = me and banned) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
+  if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   perform pg_advisory_xact_lock(424242);
 
   -- Did someone already pair with me?
@@ -303,6 +316,92 @@ begin
   return _result(mid);
 end $$;
 
+-- ---------- Chat (global chat on the menu, game chat in online matches) ----------
+-- channel is 'global' or a match id. Messages can only be sent through send_chat().
+create table if not exists public.chat_messages (
+  id          bigserial primary key,
+  channel     text not null,
+  user_id     uuid references public.profiles(id) on delete set null,
+  name        text not null,
+  body        text not null check (char_length(body) between 1 and 300),
+  kind        text not null default 'chat' check (kind in ('chat','system')),
+  target      uuid,           -- for system notices: the player who was warned/banned
+  is_admin    boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists chat_messages_channel_id on public.chat_messages (channel, id desc);
+create index if not exists chat_messages_user_time on public.chat_messages (user_id, created_at desc);
+alter table public.chat_messages enable row level security;
+
+drop policy if exists "players read their chats" on public.chat_messages;
+create policy "players read their chats" on public.chat_messages
+  for select to authenticated using (
+    channel = 'global'
+    or exists (select 1 from public.matches m where m.id::text = channel and auth.uid() in (m.p1, m.p2)));
+
+revoke all on public.chat_messages from anon, authenticated;
+grant select on public.chat_messages to authenticated;
+
+-- Live updates: add the table to Supabase Realtime (skipped if already added)
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables
+                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chat_messages') then
+    alter publication supabase_realtime add table public.chat_messages;
+  end if;
+end $$;
+
+-- Bad words become ###
+create or replace function public._clean_chat(t text) returns text language plpgsql immutable as $$
+declare
+  pats text[] := array[
+    '\w*f+[uv*@]+c+k+\w*', '\mf+[u*]+k+\w*', '\mf+[*]+\w*k\w*', '\mw+t+f+\M', '\ms+t+f+u+\M',
+    '\w*s+h+[i1!*]+t+\w*', '\mb+[i1!*]+t+c+h+\w*', '\w*a+s+s+h+[o0]+l+e+\w*', '\ma+s+s+(es|hat|wipe)?\M',
+    '\mbastards?\M', '\mdamn\w*', '\mhell\M', '\mpiss\w*', '\md+[i1!]+c+k+(s|head|heads)?\M',
+    '\mc+[o0]+c+k+(s|sucker|suckers)?\M', '\w*p+u+s+s+y+\w*', '\mc+u+n+t+s?\M', '\mwh[o0]res?\M',
+    '\msl+u+t+s?\M', '\mtits?\M', '\mboobs?\M', '\mpenis\w*', '\mvagina\w*', '\mdildo\w*', '\mporn\w*',
+    '\w*n+[i1!*]+g{2,}\w*', '\mn+[i1!]+g+(a|ah|as|az|er|ers|uh)\M', '\mf+[a@]+g+(s|got|gots|gy)?\M',
+    '\mretard(s|ed)?\M', '\mkys\M', '\mkill yourself\M', '\mrapist\w*', '\mrape\w*', '\mchinks?\M',
+    '\mspics?\M', '\mkikes?\M', '\mtrann(y|ies)\M', '\mwh[o0]r(e|es)\M'
+  ];
+  p text;
+begin
+  foreach p in array pats loop
+    t := regexp_replace(t, p, '###', 'gi');
+  end loop;
+  return t;
+end $$;
+
+create or replace function public.send_chat(ch text, msg text)
+returns void language plpgsql security definer set search_path = public as $$
+declare me profiles; left_min int;
+begin
+  select * into me from profiles where id = auth.uid();
+  if me.id is null then raise exception 'not signed in'; end if;
+  if _is_banned(me.id) then raise exception 'BANNED PLAYERS CAN''T CHAT'; end if;
+  if me.muted_until > now() then
+    left_min := ceil(extract(epoch from (me.muted_until - now())) / 60.0);
+    raise exception 'YOU ARE WARNED. YOU CAN CHAT AGAIN IN % MIN', left_min;
+  end if;
+  if ch is null or (ch <> 'global' and not exists (
+       select 1 from matches m where m.id::text = ch and me.id in (m.p1, m.p2))) then
+    raise exception 'not allowed';
+  end if;
+  msg := btrim(regexp_replace(coalesce(msg, ''), '\s+', ' ', 'g'));
+  if char_length(msg) = 0 then return; end if;
+  if char_length(msg) > 200 then raise exception 'MESSAGE TOO LONG (200 MAX)'; end if;
+  if exists (select 1 from chat_messages where user_id = me.id and created_at > now() - interval '1 second') then
+    raise exception 'SLOW DOWN';
+  end if;
+  insert into chat_messages (channel, user_id, name, body, is_admin)
+  values (ch, me.id, me.display_name, _clean_chat(msg), me.is_admin and lower(me.username) = _admin_username());
+  -- Keep the table small: forget messages older than a week now and then
+  if random() < 0.02 then delete from chat_messages where created_at < now() - interval '7 days'; end if;
+end $$;
+revoke execute on function public.send_chat(text, text) from public, anon;
+grant execute on function public.send_chat(text, text) to authenticated;
+
 -- ---------- Admin panel (AcaciaBoat_ only) ----------
 create or replace function public._is_admin()
 returns boolean language sql stable security definer set search_path = public as $$
@@ -329,23 +428,79 @@ begin
   update profiles set display_name = new_name where id = uid;
 end $$;
 
-create or replace function public.admin_set_banned(uid uuid, ban boolean)
+-- "5 minutes", "1 hour", "2 days", "90 minutes"
+create or replace function public._dur_text(mins int) returns text language sql immutable as $$
+  select case
+    when mins % 1440 = 0 then (mins / 1440) || case when mins = 1440 then ' day' else ' days' end
+    when mins % 60 = 0 then (mins / 60) || case when mins = 60 then ' hour' else ' hours' end
+    else mins || case when mins = 1 then ' minute' else ' minutes' end
+  end;
+$$;
+
+-- Posts a notice like "AcaciaBoat_ has warned Bob for 5 minutes." to global chat
+create or replace function public._announce(body text, target uuid)
+returns void language sql security definer set search_path = public as $$
+  insert into chat_messages (channel, user_id, name, body, kind, target, is_admin)
+  values ('global', null, 'SYSTEM', body, 'system', target, false);
+$$;
+revoke execute on function public._announce(text, uuid) from public, anon, authenticated;
+
+-- Ban: minutes = null (or 0) means permanent. ban = false lifts any ban.
+drop function if exists public.admin_set_banned(uuid, boolean);
+create or replace function public.admin_set_banned(uid uuid, ban boolean, minutes int default null)
 returns void language plpgsql security definer set search_path = public as $$
+declare admin_name text; who text;
 begin
   if not _is_admin() then raise exception 'not allowed'; end if;
   if uid = auth.uid() then raise exception 'YOU CANNOT BAN YOURSELF'; end if;
-  update profiles set banned = ban where id = uid;
-  if ban then delete from match_queue where user_id = uid; end if;
+  if minutes is not null and minutes < 0 then raise exception 'MINUTES MUST BE 0 OR MORE'; end if;
+  if minutes > 525600 then raise exception 'MAX IS 525600 MINUTES (1 YEAR). LEAVE IT BLANK FOR PERMANENT'; end if;
+  select username into admin_name from profiles where id = auth.uid();
+  select display_name into who from profiles where id = uid;
+  if who is null then raise exception 'PLAYER NOT FOUND'; end if;
+  if not ban then
+    update profiles set banned = false, banned_until = null where id = uid;
+    perform _announce(admin_name || ' has unbanned ' || who || '.', uid);
+  elsif coalesce(minutes, 0) = 0 then
+    update profiles set banned = true, banned_until = null where id = uid;
+    delete from match_queue where user_id = uid;
+    perform _announce(admin_name || ' has banned ' || who || ' permanently.', uid);
+  else
+    update profiles set banned = false, banned_until = now() + make_interval(mins => minutes) where id = uid;
+    delete from match_queue where user_id = uid;
+    perform _announce(admin_name || ' has banned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
+  end if;
+end $$;
+
+-- Warn: the player can't type in chat for that many minutes. minutes = 0 lifts the warn.
+create or replace function public.admin_warn(uid uuid, minutes int)
+returns void language plpgsql security definer set search_path = public as $$
+declare admin_name text; who text;
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if uid = auth.uid() then raise exception 'YOU CANNOT WARN YOURSELF'; end if;
+  if minutes is null or minutes < 0 or minutes > 525600 then raise exception 'MINUTES: 1 TO 525600'; end if;
+  select username into admin_name from profiles where id = auth.uid();
+  select display_name into who from profiles where id = uid;
+  if who is null then raise exception 'PLAYER NOT FOUND'; end if;
+  if minutes = 0 then
+    update profiles set muted_until = null where id = uid;
+  else
+    update profiles set muted_until = now() + make_interval(mins => minutes) where id = uid;
+    perform _announce(admin_name || ' has warned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
+  end if;
 end $$;
 
 revoke execute on function public._is_admin() from public, anon;
 revoke execute on function public.admin_set_rank(uuid, int) from public, anon;
 revoke execute on function public.admin_rename(uuid, text) from public, anon;
-revoke execute on function public.admin_set_banned(uuid, boolean) from public, anon;
+revoke execute on function public.admin_set_banned(uuid, boolean, int) from public, anon;
+revoke execute on function public.admin_warn(uuid, int) from public, anon;
 grant execute on function public._is_admin() to authenticated;
 grant execute on function public.admin_set_rank(uuid, int) to authenticated;
 grant execute on function public.admin_rename(uuid, text) to authenticated;
-grant execute on function public.admin_set_banned(uuid, boolean) to authenticated;
+grant execute on function public.admin_set_banned(uuid, boolean, int) to authenticated;
+grant execute on function public.admin_warn(uuid, int) to authenticated;
 
 revoke execute on function public.find_match() from public, anon;
 revoke execute on function public.leave_queue() from public, anon;
