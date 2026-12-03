@@ -39,6 +39,12 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Shop & Inventory:** the **SHOP** and **INVENTORY** buttons are on the left side of the main menu. The shop sells the **Neon skin pack**: glowing, bright versions of all 9 basic colors. Each neon skin costs **20 gold**, or buy the whole **pack for 100 gold** (always 100, even if you already own some). In the inventory you pick your **team colors**: a jersey color and a helmet color (any jersey color plus gold and silver, or `=` to match the jersey), with a live preview. Neon skins you own appear in extra rows and work on both the jersey and the helmet; neon players glow on the field and on the menu's sideline. Your display name is still changed in **SETTINGS**.
 
+**Shop sales (admin only):** at the bottom of the shop, **AcaciaBoat_** sees a **SALES** box. It shows how many players bought the Neon Pack, and for every neon skin how many players own it, split into "bought alone" and "from pack" (pack buyers count toward every skin in the pack).
+
+**Updates:** the **UPDATES** button (left side of the menu) lists recent updates. When a player opens the game after a new update, the list pops up by itself once, with the new update marked **NEW**. To announce a new update, add an entry at the top of `UPDATES` in [`src/updates.js`](src/updates.js) with a new `id`.
+
+**Holiday snow:** from Nov 25 to Jan 10 it snows on the main menu's field. The dates are in `holidaySeason()` in `src/stadium.js`.
+
 **Fullscreen:** the **⛶ FULLSCREEN** button (top of the main menu and in the game bar) hides the browser tabs and bars, on computers and on Android phones. iPhones don't allow web pages to go fullscreen, so on iPhone the button explains how to **Add to Home Screen**; opening the game from that home-screen icon runs it fullscreen.
 
 **Leaving a game:** if you close the tab, leave, or lose connection during an online game, it counts as a **loss** for you and a **win** for your opponent, no matter the score. The rank change is figured as if the winner won by 0 points.
@@ -109,7 +115,8 @@ src/game/input.js        WASD / Q / mouse passing controls
 src/game/touch.js        on-screen joystick and buttons for phones and iPads
 src/game/match.js        game loop, online sync, coin toss & 4th-down menus, results
 src/fullscreen.js        fullscreen button (Add to Home Screen tip on iPhone)
-src/stadium.js           menu background and sideline players
+src/stadium.js           menu background, sideline players and holiday snow
+src/updates.js           the update notes and the "what's new" popup
 src/constants.js         jersey colors, neon skins and prices, clock lengths
 public/                  app manifest and icon (home-screen fullscreen)
 supabase/schema.sql      database: profiles, ranks, matchmaking, shop, suggestions

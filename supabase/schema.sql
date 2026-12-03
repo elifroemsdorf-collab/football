@@ -715,6 +715,14 @@ create policy "players see their items" on public.owned_items
 revoke all on public.owned_items from anon, authenticated;
 grant select on public.owned_items to authenticated;  -- buying only through buy_item()
 
+-- How each skin was bought: 'single' (bought alone) or 'pack' (came with the Neon Pack)
+alter table public.owned_items add column if not exists source text;
+-- Older purchases: the pack adds all its skins at the same moment, single buys never share a moment
+update public.owned_items o set source = case when exists (
+    select 1 from public.owned_items x where x.user_id = o.user_id and x.item <> o.item and x.bought_at = o.bought_at)
+  then 'pack' else 'single' end
+ where o.source is null;
+
 -- You can only wear neon skins you own
 create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -754,11 +762,32 @@ begin
   if have < price then raise exception 'NOT ENOUGH GOLD: YOU NEED % MORE', price - have; end if;
   update profiles set gold = gold - price where id = me returning gold into left_gold;
   if item_id = 'pack_neon' then
-    insert into owned_items (user_id, item) select me, s from unnest(_neon_skins()) s on conflict do nothing;
+    insert into owned_items (user_id, item, source) select me, s, 'pack' from unnest(_neon_skins()) s on conflict do nothing;
   else
-    insert into owned_items (user_id, item) values (me, item_id);
+    insert into owned_items (user_id, item, source) values (me, item_id, 'single');
   end if;
   return left_gold;
 end $$;
 revoke execute on function public.buy_item(text) from public, anon;
 grant execute on function public.buy_item(text) to authenticated;
+
+-- Admin only: how many players bought each item. 'pack_neon' row = players who bought the pack;
+-- each skin row = everyone who owns it (alone = bought by itself, via_pack = came with the pack).
+create or replace function public.shop_stats()
+returns table (skin text, owners int, alone int, via_pack int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return query
+    select 'pack_neon'::text,
+           (select count(distinct o.user_id) from owned_items o where o.source = 'pack')::int, 0,
+           (select count(distinct o.user_id) from owned_items o where o.source = 'pack')::int
+    union all
+    select n.s,
+           (select count(*) from owned_items o where o.item = n.s)::int,
+           (select count(*) from owned_items o where o.item = n.s and o.source = 'single')::int,
+           (select count(*) from owned_items o where o.item = n.s and o.source = 'pack')::int
+      from unnest(_neon_skins()) with ordinality as n(s, i);
+end $$;
+revoke execute on function public.shop_stats() from public, anon;
+grant execute on function public.shop_stats() to authenticated;

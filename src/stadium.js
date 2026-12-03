@@ -18,6 +18,12 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
+// Holiday season: it snows on the menu from Nov 25 through Jan 10 (by the player's clock)
+export function holidaySeason(d = new Date()) {
+  const m = d.getMonth(), day = d.getDate();
+  return (m === 10 && day >= 25) || m === 11 || (m === 0 && day <= 10);
+}
+
 export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -26,7 +32,8 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
   const ctx = cv.getContext('2d');
   const team = JERSEY_COLORS[teamColor] || JERSEY_COLORS.blue;
   const helmet = HELMET_COLORS[helmetColor] || team;
-  let W = 320, crowd = [], flashes = [], timer = null;
+  let W = 320, crowd = [], flashes = [], timer = null, flakes = [], frame = 0;
+  const snowy = holidaySeason();
 
   // Horizon layout (virtual pixels)
   const SKY_END = 46, UPPER_TOP = 34, UPPER_END = 60, BAND_END = 65, LOWER_END = 92, WALL_END = 98;
@@ -54,7 +61,54 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
     cv.width = W; cv.height = H;
     ctx.imageSmoothingEnabled = false;
     buildCrowd();
+    if (snowy) buildSnow();
     draw();
+  }
+
+  // Falling snow: a few hundred flakes; bigger ones are closer and fall faster
+  function buildSnow() {
+    flakes = [];
+    const count = Math.round(W * 0.55);
+    for (let i = 0; i < count; i++) {
+      const near = Math.random() < 0.25;
+      flakes.push({
+        x: Math.random() * W, y: Math.random() * H,
+        vy: near ? 0.9 + Math.random() * 0.6 : 0.35 + Math.random() * 0.35,
+        sway: Math.random() * Math.PI * 2, size: near ? 2 : 1, a: near ? 0.95 : 0.55 + Math.random() * 0.3,
+      });
+    }
+  }
+  function moveSnow() {
+    const wind = Math.sin(frame / 90) * 0.25;
+    for (const f of flakes) {
+      f.sway += 0.06;
+      f.y += f.vy;
+      f.x += wind + Math.sin(f.sway) * 0.25;
+      if (f.y > H) { f.y = -2; f.x = Math.random() * W; }
+      if (f.x < -2) f.x += W + 4; else if (f.x > W + 2) f.x -= W + 4;
+    }
+  }
+  // Snow settled on the roof, the wall and the grass
+  function drawSnowCover(top) {
+    ctx.fillStyle = 'rgba(240,246,255,0.9)';
+    ctx.fillRect(0, UPPER_TOP - 3, W, 1);
+    ctx.fillRect(0, LOWER_END - 1, W, 1);
+    const r = rng(4242 + W);
+    for (let i = 0; i < W * 2.2; i++) {
+      const y = top + 1 + Math.floor(r() * (H - top - 1));
+      const x = Math.floor(r() * W);
+      ctx.fillStyle = `rgba(240,246,255,${0.35 + r() * 0.45})`;
+      ctx.fillRect(x, y, 1 + Math.floor(r() * 3), 1);
+    }
+    // Drifts along the near sideline
+    ctx.fillStyle = 'rgba(236,243,255,0.85)';
+    for (let x = 0; x < W; x += 9) ctx.fillRect(x, NEAR_LINE + 2, 5 + ((x * 7) % 5), 1 + ((x * 3) % 2));
+  }
+  function drawFlakes() {
+    for (const f of flakes) {
+      ctx.fillStyle = `rgba(255,255,255,${f.a})`;
+      ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
+    }
   }
 
   function draw() {
@@ -137,6 +191,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, NEAR_LINE, W, 2);
     ctx.fillStyle = '#245a28'; ctx.fillRect(0, NEAR_LINE + 2, W, H - NEAR_LINE - 2);
     ctx.fillStyle = '#1c4720'; for (let x = 0; x < W; x += 6) ctx.fillRect(x, NEAR_LINE + 6 + (x % 12 ? 0 : 4), 3, 1);
+    if (snowy) drawSnowCover(top);
     // Teammates on the sideline, backs to us, wearing your jersey color
     const tr = rng(999 + W);
     const out = shade(team, 0.55);
@@ -154,19 +209,24 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
       ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
     }
     ctx.restore();
+    if (snowy) drawFlakes();
   }
 
   function tick() {
-    // Crowd stands up and sits down, and phones flash in the stands
-    for (let i = 0; i < crowd.length / 40; i++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = !p.up; }
-    flashes = flashes.map((f) => ({ ...f, a: f.a - 0.35 })).filter((f) => f.a > 0);
-    if (Math.random() < 0.6) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
+    frame++;
+    if (snowy) moveSnow();
+    // Crowd stands up and sits down, and phones flash in the stands (about every 180 ms)
+    if (!snowy || frame % 4 === 0) {
+      for (let i = 0; i < crowd.length / 40; i++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = !p.up; }
+      flashes = flashes.map((f) => ({ ...f, a: f.a - 0.35 })).filter((f) => f.a > 0);
+      if (Math.random() < 0.6) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
+    }
     draw();
   }
 
   resize();
   window.addEventListener('resize', resize);
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduce) timer = setInterval(tick, 180);
+  if (!reduce) timer = setInterval(tick, snowy ? 45 : 180);
   return () => { clearInterval(timer); window.removeEventListener('resize', resize); cv.remove(); };
 }

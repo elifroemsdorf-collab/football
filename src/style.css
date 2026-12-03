@@ -310,6 +310,30 @@ label.inline input.n { width: 170px; }
 .skin-name { font-size: 8px; line-height: 1.5; }
 .owned-tag { font-size: 8px; color: var(--ok); border: 2px solid var(--ok); padding: 4px 6px; }
 
+/* shop: admin-only sales counts */
+.sales { border: 2px dashed var(--hi); padding: 10px 12px; background: #0a0900; }
+.sales summary { cursor: pointer; font-size: 9px; color: var(--hi); }
+.sales-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.sale { display: flex; align-items: center; gap: 8px; font-size: 8px; line-height: 1.6; padding: 4px 0; border-bottom: 1px solid #222; }
+.sale .neon-sw { width: 12px; height: 12px; flex: none; }
+.sale-name { min-width: 110px; }
+.sale .neon-title { font-size: 9px; letter-spacing: 1px; }
+.sale-n { flex: 1; text-align: right; }
+.sale-n .dim { display: block; font-size: 7px; }
+.sales .tiny { margin: 6px 0 0; }
+.link { background: none; border: 0; padding: 0; color: #9ecbff; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* updates ("what's new") popup */
+.updates-card { width: min(520px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); text-align: left; }
+.updates-card h2 { margin: 0; text-align: center; color: var(--hi); }
+.updates-list { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 4px; }
+.update h3 { margin: 0 0 6px; font-size: 11px; color: #9ecbff; }
+.update.new h3 { color: var(--hi); }
+.update ul { margin: 0; padding-left: 16px; font-size: 8px; line-height: 1.9; }
+.update:not(.new) { opacity: 0.7; }
+.new-tag { font-size: 7px; color: #000; background: var(--hi); padding: 2px 5px; vertical-align: middle; }
+.new-dot { display: inline-block; width: 8px; height: 8px; background: #ff3b3b; border-radius: 50%; box-shadow: 0 0 6px #ff3b3b; }
+
 /* inventory: owned neon swatches glow */
 .sw.neon { box-shadow: 0 0 6px var(--g), 0 0 12px var(--g); border-color: #000; }
 .sw.neon.on { box-shadow: 0 0 0 5px var(--hi), 0 0 16px var(--g); }

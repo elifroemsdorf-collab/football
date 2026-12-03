@@ -1,0 +1,83 @@
+// "What's new" popup. Add a new entry at the TOP of UPDATES whenever features ship:
+// players who haven't seen the newest id get the popup the next time they open the game.
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const UPDATES = [
+  {
+    id: 'holiday-2026',
+    title: 'HOLIDAY UPDATE',
+    items: [
+      "IT'S SNOWING ON THE MAIN MENU FOR THE HOLIDAYS!",
+      'THIS UPDATES MENU: SEE WHAT\'S NEW ANY TIME WITH THE UPDATES BUTTON.',
+    ],
+  },
+  {
+    id: 'neon-2026',
+    title: 'NEON UPDATE',
+    items: [
+      'NEW NEON SKIN PACK IN THE SHOP: 9 GLOWING COLORS FOR JERSEYS AND HELMETS.',
+      'NEON SKINS ARE 20 GOLD EACH, OR GET ALL 9 IN THE PACK FOR 100 GOLD.',
+      'FULLSCREEN BUTTON ON THE MENU AND IN GAMES (IPHONE: ADD TO HOME SCREEN).',
+      'LEAVING AN ONLINE GAME NOW COUNTS AS A LOSS, AND YOUR OPPONENT GETS THE WIN.',
+    ],
+  },
+  {
+    id: 'duels-2026',
+    title: 'DUEL UPDATE',
+    items: [
+      'SEE WHO IS ONLINE IN THE TOP LEFT OF THE MENU.',
+      'CHALLENGE A FRIEND TO A DUEL. WINS GIVE RANKED REWARDS (3 PER OPPONENT EACH DAY).',
+    ],
+  },
+  {
+    id: 'mobile-2026',
+    title: 'MOBILE UPDATE',
+    items: [
+      'PLAY ON PHONES AND IPADS WITH THE ON-SCREEN JOYSTICK AND BUTTONS.',
+      'NEW PLAY BUTTON: REROLL YOUR ROUTES UP TO 3 TIMES PER DOWN (R KEY).',
+    ],
+  },
+  {
+    id: 'shop-2026',
+    title: 'SHOP UPDATE',
+    items: [
+      'SHOP AND INVENTORY BUTTONS ON THE LEFT OF THE MAIN MENU.',
+      'PICK YOUR JERSEY AND HELMET COLORS IN YOUR INVENTORY.',
+    ],
+  },
+];
+
+const KEY = 'sbr-updates-seen';
+const seenId = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const markSeen = () => { try { localStorage.setItem(KEY, UPDATES[0].id); } catch { /* private mode */ } };
+
+export const hasNewUpdates = () => UPDATES.length > 0 && seenId() !== UPDATES[0].id;
+
+// Open the popup. Entries the player hasn't seen yet get a NEW tag.
+export function showUpdates() {
+  document.querySelector('.updates-pop')?.remove();
+  const seen = seenId();
+  const seenAt = UPDATES.findIndex((u) => u.id === seen);
+  const isNew = (i) => seenAt === -1 ? i === 0 : i < seenAt;
+  const pop = document.createElement('div');
+  pop.className = 'duel-pop updates-pop';
+  pop.innerHTML = `
+    <div class="duel-card updates-card" role="dialog" aria-modal="true" aria-label="Recent updates">
+      <h2>WHAT'S NEW</h2>
+      <div class="updates-list">
+        ${UPDATES.map((u, i) => `
+          <section class="update ${isNew(i) ? 'new' : ''}">
+            <h3>${esc(u.title)}${isNew(i) ? ' <span class="new-tag">NEW</span>' : ''}</h3>
+            <ul>${u.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          </section>`).join('')}
+      </div>
+      <button class="btn ok">GOT IT</button>
+    </div>`;
+  const close = () => { markSeen(); pop.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  pop.addEventListener('click', (e) => { if (e.target === pop) close(); });
+  pop.querySelector('.ok').onclick = close;
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(pop);
+  pop.querySelector('.ok').focus();
+}

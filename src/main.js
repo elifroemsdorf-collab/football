@@ -6,6 +6,7 @@ import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
+import { showUpdates, hasNewUpdates } from './updates.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
 
 document.title = GAME_TITLE;
@@ -207,6 +208,7 @@ async function menuScreen() {
       <nav class="side-buttons" aria-label="Shop and inventory">
         <button class="btn small side-btn" data-go="shop"><i class="coin"></i>SHOP</button>
         <button class="btn small side-btn" data-go="inventory">INVENTORY</button>
+        <button class="btn small side-btn" data-go="updates">UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
       </nav>
       <div class="rank-wrap">
         <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
@@ -243,6 +245,11 @@ async function menuScreen() {
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
+  const upBtn = app.querySelector('[data-go=updates]');
+  const openUpdates = () => { showUpdates(); upBtn.querySelector('.new-dot')?.remove(); };
+  upBtn.onclick = openUpdates;
+  // Show what's new once, the first time the menu opens after an update
+  if (hasNewUpdates() && !document.querySelector('.duel-pop')) openUpdates();
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
   const admin = app.querySelector('[data-go=admin]');
   if (admin) admin.onclick = () => go('/admin');
@@ -486,6 +493,31 @@ async function loadOwned() {
 const neonSwatch = (name, extra = '') =>
   `<span class="neon-sw ${extra}" style="--c:${NEON[name].hex};--g:${NEON[name].glow}"></span>`;
 
+// Admin only: how many players bought each item
+const players = (n) => `${n} ${n === 1 ? 'PLAYER' : 'PLAYERS'}`;
+async function loadSales(box) {
+  box.textContent = 'LOADING...';
+  const { data, error } = await sb.rpc('shop_stats');
+  if (error) {
+    box.textContent = /shop_stats/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE SALES.' : error.message.toUpperCase();
+    return;
+  }
+  const by = Object.fromEntries((data || []).map((r) => [r.skin, r]));
+  const pack = by.pack_neon || { owners: 0 };
+  const skins = NEON_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
+  const total = skins.reduce((t, s) => t + s.alone, 0) + pack.owners;
+  box.classList.remove('dim');
+  box.innerHTML = `
+    <div class="sale pack-sale">${NEON_ORDER.slice(0, 3).map((n) => neonSwatch(n)).join('')}
+      <span class="sale-name neon-title">NEON PACK</span><span class="sale-n">${players(pack.owners)} BOUGHT IT</span></div>
+    ${skins.map((s) => `
+      <div class="sale">${neonSwatch(s.n)}<span class="sale-name">${skinLabel(s.n)}</span>
+        <span class="sale-n">${players(s.owners)} OWN IT
+          <span class="dim">(${s.alone} BOUGHT ALONE · ${s.via_pack} FROM PACK)</span></span></div>`).join('')}
+    <p class="dim tiny">${total} PURCHASE${total === 1 ? '' : 'S'} IN TOTAL · <button type="button" class="link refresh">REFRESH</button></p>`;
+  box.querySelector('.refresh').onclick = () => loadSales(box);
+}
+
 async function shopScreen() {
   const owned = await loadOwned();
   const missing = NEON_ORDER.filter((n) => !owned.has(n));
@@ -514,6 +546,10 @@ async function shopScreen() {
                 : `<button class="btn small buy" data-item="${n}" data-price="${SKIN_PRICE}" ${gold < SKIN_PRICE ? 'disabled' : ''}><i class="coin"></i> ${SKIN_PRICE}</button>`}
             </div>`).join('')}
         </div>
+        ${configured && isAdmin() ? `<details class="sales">
+          <summary>SALES · ONLY YOU CAN SEE THIS</summary>
+          <div class="sales-list dim small">LOADING...</div>
+        </details>` : ''}
         <p class="err"></p>
         <p class="dim small">${configured ? 'EARN 10 GOLD FOR EVERY ONLINE WIN. WEAR WHAT YOU BUY IN YOUR INVENTORY.' : 'BUYING NEEDS ONLINE MODE.'}</p>
         <div class="row"><button class="btn ghost back">BACK</button>${owned.size ? '<button class="btn inv">INVENTORY</button>' : ''}</div>
@@ -522,6 +558,8 @@ async function shopScreen() {
   const err = app.querySelector('.err');
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.inv')?.addEventListener('click', inventoryScreen);
+  const sales = app.querySelector('.sales');
+  if (sales) sales.addEventListener('toggle', () => { if (sales.open) loadSales(sales.querySelector('.sales-list')); });
   app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', async () => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
