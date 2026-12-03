@@ -1,6 +1,6 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
@@ -172,8 +172,12 @@ async function menuScreen() {
       <div class="topline">
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
-        <span class="gold" title="Gold: +10 for every online win. Spend it in the shop (coming soon)."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
+        <span class="gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
       </div>
+      <nav class="side-buttons" aria-label="Shop and inventory">
+        <button class="btn small side-btn" data-go="shop"><i class="coin"></i>SHOP</button>
+        <button class="btn small side-btn" data-go="inventory">INVENTORY</button>
+      </nav>
       <div class="rank-wrap">
         <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
         <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
@@ -189,7 +193,7 @@ async function menuScreen() {
         </div>
       </nav>
     </div>`, 'black');
-  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color);
+  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color, profile.helmet_color);
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
@@ -200,6 +204,8 @@ async function menuScreen() {
   current = () => { stopStadium(); if (chat) chat.destroy(); };
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
+  app.querySelector('[data-go=shop]').onclick = shopScreen;
+  app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
   const admin = app.querySelector('[data-go=admin]');
   if (admin) admin.onclick = () => go('/admin');
@@ -248,20 +254,79 @@ async function renderLeaderboard(list) {
 
 // ------------------------------------------------------------------ settings
 function settingsScreen() {
-  let color = profile.jersey_color;
   setScreen(`
     <div class="screen center">
       <div class="card settings">
         <h2>SETTINGS</h2>
         <label>NAME SHOWN IN GAME<input name="n" maxlength="16" value="${esc(profile.display_name)}"></label>
-        <p class="label">JERSEY COLOR</p>
+        <p class="dim small">TEAM COLORS ARE IN YOUR INVENTORY.</p>
+        <p class="err"></p>
+        <div class="row">
+          <button class="btn save">SAVE</button>
+          <button class="btn ghost back">BACK</button>
+        </div>
+      </div>
+    </div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.save').onclick = async () => {
+    const name = app.querySelector('[name=n]').value.trim();
+    const err = app.querySelector('.err');
+    if (!name || name.length > 16) { err.textContent = 'NAME: 1-16 CHARACTERS'; return; }
+    if (!configured) {
+      profile = { ...profile, display_name: name };
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
+      return menuScreen();
+    }
+    const { error } = await sb.from('profiles').update({ display_name: name }).eq('id', profile.id);
+    if (error) { err.textContent = nameError(error); return; }
+    profile = { ...profile, display_name: name };
+    menuScreen();
+  };
+}
+
+// ------------------------------------------------------------------ shop
+const goldText = () => Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString();
+
+function shopScreen() {
+  setScreen(`
+    <div class="screen center">
+      <div class="card shop">
+        <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        <div class="shop-empty">Nothing.... Yet :)</div>
+        <p class="dim small">EARN 10 GOLD FOR EVERY ONLINE WIN. SAVE IT UP!</p>
+        <div class="row"><button class="btn ghost back">BACK</button></div>
+      </div>
+    </div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+}
+
+// ------------------------------------------------------------------ inventory
+function inventoryScreen() {
+  let color = profile.jersey_color;
+  let helmet = profile.helmet_color || null; // null = matches the jersey
+  const sw = (kind, c, hex, label) =>
+    `<button class="sw" data-k="${kind}" data-c="${c}" title="${label}" aria-label="${label}" style="background:${hex}"></button>`;
+  setScreen(`
+    <div class="screen center">
+      <div class="card inventory">
+        <div class="card-head"><h2>INVENTORY</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        <p class="label">TEAM COLORS</p>
         <div class="preview-row">
           <canvas class="preview" width="120" height="140"></canvas>
-          <div class="swatches">
-            ${COLOR_ORDER.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" title="${c}" style="background:${JERSEY_COLORS[c]}"></button>`).join('')}
+          <div class="pickers">
+            <p class="label">JERSEY</p>
+            <div class="swatches wide">
+              ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
+            </div>
+            <p class="label">HELMET</p>
+            <div class="swatches wide">
+              <button class="sw match" data-k="h" data-c="" title="Match jersey" aria-label="Helmet matches jersey">=</button>
+              ${HELMET_ORDER.map((c) => sw('h', c, HELMET_COLORS[c], `${c} helmet`)).join('')}
+            </div>
           </div>
         </div>
-        <p class="dim small">EXCLUSIVE COLORS & PATTERNS COMING SOON.</p>
+        <p class="label">ITEMS</p>
+        <div class="inv-empty dim small">NO ITEMS YET. THINGS YOU BUY IN THE SHOP WILL SHOW UP HERE.</div>
         <p class="err"></p>
         <div class="row">
           <button class="btn save">SAVE</button>
@@ -270,33 +335,39 @@ function settingsScreen() {
       </div>
     </div>`);
   const pv = app.querySelector('.preview');
+  const matchBtn = app.querySelector('.sw.match');
   const draw = () => {
+    app.querySelectorAll('.sw[data-k=j]').forEach((b) => b.classList.toggle('on', b.dataset.c === color));
+    app.querySelectorAll('.sw[data-k=h]').forEach((b) => b.classList.toggle('on', b.dataset.c === (helmet || '')));
+    matchBtn.style.background = JERSEY_COLORS[color];
+    matchBtn.style.color = color === 'white' || color === 'yellow' ? '#000' : '#fff';
     const ctx = pv.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, pv.width, pv.height);
     ctx.setTransform(4, 0, 0, 4, 0, 0);
-    Renderer.prototype.drawPlayer.call({ x: ctx }, 15, 33, JERSEY_COLORS[color], 1, false, 0, 0);
+    Renderer.prototype.drawPlayer.call({ x: ctx }, 15, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, helmetHex({ color, helmet }));
   };
   draw();
   app.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
-    color = b.dataset.c;
-    app.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === b));
+    if (b.dataset.k === 'j') color = b.dataset.c;
+    else helmet = b.dataset.c || null;
     draw();
   }));
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.save').onclick = async () => {
-    const name = app.querySelector('[name=n]').value.trim();
     const err = app.querySelector('.err');
-    if (!name || name.length > 16) { err.textContent = 'NAME: 1-16 CHARACTERS'; return; }
     if (!configured) {
-      profile = { ...profile, display_name: name, jersey_color: color };
+      profile = { ...profile, jersey_color: color, helmet_color: helmet };
       localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
       return menuScreen();
     }
-    const { error } = await sb.from('profiles').update({ display_name: name, jersey_color: color }).eq('id', profile.id);
-    if (error) { err.textContent = nameError(error); return; }
-    profile = { ...profile, display_name: name, jersey_color: color };
+    const { error } = await sb.from('profiles').update({ jersey_color: color, helmet_color: helmet }).eq('id', profile.id);
+    if (error) {
+      err.textContent = /helmet_color/i.test(error.message || '') ? "HELMETS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+      return;
+    }
+    profile = { ...profile, jersey_color: color, helmet_color: helmet };
     menuScreen();
   };
 }
@@ -528,10 +599,10 @@ async function joinMatch(matchId) {
   const { data: m, error } = await sb.from('matches').select('*').eq('id', matchId).single();
   if (error || !m) { alertScreen('COULD NOT JOIN THE MATCH'); return; }
   const oppId = m.p1 === profile.id ? m.p2 : m.p1;
-  const { data: opp } = await sb.from('profiles').select('id, display_name, jersey_color, rank').eq('id', oppId).single();
+  const { data: opp } = await sb.from('profiles').select('*').eq('id', oppId).single();
   const medalOf = await medalLookup();
-  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, rank: profile.rank, medal: medalOf(profile.id) };
-  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', rank: opp?.rank, medal: medalOf(oppId) };
+  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id) };
+  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', helmet: opp?.helmet_color, rank: opp?.rank, medal: medalOf(oppId) };
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
@@ -551,7 +622,7 @@ async function playAI() {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
-    me: { id: profile.id, name: profile.display_name, color: mine, rank: profile.rank, medal: medalOf(profile.id) },
+    me: { id: profile.id, name: profile.display_name, color: mine, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id) },
     opp: { id: 'cpu', name: 'CPU', color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,

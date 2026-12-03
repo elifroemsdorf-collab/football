@@ -19,8 +19,8 @@ export function startMatch(root, opts) {
   const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
   const [ca, cb] = resolveColors(hostP.color, guestP.color);
   const teams = {
-    A: { name: hostP.name, color: ca, medal: hostP.medal || 0 },
-    B: { name: guestP.name, color: cb, medal: guestP.medal || 0 },
+    A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0 },
+    B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0 },
   };
 
   root.innerHTML = `

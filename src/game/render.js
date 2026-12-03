@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex } from '../constants.js';
 import { FIELD_H } from './engine.js';
 
 export const W = 960;
@@ -100,6 +100,7 @@ export class Renderer {
     const offColor = JERSEY_COLORS[s.t[s.o].color];
     const def = s.o === 'A' ? 'B' : 'A';
     const defColor = JERSEY_COLORS[s.t[def].color];
+    const offHelmet = helmetHex(s.t[s.o]), defHelmet = helmetHex(s.t[def]);
     const me = view.me;
     const iAmOffense = me === s.o;
 
@@ -153,7 +154,7 @@ export class Renderer {
         const off = i < 7;
         const sc = this.toScreen(p[0], p[1]);
         const moving = Math.hypot(p[2], p[3]) > 0.5;
-        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1);
+        this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1, off ? offHelmet : defHelmet);
       }
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
@@ -414,9 +415,11 @@ export class Renderer {
     ctx.fill();
   }
 
-  drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1) {
+  drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1, helmet = null) {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
+    const hel = helmet || color;
+    const helWhite = hel === JERSEY_COLORS.white;
     if (pose === 3) {
       // Tackled: topple over from the feet (eased, with a small bounce at the end)
       const e = fall < 1 ? 1 - Math.pow(1 - fall, 2) : 1;
@@ -426,7 +429,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(sx, sy - bounce);
       ctx.rotate(fallDir * e * Math.PI * 0.48);
-      this.drawPlayer(0, 0, color, fallDir, false, 0, 0, -1);
+      this.drawPlayer(0, 0, color, fallDir, false, 0, 0, -1, 0, 0, 1, hel);
       ctx.restore();
       if (fall > 0.75 && fall < 1) {
         // Dust kicked up when they hit the turf
@@ -454,7 +457,7 @@ export class Renderer {
       ctx.fillStyle = color; ctx.fillRect(sx - 12, y - 3, 18, 7);
       ctx.fillStyle = isWhite ? '#5a5a5a' : '#e8e8e8';
       ctx.fillRect(dir > 0 ? sx - 18 : sx + 12, y - 2, 7, 5); // legs trailing
-      ctx.fillStyle = color; ctx.fillRect(dir > 0 ? sx + 6 : sx - 14, y - 4, 8, 8); // helmet
+      ctx.fillStyle = hel; ctx.fillRect(dir > 0 ? sx + 6 : sx - 14, y - 4, 8, 8); // helmet
       ctx.fillStyle = color; ctx.fillRect(dir > 0 ? sx + 13 : sx - 19, y - 1, 6, 3); // arms
       return;
     }
@@ -463,7 +466,7 @@ export class Renderer {
       // knocked down: lying flat
       ctx.fillStyle = outline; ctx.fillRect(sx - 11, sy - 7, 22, 8);
       ctx.fillStyle = color; ctx.fillRect(sx - 10, sy - 6, 14, 6);
-      ctx.fillStyle = color; ctx.fillRect(sx + 4, sy - 7, 7, 7);
+      ctx.fillStyle = hel; ctx.fillRect(sx + 4, sy - 7, 7, 7);
       return;
     }
     const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 2 : -2) : 0;
@@ -488,11 +491,11 @@ export class Renderer {
     ctx.fillRect(sx - 9, sy - 18 + (moving ? -step / 2 : 0), 3, 7);
     ctx.fillRect(sx + 6, sy - 18 + (moving ? step / 2 : 0), 3, 7);
     // helmet
-    ctx.fillStyle = outline;
+    ctx.fillStyle = helWhite ? '#777' : shade(hel, -70);
     ctx.fillRect(sx - 5, sy - 29, 10, 10);
-    ctx.fillStyle = color;
+    ctx.fillStyle = hel;
     ctx.fillRect(sx - 4, sy - 28, 8, 8);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = helWhite ? '#bbb' : '#fff';
     ctx.fillRect(sx - 1, sy - 28, 2, 8);
     // facemask
     ctx.fillStyle = '#9e9e9e';

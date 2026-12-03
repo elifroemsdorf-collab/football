@@ -11,6 +11,14 @@ export const JERSEY_COLORS = {
 };
 export const COLOR_ORDER = ['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet', 'black', 'white'];
 
+// Helmets can be any jersey color, plus gold and silver.
+// profiles.helmet_color = null means the helmet matches the jersey.
+export const HELMET_COLORS = { ...JERSEY_COLORS, gold: '#d4a017', silver: '#a9b4c2' };
+export const HELMET_ORDER = [...COLOR_ORDER, 'gold', 'silver'];
+export function helmetHex(team) {
+  return HELMET_COLORS[team && team.helmet] || JERSEY_COLORS[team && team.color] || JERSEY_COLORS.blue;
+}
+
 export const HALF_SECONDS = 180; // each half: 3 minutes; the clock keeps running after in-bounds tackles
 export const PLAY_CLOCK = 15;    // seconds to snap before delay of game
 export const TIMEOUTS = 3;       // per team, per half

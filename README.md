@@ -2,7 +2,7 @@
 
 A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take part of your opponent's rank.
 
-> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold) without touching anyone's rank.
+> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold, helmet colors) without touching anyone's rank.
 
 ## How to play
 
@@ -28,7 +28,9 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
 
-**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Gold will be spent in the shop (coming later).
+**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Gold will be spent in the shop.
+
+**Shop & Inventory:** the **SHOP** and **INVENTORY** buttons are on the left side of the main menu. The shop is empty for now ("Nothing.... Yet :)"). In the inventory you pick your **team colors**: a jersey color and a helmet color (any jersey color plus gold and silver, or `=` to match the jersey), with a live preview. Your teammates on the menu's sideline and your players in every game wear them. Items bought in the shop will show up in the inventory later. Your display name is still changed in **SETTINGS**.
 
 **Chat:** the main menu has a **global chat** in the bottom left; it shows the last 50 messages. During an online match, a **game chat** in the bottom left of the field talks only to your opponent. Press **Enter** to type and **Escape** to go back to playing (your player doesn't move while you type). Practice games show global chat instead. Bad words are hidden with ###, and you can send at most one message per second.
 
@@ -87,7 +89,7 @@ Without the two values, the game runs in **offline mode**: the menu works and yo
 
 ```
 index.html               page shell
-src/main.js              menu (rank number, gold), login, settings, suggestions, admin, queue
+src/main.js              menu (rank number, gold), login, settings, shop, inventory, suggestions, admin, queue
 src/chat.js              global chat and game chat panel
 src/game/engine.js       football rules, physics and AI (runs on the host)
 src/game/render.js       retro pixel graphics

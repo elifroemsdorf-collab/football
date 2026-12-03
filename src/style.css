@@ -225,3 +225,31 @@ label.inline input.n { width: 170px; }
 .chat.compact .chat-input { padding: 5px 6px; font-size: 8px; }
 .chat.compact .chat-send { font-size: 7px; padding: 0 6px; }
 .warn-tag { color: #ffb36b; }
+
+/* ---------- shop & inventory buttons (menu, left side) ---------- */
+.menu > .side-buttons { position: absolute; left: 12px; top: 170px; display: flex; flex-direction: column; gap: 14px; z-index: 2; }
+.side-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 170px; background: rgba(0,0,0,0.8); }
+.side-btn .coin { width: 12px; height: 12px; }
+@media (max-width: 1000px) {
+  /* not enough room beside the rank number: show them in a row under the top bar */
+  .menu > .side-buttons { position: relative; left: auto; top: auto; flex-direction: row; justify-content: center; margin-top: 10px; }
+  .side-btn { min-width: 0; }
+}
+
+/* ---------- shop & inventory screens ---------- */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-head h2 { margin: 0; }
+.card-head .gold { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--hi); }
+.card.inventory { width: min(560px, 100%); }
+.shop-empty { border: 3px dashed #444; padding: 48px 12px; text-align: center; font-size: 16px; color: #fff; line-height: 1.6; }
+.pickers { display: flex; flex-direction: column; gap: 8px; }
+.pickers .label { margin: 0; }
+.swatches.wide { grid-template-columns: repeat(6, 32px); gap: 8px; }
+.swatches.wide .sw { width: 32px; height: 32px; }
+.sw.match { font: inherit; font-size: 12px; }
+.inv-empty { border: 2px dashed #333; padding: 14px; text-align: center; line-height: 1.6; }
+@media (max-width: 520px) {
+  .preview-row { flex-direction: column; align-items: flex-start; }
+  .swatches.wide { grid-template-columns: repeat(6, 28px); }
+  .swatches.wide .sw { width: 28px; height: 28px; }
+}

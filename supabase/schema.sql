@@ -27,6 +27,11 @@ alter table public.profiles add column if not exists muted_until timestamptz;   
 alter table public.profiles add column if not exists gold integer not null default 0;              -- +10 per online win
 alter table public.profiles drop constraint if exists gold_not_negative;
 alter table public.profiles add constraint gold_not_negative check (gold >= 0);
+-- Helmet color (set in the Inventory). null = matches the jersey.
+alter table public.profiles add column if not exists helmet_color text;
+alter table public.profiles drop constraint if exists helmet_color_valid;
+alter table public.profiles add constraint helmet_color_valid check (helmet_color is null or helmet_color in
+  ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver'));
 
 -- Is this player banned right now? (permanent, or a timed ban that hasn't run out)
 create or replace function public._is_banned(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
@@ -91,7 +96,7 @@ create policy "players update their own profile" on public.profiles
 -- status can only be changed by the server functions below.
 revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to authenticated;
-grant update (display_name, jersey_color) on public.profiles to authenticated;
+grant update (display_name, jersey_color, helmet_color) on public.profiles to authenticated;
 
 -- Create a profile automatically when someone signs up.
 -- The username always matches the login (so nobody can claim someone else's name),

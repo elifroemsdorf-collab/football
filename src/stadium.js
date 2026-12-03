@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS } from './constants.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
 
@@ -18,13 +18,14 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-export function mountStadium(host, teamColor = 'blue') {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
   cv.setAttribute('aria-hidden', 'true');
   host.prepend(cv);
   const ctx = cv.getContext('2d');
   const team = JERSEY_COLORS[teamColor] || JERSEY_COLORS.blue;
+  const helmet = HELMET_COLORS[helmetColor] || team;
   let W = 320, crowd = [], flashes = [], timer = null;
 
   // Horizon layout (virtual pixels)
@@ -146,8 +147,8 @@ export function mountStadium(host, teamColor = 'blue') {
       ctx.fillStyle = out; ctx.fillRect(x - 5, y - hgt, 10, hgt - 5);                                   // jersey outline
       ctx.fillStyle = team; ctx.fillRect(x - 4, y - hgt + 1, 8, hgt - 7);                               // jersey
       ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4);                                   // number
-      ctx.fillStyle = out; ctx.fillRect(x - 3, y - hgt - 6, 6, 6);                                      // helmet
-      ctx.fillStyle = team; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
+      ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); // helmet
+      ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
     }
   }
 
