@@ -2,7 +2,7 @@
 
 A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take part of your opponent's rank.
 
-> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold, helmet colors) without touching anyone's rank.
+> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold, helmet colors, friend challenges) without touching anyone's rank.
 
 ## How to play
 
@@ -24,6 +24,10 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 | **4th down** | Choose **Go for it**, **Punt** or **Field goal** (within 57 yards). |
 
 **Phones & iPads:** touch screens get on-screen controls during games: a **joystick** in the bottom left to run, and **SPRINT** (hold), **DIVE/JUMP**, **SWITCH** (defense) and **SNAP** (offense, before the snap) buttons in the bottom right. Tap the running back to run; hold the QB and drag back to pass, same as with a mouse. Phones need to be turned **sideways** to play (a message asks you to). The game chat starts minimized on touch screens.
+
+**Who's online:** the top left of the main menu shows how many players are online. Click it to see everyone's username (orange dot = in a game). Click a name to challenge that player.
+
+**Challenge a friend:** press **CHALLENGE A FRIEND** (next to PLAY) and type their username. They get a popup, "*(your name)* CHALLENGED YOU TO A DUEL", with **30 seconds** to press YES or NO. YES puts you both in a game (the challenger calls the coin toss). Duels give **all the rewards of a ranked game** (rank and 10 gold), but only your **first 3 duel wins against the same player each day** give rewards; after that they still count as wins and losses. You can't challenge someone who is in an online game.
 
 **Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
@@ -94,6 +98,7 @@ Without the two values, the game runs in **offline mode**: the menu works and yo
 index.html               page shell
 src/main.js              menu (rank number, gold), login, settings, shop, inventory, suggestions, admin, queue
 src/chat.js              global chat and game chat panel
+src/social.js            who's online and friend challenge popups
 src/game/engine.js       football rules, physics and AI (runs on the host)
 src/game/render.js       retro pixel graphics
 src/game/input.js        WASD / Q / mouse passing controls

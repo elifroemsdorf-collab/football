@@ -181,6 +181,12 @@ create table if not exists public.matches (
   finished_at  timestamptz
 );
 alter table public.matches add column if not exists rank_lost numeric;
+-- 'ranked' = found through PLAY, 'challenge' = a friend duel
+alter table public.matches add column if not exists kind text not null default 'ranked';
+alter table public.matches drop constraint if exists matches_kind_valid;
+alter table public.matches add constraint matches_kind_valid check (kind in ('ranked','challenge'));
+-- false when a challenge win gave no rank/gold (daily limit against the same player)
+alter table public.matches add column if not exists rewarded boolean not null default true;
 alter table public.matches enable row level security;
 
 drop policy if exists "players see their matches" on public.matches;
@@ -194,10 +200,22 @@ grant select on public.matches to authenticated;
 -- Winner takes 10% of the loser's rank, +5% per 7 points of margin, max 40%,
 -- rounded to a whole number and always at least 1. The loser never drops below 1.
 -- The winner also gets 10 gold (online wins only; practice games never reach this).
+-- Challenge (friend duel) wins pay the same, but only the first 3 wins against the same
+-- player in 24 hours; after that the game still counts as a win/loss with no rank or gold.
 create or replace function public._settle(mid uuid, win uuid, lose uuid, margin int)
 returns numeric language plpgsql security definer set search_path = public as $$
-declare pct numeric; lrank integer; amt integer; lost integer;
+declare pct numeric; lrank integer; amt integer; lost integer; mkind text;
 begin
+  select kind into mkind from matches where id = mid;
+  if mkind = 'challenge' and (
+    select count(*) from matches
+     where id <> mid and kind = 'challenge' and status = 'finished' and rewarded and winner = win
+       and lose in (p1, p2) and finished_at > now() - interval '24 hours') >= 3 then
+    update profiles set losses = losses + 1 where id = lose;
+    update profiles set wins = wins + 1 where id = win;
+    update matches set status = 'finished', winner = win, rank_moved = 0, rank_lost = 0, rewarded = false, finished_at = now() where id = mid;
+    return 0;
+  end if;
   pct := least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40);
   select rank into lrank from profiles where id = lose for update;
   amt := greatest(1, round(lrank * pct))::integer;
@@ -216,7 +234,8 @@ returns json language sql security definer set search_path = public as $$
     'p1', m.p1, 'p2', m.p2, 'p1_score', m.p1_score, 'p2_score', m.p2_score,
     'p1_rank', (select rank from profiles where id = m.p1),
     'p2_rank', (select rank from profiles where id = m.p2),
-    'gold', case when m.winner is null then 0 else 10 end)
+    'gold', case when m.winner is null or not m.rewarded then 0 else 10 end,
+    'kind', m.kind, 'capped', not m.rewarded)
   from matches m where m.id = mid;
 $$;
 revoke execute on function public._result(uuid) from public, anon, authenticated;
@@ -232,7 +251,7 @@ begin
 
   -- Did someone already pair with me?
   select id into mid from matches
-   where status = 'active' and created_at > now() - interval '60 seconds'
+   where status = 'active' and kind = 'ranked' and created_at > now() - interval '60 seconds'
      and ((p1 = me and not p1_joined) or (p2 = me and not p2_joined))
    order by created_at desc limit 1;
   if mid is not null then
@@ -320,6 +339,109 @@ begin
   end if;
   return _result(mid);
 end $$;
+
+-- ---------- Challenge a friend (duels) ----------
+-- A challenge lasts 30 seconds. The other player sees a popup and answers YES or NO.
+-- YES creates a 'challenge' match: the challenger hosts and calls the coin toss.
+create table if not exists public.challenges (
+  id          uuid primary key default gen_random_uuid(),
+  from_id     uuid not null references public.profiles(id) on delete cascade,
+  to_id       uuid not null references public.profiles(id) on delete cascade,
+  from_name   text not null,
+  to_name     text not null,
+  status      text not null default 'pending' check (status in ('pending','accepted','declined','cancelled')),
+  match_id    uuid references public.matches(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists challenges_to_idx on public.challenges (to_id, created_at desc);
+create index if not exists challenges_from_idx on public.challenges (from_id, created_at desc);
+alter table public.challenges enable row level security;
+drop policy if exists "players see their challenges" on public.challenges;
+create policy "players see their challenges" on public.challenges
+  for select to authenticated using (auth.uid() in (from_id, to_id));
+revoke all on public.challenges from anon, authenticated;
+grant select on public.challenges to authenticated;
+
+-- Live popups: send new challenges and answers to the players' browsers
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'challenges') then
+    execute 'alter publication supabase_realtime add table public.challenges';
+  end if;
+end $$;
+
+-- Is this player in an online game right now? (seen in the last 20 seconds)
+create or replace function public._in_game(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from matches where status = 'active' and (
+    (p1 = uid and p1_seen > now() - interval '20 seconds') or (p2 = uid and p2_seen > now() - interval '20 seconds')));
+$$;
+revoke execute on function public._in_game(uuid) from public, anon, authenticated;
+
+-- Send a challenge by username (or display name). Returns the challenge id.
+create or replace function public.send_challenge(target text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); mine profiles; them profiles; cid uuid;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  select * into mine from profiles where id = me;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T CHALLENGE'; end if;
+  target := btrim(coalesce(target, ''));
+  if target = '' then raise exception 'TYPE A USERNAME'; end if;
+  select * into them from profiles where lower(username) = lower(target);
+  if them.id is null then select * into them from profiles where lower(display_name) = lower(target); end if;
+  if them.id is null then raise exception 'NO PLAYER NAMED %', upper(target); end if;
+  if them.id = me then raise exception 'YOU CAN''T CHALLENGE YOURSELF'; end if;
+  if _is_banned(them.id) then raise exception '% CAN''T PLAY RIGHT NOW', upper(them.username); end if;
+  if _in_game(them.id) then raise exception '% IS IN A GAME. TRY AGAIN SOON', upper(them.username); end if;
+  if exists (select 1 from challenges where from_id = me and created_at > now() - interval '3 seconds') then
+    raise exception 'SLOW DOWN';
+  end if;
+  -- One challenge at a time: sending a new one cancels your old one
+  update challenges set status = 'cancelled' where from_id = me and status = 'pending';
+  insert into challenges (from_id, to_id, from_name, to_name)
+    values (me, them.id, mine.username, them.username) returning id into cid;
+  delete from challenges where created_at < now() - interval '1 day';
+  return cid;
+end $$;
+
+-- Answer a challenge. YES returns the new match id.
+create or replace function public.respond_challenge(cid uuid, accept boolean)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); c challenges; mid uuid;
+begin
+  select * into c from challenges where id = cid for update;
+  if c.id is null or c.to_id <> me then raise exception 'not allowed'; end if;
+  if c.status <> 'pending' then raise exception 'THAT CHALLENGE WAS CANCELLED'; end if;
+  if c.created_at < now() - interval '32 seconds' then
+    update challenges set status = 'cancelled' where id = cid;
+    raise exception 'THAT CHALLENGE EXPIRED';
+  end if;
+  if not accept then
+    update challenges set status = 'declined' where id = cid;
+    return null;
+  end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T PLAY'; end if;
+  if _is_banned(c.from_id) then raise exception 'THAT PLAYER CAN''T PLAY RIGHT NOW'; end if;
+  insert into matches (p1, p2, p1_joined, p2_joined, kind) values (c.from_id, me, true, true, 'challenge')
+    returning id into mid;
+  update challenges set status = 'accepted', match_id = mid where id = cid;
+  -- Neither player should get paired by the PLAY queue now
+  delete from match_queue where user_id in (me, c.from_id);
+  update challenges set status = 'cancelled' where status = 'pending' and id <> cid and (from_id in (me, c.from_id) or to_id in (me, c.from_id));
+  return mid;
+end $$;
+
+create or replace function public.cancel_challenge(cid uuid)
+returns void language sql security definer set search_path = public as $$
+  update challenges set status = 'cancelled' where id = cid and from_id = auth.uid() and status = 'pending';
+$$;
+
+revoke execute on function public.send_challenge(text) from public, anon;
+revoke execute on function public.respond_challenge(uuid, boolean) from public, anon;
+revoke execute on function public.cancel_challenge(uuid) from public, anon;
+grant execute on function public.send_challenge(text) to authenticated;
+grant execute on function public.respond_challenge(uuid, boolean) to authenticated;
+grant execute on function public.cancel_challenge(uuid) to authenticated;
 
 -- ---------- Chat (global chat on the menu, game chat in online matches) ----------
 -- channel is 'global' or a match id. Messages can only be sent through send_chat().

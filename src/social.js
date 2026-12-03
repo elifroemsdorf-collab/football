@@ -1,0 +1,118 @@
+// Who's online (Supabase Realtime presence) and friend challenges (duel popups).
+// Both run for as long as you're logged in, on every screen.
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const CHALLENGE_SECONDS = 30;
+
+let presence = null;      // realtime channel
+let watcher = null;       // challenge popups
+let online = [];          // [{ id, username, name, status }]
+const listeners = new Set();
+let myInfo = null;
+
+export function onlinePlayers() { return online; }
+export function onOnlineChange(fn) { listeners.add(fn); fn(online); return () => listeners.delete(fn); }
+
+function readPresence() {
+  const state = presence.presenceState();
+  const seen = new Map();
+  for (const key of Object.keys(state)) {
+    for (const p of state[key]) if (p && p.id && !seen.has(p.id)) seen.set(p.id, p);
+  }
+  online = [...seen.values()].sort((a, b) => String(a.username).localeCompare(String(b.username)));
+  listeners.forEach((fn) => fn(online));
+}
+
+/**
+ * Start presence + challenge watching for the logged-in player.
+ * opts.onChallenge(challenge, popup) is called when someone challenges you.
+ */
+export function startSocial(sb, me, opts) {
+  if (presence && myInfo && myInfo.id === me.id) return;
+  stopSocial(sb);
+  myInfo = { id: me.id, username: me.username, name: me.display_name, status: 'menu' };
+  presence = sb.channel('online-players', { config: { presence: { key: me.id } } });
+  presence.on('presence', { event: 'sync' }, readPresence);
+  presence.subscribe((status) => { if (status === 'SUBSCRIBED') presence.track(myInfo); });
+  watcher = watchChallenges(sb, me.id, opts.onChallenge);
+}
+
+export function stopSocial(sb) {
+  if (presence) { try { presence.untrack(); } catch (_) { /* ignore */ } sb.removeChannel(presence); }
+  presence = null; myInfo = null; online = [];
+  listeners.forEach((fn) => fn(online));
+  if (watcher) watcher.stop();
+  watcher = null;
+}
+
+// 'menu' or 'game' (shown next to names in the online list)
+export function setMyStatus(status) {
+  if (!presence || !myInfo || myInfo.status === status) return;
+  myInfo = { ...myInfo, status };
+  presence.track(myInfo);
+}
+
+// ---------------------------------------------------------------- challenges sent to me
+function watchChallenges(sb, myId, onChallenge) {
+  const shown = new Set();
+  let alive = true;
+  const consider = (c) => {
+    if (!alive || !c || c.to_id !== myId || c.status !== 'pending' || shown.has(c.id)) return;
+    const age = (Date.now() - new Date(c.created_at).getTime()) / 1000;
+    if (age > CHALLENGE_SECONDS) return;
+    shown.add(c.id);
+    onChallenge(c, Math.max(3, CHALLENGE_SECONDS - Math.max(0, age)));
+  };
+  const rt = sb.channel(`challenges-to-${myId}`);
+  rt.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'challenges', filter: `to_id=eq.${myId}` }, (p) => consider(p.new));
+  rt.subscribe();
+  // Backup in case realtime isn't on: check every few seconds
+  const poll = async () => {
+    const since = new Date(Date.now() - CHALLENGE_SECONDS * 1000).toISOString();
+    const { data } = await sb.from('challenges').select('*').eq('to_id', myId).eq('status', 'pending')
+      .gt('created_at', since).order('created_at', { ascending: false }).limit(3);
+    (data || []).forEach(consider);
+  };
+  poll();
+  const t = setInterval(poll, 4000);
+  return { stop() { alive = false; clearInterval(t); sb.removeChannel(rt); } };
+}
+
+// ---------------------------------------------------------------- the popup
+// Lives on <body> so it shows over any screen. Returns a function that closes it.
+export function showChallengePopup(c, seconds, { onYes, onNo }) {
+  const el = document.createElement('div');
+  el.className = 'duel-pop';
+  el.setAttribute('role', 'alertdialog');
+  el.innerHTML = `
+    <div class="duel-card">
+      <div class="duel-title">⚔ DUEL ⚔</div>
+      <p class="duel-text"><b>${esc(c.from_name)}</b> CHALLENGED YOU TO A DUEL</p>
+      <p class="dim small">RANKED REWARDS IF YOU WIN</p>
+      <div class="duel-timer"><i></i></div>
+      <p class="err duel-err"></p>
+      <div class="row">
+        <button type="button" class="btn yes">YES</button>
+        <button type="button" class="btn ghost no">NO</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const bar = el.querySelector('.duel-timer i');
+  const errEl = el.querySelector('.duel-err');
+  const end = Date.now() + seconds * 1000;
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; clearInterval(t); el.remove(); };
+  const t = setInterval(() => {
+    const left = end - Date.now();
+    bar.style.width = `${Math.max(0, (left / (CHALLENGE_SECONDS * 1000)) * 100)}%`;
+    if (left <= 0) close();
+  }, 100);
+  const yes = el.querySelector('.yes'), no = el.querySelector('.no');
+  yes.onclick = async () => {
+    yes.disabled = no.disabled = true;
+    const msg = await onYes();
+    if (msg) { errEl.textContent = msg; no.disabled = false; setTimeout(close, 2500); } else close();
+  };
+  no.onclick = () => { close(); onNo(); };
+  return close;
+}

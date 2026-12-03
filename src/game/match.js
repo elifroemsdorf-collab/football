@@ -35,7 +35,7 @@ export function startMatch(root, opts) {
         <div class="netstatus hidden"></div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${online ? 'RANKED MATCH' : 'PRACTICE VS AI · NO RANK CHANGE'}</span>
+        <span class="mode-tag">${!online ? 'PRACTICE VS AI · NO RANK CHANGE' : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           <button class="btn small quit">QUIT</button>
@@ -290,11 +290,12 @@ export function startMatch(root, opts) {
       lines.push(`${myScore} - ${oppScore}`);
       const amt = Number(res.amount || 0);
       const lost = Number(res.lost ?? amt);
-      if (res.winner === myId && amt > 0) lines.push(`+${formatRank(amt)} RANK`);
+      if (res.capped) lines.push('NO REWARDS: 3 CHALLENGE WINS VS THIS PLAYER TODAY ALREADY');
+      else if (res.winner === myId && amt > 0) lines.push(`+${formatRank(amt)} RANK`);
       else if (res.winner && res.winner !== myId && lost > 0) lines.push(`-${formatRank(lost)} RANK`);
       else if (res.winner && res.winner !== myId) lines.push('RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
       else lines.push('NO RANK CHANGE');
-      if (res.winner === myId) lines.push(`+${res.gold ?? 10} GOLD`);
+      if (res.winner === myId && !res.capped) lines.push(`+${res.gold ?? 10} GOLD`);
       if (myRank != null) lines.push(`YOUR RANK: ${formatRank(myRank)}`);
       me.rank = myRank ?? me.rank;
     } else {

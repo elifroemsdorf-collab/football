@@ -5,6 +5,7 @@ import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
+import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
 
 document.title = GAME_TITLE;
 const isAdmin = () => !!(profile && profile.is_admin && String(profile.username || '').toLowerCase() === ADMIN_USERNAME);
@@ -63,8 +64,9 @@ async function loadProfile(id) {
 }
 
 function route() {
-  if (configured && !profile) return authScreen();
-  if (configured && bannedNow(profile)) return bannedScreen();
+  if (configured && !profile) { stopSocial(sb); return authScreen(); }
+  if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
+  if (configured) startSocial(sb, profile, { onChallenge });
   if (location.pathname === '/admin') return adminScreen();
   menuScreen();
 }
@@ -75,7 +77,7 @@ function bannedScreen() {
     <p class="dim small">${timed ? 'YOU WERE BANNED BY THE ADMIN. YOU CAN PLAY AGAIN IN' : 'THIS ACCOUNT HAS BEEN BANNED BY THE ADMIN.'}</p>
     ${timed ? '<p class="hi ban-left"></p>' : ''}
     <div class="row"><button class="btn ghost out">LOG OUT</button></div></div></div>`);
-  app.querySelector('.out').onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
+  app.querySelector('.out').onclick = logOut;
   if (!timed) return;
   const left = app.querySelector('.ban-left');
   const tick = async () => {
@@ -92,6 +94,28 @@ function bannedScreen() {
   const t = setInterval(tick, 1000);
   current = () => clearInterval(t);
   tick();
+}
+
+// ------------------------------------------------------------------ duel popup
+let inOnlineMatch = false;
+function onChallenge(c, seconds) {
+  if (inOnlineMatch) return; // don't interrupt a ranked game; it expires on its own
+  showChallengePopup(c, seconds, {
+    onYes: async () => {
+      const { data, error } = await sb.rpc('respond_challenge', { cid: c.id, accept: true });
+      if (error) return (error.message || 'COULD NOT JOIN').toUpperCase();
+      await joinMatch(data);
+      return null;
+    },
+    onNo: () => { sb.rpc('respond_challenge', { cid: c.id, accept: false }).then(() => {}, () => {}); },
+  });
+}
+
+async function logOut() {
+  stopSocial(sb);
+  await sb.auth.signOut();
+  profile = null;
+  go('/');
 }
 
 // A warn or ban notice in chat about me: reload my profile and react
@@ -164,12 +188,16 @@ async function menuScreen() {
     const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
     if (data) profile = data;
   }
-  if (configured && bannedNow(profile)) return bannedScreen();
+  if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
   const tier = rankTier(profile.rank);
   setScreen(`
     <div class="screen menu">
       <div class="game-title">SUPERBOWL RIVALS</div>
       <div class="topline">
+        ${configured ? `<div class="online-wrap">
+          <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
+          <div class="online-list hidden" role="dialog" aria-label="Players online"></div>
+        </div>` : ''}
         <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
         ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
         <span class="gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
@@ -184,7 +212,10 @@ async function menuScreen() {
       </div>
       ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
       <nav class="menu-buttons">
-        <button class="btn big" data-go="play">PLAY</button>
+        <div class="play-row">
+          <button class="btn big" data-go="play">PLAY</button>
+          ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE<br>A FRIEND</button>' : ''}
+        </div>
         <div class="row">
           <button class="btn small" data-go="settings">SETTINGS</button>
           <button class="btn small" data-go="suggest">SUGGESTIONS</button>
@@ -201,7 +232,10 @@ async function menuScreen() {
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
-  current = () => { stopStadium(); if (chat) chat.destroy(); };
+  const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
+  current = () => { stopStadium(); stopOnline(); if (chat) chat.destroy(); };
+  const chBtn = app.querySelector('[data-go=challenge]');
+  if (chBtn) chBtn.onclick = () => challengeScreen();
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
@@ -210,8 +244,161 @@ async function menuScreen() {
   const admin = app.querySelector('[data-go=admin]');
   if (admin) admin.onclick = () => go('/admin');
   const lo = app.querySelector('[data-go=logout]');
-  if (lo) lo.onclick = async () => { await sb.auth.signOut(); profile = null; go('/'); };
+  if (lo) lo.onclick = logOut;
   if (configured) renderLeaderboard(app.querySelector('.lb-list'));
+}
+
+// ------------------------------------------------------------------ who's online (menu, top left)
+function onlineRows(list, { compact = false } = {}) {
+  if (!list.length) return '<p class="dim small">CONNECTING...</p>';
+  return list.map((p) => {
+    const me = p.id === profile.id;
+    const busy = p.status === 'game';
+    const showName = p.name && String(p.name).toLowerCase() !== String(p.username).toLowerCase();
+    return `<button type="button" class="op ${me ? 'me' : ''}" data-u="${esc(p.username)}" ${me || busy ? 'disabled' : ''}
+        title="${me ? 'You' : busy ? 'In a game' : 'Challenge ' + esc(p.username)}">
+      <i class="online-dot ${busy ? 'busy' : ''}"></i>
+      <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}</span>
+      <span class="op-tag">${me ? 'YOU' : busy ? 'IN GAME' : '⚔ CHALLENGE'}</span>
+    </button>`;
+  }).join('');
+}
+
+function mountOnlineList(wrap) {
+  if (!wrap) return () => {};
+  const btn = wrap.querySelector('.online-btn');
+  const n = wrap.querySelector('.online-n');
+  const box = wrap.querySelector('.online-list');
+  let open = false;
+  const render = (list) => {
+    n.textContent = String(Math.max(1, list.length));
+    if (open) box.innerHTML = `<div class="online-head">PLAYERS ONLINE · ${Math.max(1, list.length)}</div>${onlineRows(list)}<p class="dim tiny">CLICK A NAME TO CHALLENGE THEM</p>`;
+  };
+  const toggle = (v) => {
+    open = v;
+    box.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    render(onlinePlayers());
+  };
+  btn.onclick = (e) => { e.stopPropagation(); toggle(!open); };
+  box.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const row = e.target.closest('.op');
+    if (row && !row.disabled) challengeScreen(row.dataset.u, true);
+  });
+  const outside = () => { if (open) toggle(false); };
+  document.addEventListener('click', outside);
+  const off = onOnlineChange(render);
+  return () => { off(); document.removeEventListener('click', outside); };
+}
+
+// ------------------------------------------------------------------ challenge a friend
+function challengeScreen(prefill = '', sendNow = false) {
+  setScreen(`
+    <div class="screen center">
+      <div class="card challenge">
+        <h2>⚔ CHALLENGE A FRIEND</h2>
+        <p class="dim small">TYPE THEIR USERNAME. THEY GET ${CHALLENGE_SECONDS} SECONDS TO SAY YES.</p>
+        <form class="ch-form">
+          <label>USERNAME<input name="u" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(prefill)}"></label>
+          <div class="row">
+            <button class="btn alt send" type="submit">SEND CHALLENGE</button>
+            <button class="btn ghost back" type="button">BACK</button>
+          </div>
+        </form>
+        <div class="ch-wait hidden">
+          <p class="ch-status"></p>
+          <div class="duel-timer"><i></i></div>
+          <div class="row"><button class="btn ghost cancel" type="button">CANCEL</button></div>
+        </div>
+        <p class="err"></p>
+        <div class="ch-rewards small">
+          <b>WIN = ALL THE REWARDS OF A RANKED GAME:</b> YOU TAKE RANK FROM THEM AND GET 10 GOLD.
+          <span class="dim">ONLY YOUR FIRST 3 WINS AGAINST THE SAME PLAYER EACH DAY GIVE REWARDS. LOSING COSTS RANK TOO.</span>
+        </div>
+        <div class="ch-online"><p class="label">ONLINE NOW</p><div class="ch-online-list"></div></div>
+      </div>
+    </div>`);
+  const form = app.querySelector('.ch-form');
+  const input = form.u;
+  const err = app.querySelector('.err');
+  const wait = app.querySelector('.ch-wait');
+  const status = app.querySelector('.ch-status');
+  const bar = app.querySelector('.ch-wait .duel-timer i');
+  const olist = app.querySelector('.ch-online-list');
+  let cid = null, poll = null, tick = null, rt = null, done = false;
+
+  const stopWaiting = () => {
+    clearInterval(poll); clearInterval(tick);
+    if (rt) { sb.removeChannel(rt); rt = null; }
+  };
+  const backToForm = (msg) => {
+    stopWaiting();
+    cid = null;
+    wait.classList.add('hidden');
+    form.classList.remove('hidden');
+    err.textContent = msg || '';
+  };
+  const handle = async (c) => {
+    if (!c || done || c.id !== cid) return;
+    if (c.status === 'accepted' && c.match_id) {
+      done = true; stopWaiting();
+      status.textContent = `${c.to_name.toUpperCase()} SAID YES! STARTING...`;
+      await joinMatch(c.match_id);
+    } else if (c.status === 'declined') backToForm(`${c.to_name.toUpperCase()} SAID NO.`);
+    else if (c.status === 'cancelled') backToForm('CHALLENGE CANCELLED.');
+  };
+  const send = async () => {
+    const name = input.value.trim();
+    err.textContent = '';
+    if (!name) { err.textContent = 'TYPE A USERNAME'; return; }
+    const btn = form.querySelector('.send');
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('send_challenge', { target: name });
+    btn.disabled = false;
+    if (error) { err.textContent = /send_challenge/.test(error.message) ? "CHALLENGES AREN'T SET UP YET. RE-RUN supabase/schema.sql." : error.message.toUpperCase(); return; }
+    cid = data;
+    form.classList.add('hidden');
+    wait.classList.remove('hidden');
+    status.textContent = `WAITING FOR ${name.toUpperCase()} TO ANSWER...`;
+    const end = Date.now() + CHALLENGE_SECONDS * 1000;
+    tick = setInterval(() => {
+      const left = end - Date.now();
+      bar.style.width = `${Math.max(0, (left / (CHALLENGE_SECONDS * 1000)) * 100)}%`;
+      if (left <= -2000 && cid) {
+        const old = cid;
+        backToForm(`NO ANSWER FROM ${name.toUpperCase()}.`);
+        sb.rpc('cancel_challenge', { cid: old }).then(() => {}, () => {});
+      }
+    }, 100);
+    rt = sb.channel(`challenge-${cid}`);
+    rt.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'challenges', filter: `id=eq.${cid}` }, (p) => handle(p.new));
+    rt.subscribe();
+    const mine = cid;
+    poll = setInterval(async () => {
+      const { data: c } = await sb.from('challenges').select('*').eq('id', mine).single();
+      handle(c);
+    }, 1500);
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.cancel').onclick = () => {
+    const old = cid;
+    backToForm('');
+    if (old) sb.rpc('cancel_challenge', { cid: old }).then(() => {}, () => {});
+  };
+  olist.addEventListener('click', (e) => {
+    const row = e.target.closest('.op');
+    if (!row || row.disabled || cid) return;
+    input.value = row.dataset.u;
+    send();
+  });
+  const off = onOnlineChange((list) => { olist.innerHTML = onlineRows(list, { compact: true }); });
+  current = () => {
+    off(); stopWaiting();
+    if (cid && !done) sb.rpc('cancel_challenge', { cid }).then(() => {}, () => {});
+  };
+  if (sendNow && prefill) send(); else input.focus();
 }
 
 // ------------------------------------------------------------------ leaderboard
@@ -606,11 +793,15 @@ async function joinMatch(matchId) {
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
-    mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them,
+    mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked',
     chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
-    onExit: () => { current = null; menuScreen(); },
+    onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
-  current = h.cleanup;
+  // No duel popups during an online game; others see you as "IN GAME"
+  inOnlineMatch = true;
+  setMyStatus('game');
+  const leftMatch = () => { inOnlineMatch = false; setMyStatus('menu'); };
+  current = () => { h.cleanup(); leftMatch(); };
 }
 
 async function playAI() {
