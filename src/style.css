@@ -276,6 +276,48 @@ label.inline input.n { width: 170px; }
 .duel-card .dim { margin: 0; }
 @keyframes duel-in { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
+/* ---------- fullscreen ---------- */
+.fs-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fs-icon { font-family: system-ui, sans-serif; font-size: 12px; line-height: 1; }
+.menu .topline .fs-menu { background: rgba(0,0,0,0.7); padding: 6px 9px; font-size: 8px; }
+.game-wrap.touch .game-bar .fs-btn { font-size: 7px; padding: 7px 9px; }
+.game-root { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+:fullscreen, ::backdrop { background: #000; }
+
+/* ---------- shop: neon skin pack ---------- */
+.card.shop { width: min(620px, 100%); }
+.neon-sw {
+  display: inline-block; width: 18px; height: 18px; background: var(--c); border: 2px solid #000;
+  box-shadow: 0 0 6px var(--g), 0 0 14px var(--g); animation: neon-pulse 2.4s ease-in-out infinite;
+}
+.neon-sw.big { width: 40px; height: 40px; }
+@keyframes neon-pulse { 50% { box-shadow: 0 0 3px var(--g), 0 0 8px var(--g); } }
+@media (prefers-reduced-motion: reduce) { .neon-sw { animation: none; } }
+.pack {
+  display: flex; gap: 16px; align-items: center; padding: 14px; border: 3px solid #ff2bd6;
+  background: radial-gradient(circle at 20% 30%, rgba(255,43,214,0.18), transparent 60%), radial-gradient(circle at 80% 70%, rgba(0,229,255,0.16), transparent 60%), #08000c;
+  box-shadow: 0 0 18px rgba(255,43,214,0.35), inset 0 0 18px rgba(0,229,255,0.12);
+}
+.pack-art { display: grid; grid-template-columns: repeat(3, 18px); gap: 8px; flex: none; padding: 6px; }
+.pack-info { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pack-info .dim { margin: 0; }
+.neon-title { margin: 0; font-size: 18px; color: #fff; text-shadow: 0 0 6px #ff2bd6, 0 0 14px #ff2bd6, 0 0 28px #00e5ff; letter-spacing: 2px; }
+.buy { display: inline-flex; align-items: center; gap: 8px; }
+.buy .coin { width: 12px; height: 12px; }
+.skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.skin { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border: 2px solid #2a2a2a; background: #070707; text-align: center; }
+.skin.owned { border-color: #1f4d26; }
+.skin-name { font-size: 8px; line-height: 1.5; }
+.owned-tag { font-size: 8px; color: var(--ok); border: 2px solid var(--ok); padding: 4px 6px; }
+
+/* inventory: owned neon swatches glow */
+.sw.neon { box-shadow: 0 0 6px var(--g), 0 0 12px var(--g); border-color: #000; }
+.sw.neon.on { box-shadow: 0 0 0 5px var(--hi), 0 0 16px var(--g); }
+.neon-row { margin-top: -2px; }
+.inv-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.inv-item { display: inline-flex; align-items: center; gap: 8px; font-size: 8px; border: 2px solid #2a2a2a; padding: 6px 8px; }
+.inv-item .neon-sw { width: 12px; height: 12px; }
+
 /* ---------- NEW PLAY button (in game, top right below the scoreboard) ---------- */
 .stage .newplay { position: absolute; top: 14%; right: 1.5%; z-index: 3; background: rgba(0,0,0,0.78); border-color: var(--hi); color: var(--hi); }
 .stage .newplay:hover:not(:disabled) { background: var(--hi); color: #000; }

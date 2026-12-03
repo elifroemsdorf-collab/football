@@ -28,6 +28,8 @@ if (problem) console.warn('[supabase]', problem, { urlFrom: __SUPABASE_URL_SOURC
 export const configured = Boolean(client);
 export const sb = client;
 export const configProblem = problem;
+export const supabaseUrl = client ? url.replace(/\/+$/, '') : '';
+export const supabaseKey = client ? key : '';
 
 // Supabase logins use email, so usernames map to a private placeholder address.
 // No email is ever sent (turn OFF "Confirm email" in Supabase — see README).

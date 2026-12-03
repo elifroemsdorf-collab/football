@@ -11,9 +11,32 @@ export const JERSEY_COLORS = {
 };
 export const COLOR_ORDER = ['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet', 'black', 'white'];
 
+// ---- Neon skin pack (shop): the basic colors, but bright and glowing.
+// Each one is worn like a color: profiles.jersey_color / helmet_color = 'neon_red' etc.
+export const NEON = {
+  neon_red: { hex: '#ff1744', glow: '#ff1744' },
+  neon_orange: { hex: '#ff9100', glow: '#ff9100' },
+  neon_yellow: { hex: '#ffff00', glow: '#ffea00' },
+  neon_green: { hex: '#39ff14', glow: '#39ff14' },
+  neon_blue: { hex: '#00b3ff', glow: '#00b3ff' },
+  neon_indigo: { hex: '#5c6bff', glow: '#7c4dff' },
+  neon_violet: { hex: '#e040fb', glow: '#ea00ff' },
+  neon_black: { hex: '#141414', glow: '#00e5ff' },  // black suit with a bright cyan glow
+  neon_white: { hex: '#ffffff', glow: '#b3f5ff' },
+};
+export const NEON_ORDER = COLOR_ORDER.map((c) => `neon_${c}`);
+for (const k of NEON_ORDER) JERSEY_COLORS[k] = NEON[k].hex;
+export const SKIN_PRICE = 20;
+export const PACK_PRICE = 100;
+export const isNeon = (name) => !!NEON[name];
+export const skinLabel = (name) => String(name || '').replace('_', ' ').toUpperCase();
+// glow color for a hex value (for drawing), or null
+const GLOW_BY_HEX = Object.fromEntries(NEON_ORDER.map((k) => [NEON[k].hex, NEON[k].glow]));
+export const glowFor = (hex) => GLOW_BY_HEX[hex] || null;
+
 // Helmets can be any jersey color, plus gold and silver.
 // profiles.helmet_color = null means the helmet matches the jersey.
-export const HELMET_COLORS = { ...JERSEY_COLORS, gold: '#d4a017', silver: '#a9b4c2' };
+export const HELMET_COLORS = { ...JERSEY_COLORS, gold: '#d4a017', silver: '#a9b4c2' }; // includes neon skins
 export const HELMET_ORDER = [...COLOR_ORDER, 'gold', 'silver'];
 export function helmetHex(team) {
   return HELMET_COLORS[team && team.helmet] || JERSEY_COLORS[team && team.color] || JERSEY_COLORS.blue;
@@ -60,6 +83,6 @@ export function formatRank(r) {
 // If both teams picked the same color, the away team (B) wears an alternate.
 export function resolveColors(a, b) {
   if (a !== b) return [a, b];
-  const alt = a === 'white' ? 'black' : 'white';
+  const alt = a === 'white' || a === 'neon_white' ? 'black' : 'white';
   return [a, alt];
 }

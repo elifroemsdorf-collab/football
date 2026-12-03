@@ -29,9 +29,7 @@ alter table public.profiles drop constraint if exists gold_not_negative;
 alter table public.profiles add constraint gold_not_negative check (gold >= 0);
 -- Helmet color (set in the Inventory). null = matches the jersey.
 alter table public.profiles add column if not exists helmet_color text;
-alter table public.profiles drop constraint if exists helmet_color_valid;
-alter table public.profiles add constraint helmet_color_valid check (helmet_color is null or helmet_color in
-  ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver'));
+-- (the allowed colors, including neon skins, are set in the Shop section at the end)
 
 -- Is this player banned right now? (permanent, or a timed ban that hasn't run out)
 create or replace function public._is_banned(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
@@ -248,6 +246,7 @@ begin
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   perform pg_advisory_xact_lock(424242);
+  perform _settle_stale();
 
   -- Did someone already pair with me?
   select id into mid from matches
@@ -392,6 +391,7 @@ begin
   if them.id is null then raise exception 'NO PLAYER NAMED %', upper(target); end if;
   if them.id = me then raise exception 'YOU CAN''T CHALLENGE YOURSELF'; end if;
   if _is_banned(them.id) then raise exception '% CAN''T PLAY RIGHT NOW', upper(them.username); end if;
+  perform _settle_stale();
   if _in_game(them.id) then raise exception '% IS IN A GAME. TRY AGAIN SOON', upper(them.username); end if;
   if exists (select 1 from challenges where from_id = me and created_at > now() - interval '3 seconds') then
     raise exception 'SLOW DOWN';
@@ -543,6 +543,16 @@ begin
   update profiles set rank = new_rank where id = uid;
 end $$;
 
+create or replace function public.admin_set_gold(uid uuid, amount int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if amount is null or amount < 0 then raise exception 'GOLD MUST BE 0 OR MORE'; end if;
+  update profiles set gold = amount where id = uid;
+end $$;
+revoke execute on function public.admin_set_gold(uuid, int) from public, anon;
+grant execute on function public.admin_set_gold(uuid, int) to authenticated;
+
 create or replace function public.admin_rename(uid uuid, new_name text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -646,3 +656,109 @@ grant execute on function public.claim_forfeit(uuid) to authenticated;
 -- The admin is always the player with username AcaciaBoat_.
 -- Sign up with that username in the game to get the ADMIN button.
 -- ============================================================
+
+-- ---------- Leaving a game early always counts as a loss ----------
+-- QUIT and closing the tab call concede_match() right away. If BOTH players vanish
+-- (nobody is left to claim the win), the game is settled here: whoever was seen last
+-- wins and the other player loses rank, no matter what the score was.
+create or replace function public._settle_stale()
+returns void language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  -- Very old leftovers (from before this rule existed) just close with no result
+  update matches set status = 'finished', rank_moved = 0, rank_lost = 0, finished_at = now()
+   where status = 'active' and created_at < now() - interval '6 hours';
+  for m in select * from matches where status = 'active'
+             and greatest(p1_seen, p2_seen) < now() - interval '30 seconds' for update skip locked loop
+    if m.p1_seen >= m.p2_seen then perform _settle(m.id, m.p1, m.p2, 0);
+    else perform _settle(m.id, m.p2, m.p1, 0);
+    end if;
+  end loop;
+end $$;
+revoke execute on function public._settle_stale() from public, anon, authenticated;
+
+-- Called by the menu: settles abandoned games so nobody escapes a loss by leaving
+create or replace function public.settle_abandoned()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return; end if;
+  perform _settle_stale();
+end $$;
+revoke execute on function public.settle_abandoned() from public, anon;
+grant execute on function public.settle_abandoned() to authenticated;
+
+-- ---------- Shop: Neon skin pack ----------
+-- Each neon skin is a glowing jersey/helmet color: 20 gold each, or 100 gold for the whole pack.
+create or replace function public._neon_skins() returns text[] language sql immutable as $$
+  select array['neon_red','neon_orange','neon_yellow','neon_green','neon_blue','neon_indigo','neon_violet','neon_black','neon_white']
+$$;
+
+alter table public.profiles drop constraint if exists profiles_jersey_color_check;
+alter table public.profiles add constraint profiles_jersey_color_check check (
+  jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white')
+  or jersey_color = any (public._neon_skins()));
+alter table public.profiles drop constraint if exists helmet_color_valid;
+alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
+  or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
+  or helmet_color = any (public._neon_skins()));
+
+create table if not exists public.owned_items (
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  item       text not null,
+  bought_at  timestamptz not null default now(),
+  primary key (user_id, item)
+);
+alter table public.owned_items enable row level security;
+drop policy if exists "players see their items" on public.owned_items;
+create policy "players see their items" on public.owned_items
+  for select to authenticated using (auth.uid() = user_id);
+revoke all on public.owned_items from anon, authenticated;
+grant select on public.owned_items to authenticated;  -- buying only through buy_item()
+
+-- You can only wear neon skins you own
+create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.jersey_color is distinct from old.jersey_color and new.jersey_color = any (_neon_skins())
+     and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
+    raise exception 'YOU DON''T OWN THAT SKIN';
+  end if;
+  if new.helmet_color is distinct from old.helmet_color and new.helmet_color = any (_neon_skins())
+     and not exists (select 1 from owned_items where user_id = new.id and item = new.helmet_color) then
+    raise exception 'YOU DON''T OWN THAT SKIN';
+  end if;
+  return new;
+end $$;
+drop trigger if exists check_skins on public.profiles;
+create trigger check_skins before update of jersey_color, helmet_color on public.profiles
+  for each row execute function public._check_skins();
+
+-- Buy one neon skin (20 gold) or the whole pack ('pack_neon', 100 gold). Returns your new gold.
+create or replace function public.buy_item(item_id text)
+returns int language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); price int; have int; left_gold int; missing int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
+  select gold into have from profiles where id = me for update;
+  if item_id = 'pack_neon' then
+    select count(*) into missing from unnest(_neon_skins()) s
+     where not exists (select 1 from owned_items o where o.user_id = me and o.item = s);
+    if missing = 0 then raise exception 'YOU ALREADY OWN THE WHOLE NEON PACK'; end if;
+    price := 100;
+  elsif item_id = any (_neon_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 20;
+  else
+    raise exception 'THAT ITEM ISN''T FOR SALE';
+  end if;
+  if have < price then raise exception 'NOT ENOUGH GOLD: YOU NEED % MORE', price - have; end if;
+  update profiles set gold = gold - price where id = me returning gold into left_gold;
+  if item_id = 'pack_neon' then
+    insert into owned_items (user_id, item) select me, s from unnest(_neon_skins()) s on conflict do nothing;
+  else
+    insert into owned_items (user_id, item) values (me, item_id);
+  end if;
+  return left_gold;
+end $$;
+revoke execute on function public.buy_item(text) from public, anon;
+grant execute on function public.buy_item(text) to authenticated;

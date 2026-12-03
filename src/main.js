@@ -1,10 +1,11 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
+import { fullscreenButton } from './fullscreen.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
 
 document.title = GAME_TITLE;
@@ -184,7 +185,8 @@ function authScreen() {
 // ------------------------------------------------------------------ menu
 async function menuScreen() {
   if (configured && profile) {
-    // Refresh rank (it may have changed in another game)
+    // Settle any game someone walked out of (counts as a loss for them), then refresh rank
+    await sb.rpc('settle_abandoned').then(() => {}, () => {});
     const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
     if (data) profile = data;
   }
@@ -232,6 +234,7 @@ async function menuScreen() {
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
+  app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
   const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
   current = () => { stopStadium(); stopOnline(); if (chat) chat.destroy(); };
   const chBtn = app.querySelector('[data-go=challenge]');
@@ -474,25 +477,78 @@ function settingsScreen() {
 // ------------------------------------------------------------------ shop
 const goldText = () => Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString();
 
-function shopScreen() {
+// Neon skins you own (from the owned_items table)
+async function loadOwned() {
+  if (!configured) return new Set();
+  const { data } = await sb.from('owned_items').select('item').eq('user_id', profile.id);
+  return new Set((data || []).map((r) => r.item));
+}
+const neonSwatch = (name, extra = '') =>
+  `<span class="neon-sw ${extra}" style="--c:${NEON[name].hex};--g:${NEON[name].glow}"></span>`;
+
+async function shopScreen() {
+  const owned = await loadOwned();
+  const missing = NEON_ORDER.filter((n) => !owned.has(n));
+  const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   setScreen(`
     <div class="screen center">
       <div class="card shop">
         <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
-        <div class="shop-empty">Nothing.... Yet :)</div>
-        <p class="dim small">EARN 10 GOLD FOR EVERY ONLINE WIN. SAVE IT UP!</p>
-        <div class="row"><button class="btn ghost back">BACK</button></div>
+        <section class="pack">
+          <div class="pack-art">${NEON_ORDER.map((n) => neonSwatch(n)).join('')}</div>
+          <div class="pack-info">
+            <h3 class="neon-title">NEON PACK</h3>
+            <p class="dim small">ALL 9 NEON SKINS: GLOWING JERSEYS AND HELMETS.${owned.size ? ` YOU OWN ${owned.size}/9.` : ''}</p>
+            ${missing.length
+              ? `<button class="btn alt buy" data-item="pack_neon" data-price="${PACK_PRICE}" ${gold < PACK_PRICE ? 'disabled' : ''}><i class="coin"></i> ${PACK_PRICE} · BUY PACK</button>`
+              : '<span class="owned-tag">OWNED</span>'}
+          </div>
+        </section>
+        <p class="label">NEON SKINS · ${SKIN_PRICE} GOLD EACH</p>
+        <div class="skin-grid">
+          ${NEON_ORDER.map((n) => `
+            <div class="skin ${owned.has(n) ? 'owned' : ''}">
+              ${neonSwatch(n, 'big')}
+              <span class="skin-name">${skinLabel(n)}</span>
+              ${owned.has(n) ? '<span class="owned-tag">OWNED</span>'
+                : `<button class="btn small buy" data-item="${n}" data-price="${SKIN_PRICE}" ${gold < SKIN_PRICE ? 'disabled' : ''}><i class="coin"></i> ${SKIN_PRICE}</button>`}
+            </div>`).join('')}
+        </div>
+        <p class="err"></p>
+        <p class="dim small">${configured ? 'EARN 10 GOLD FOR EVERY ONLINE WIN. WEAR WHAT YOU BUY IN YOUR INVENTORY.' : 'BUYING NEEDS ONLINE MODE.'}</p>
+        <div class="row"><button class="btn ghost back">BACK</button>${owned.size ? '<button class="btn inv">INVENTORY</button>' : ''}</div>
       </div>
     </div>`);
+  const err = app.querySelector('.err');
   app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.inv')?.addEventListener('click', inventoryScreen);
+  app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', async () => {
+    if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
+    const item = b.dataset.item, price = Number(b.dataset.price);
+    const what = item === 'pack_neon' ? `the NEON PACK (${missing.length} skin${missing.length === 1 ? '' : 's'} you don't have yet)` : skinLabel(item);
+    if (!confirm(`Buy ${what} for ${price} gold?`)) return;
+    b.disabled = true;
+    const { data, error } = await sb.rpc('buy_item', { item_id: item });
+    if (error) {
+      b.disabled = false;
+      err.textContent = /buy_item/.test(error.message) ? "THE SHOP ISN'T SET UP YET. RE-RUN supabase/schema.sql." : error.message.toUpperCase();
+      return;
+    }
+    profile = { ...profile, gold: data };
+    shopScreen();
+  }));
 }
 
 // ------------------------------------------------------------------ inventory
-function inventoryScreen() {
+async function inventoryScreen() {
+  const owned = await loadOwned();
+  const myNeon = NEON_ORDER.filter((n) => owned.has(n));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
   const sw = (kind, c, hex, label) =>
-    `<button class="sw" data-k="${kind}" data-c="${c}" title="${label}" aria-label="${label}" style="background:${hex}"></button>`;
+    `<button class="sw ${isNeon(c) ? 'neon' : ''}" data-k="${kind}" data-c="${c}" title="${label}" aria-label="${label}" style="background:${hex};${isNeon(c) ? `--g:${NEON[c].glow}` : ''}"></button>`;
+  const neonRow = (kind) => (myNeon.length
+    ? `<div class="swatches wide neon-row">${myNeon.map((n) => sw(kind, n, NEON[n].hex, `${skinLabel(n)} ${kind === 'j' ? 'jersey' : 'helmet'}`)).join('')}</div>` : '');
   setScreen(`
     <div class="screen center">
       <div class="card inventory">
@@ -505,15 +561,19 @@ function inventoryScreen() {
             <div class="swatches wide">
               ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
             </div>
+            ${neonRow('j')}
             <p class="label">HELMET</p>
             <div class="swatches wide">
               <button class="sw match" data-k="h" data-c="" title="Match jersey" aria-label="Helmet matches jersey">=</button>
               ${HELMET_ORDER.map((c) => sw('h', c, HELMET_COLORS[c], `${c} helmet`)).join('')}
             </div>
+            ${neonRow('h')}
           </div>
         </div>
-        <p class="label">ITEMS</p>
-        <div class="inv-empty dim small">NO ITEMS YET. THINGS YOU BUY IN THE SHOP WILL SHOW UP HERE.</div>
+        <p class="label">ITEMS · ${owned.size}</p>
+        ${owned.size
+          ? `<div class="inv-items">${myNeon.map((n) => `<span class="inv-item">${neonSwatch(n)}${skinLabel(n)}</span>`).join('')}</div>`
+          : '<div class="inv-empty dim small">NO ITEMS YET. BUY NEON SKINS IN THE SHOP AND THEY SHOW UP HERE.</div>'}
         <p class="err"></p>
         <div class="row">
           <button class="btn save">SAVE</button>
@@ -527,15 +587,20 @@ function inventoryScreen() {
     app.querySelectorAll('.sw[data-k=j]').forEach((b) => b.classList.toggle('on', b.dataset.c === color));
     app.querySelectorAll('.sw[data-k=h]').forEach((b) => b.classList.toggle('on', b.dataset.c === (helmet || '')));
     matchBtn.style.background = JERSEY_COLORS[color];
-    matchBtn.style.color = color === 'white' || color === 'yellow' ? '#000' : '#fff';
+    matchBtn.style.color = /white|yellow/.test(color) ? '#000' : '#fff';
     const ctx = pv.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, pv.width, pv.height);
     ctx.setTransform(4, 0, 0, 4, 0, 0);
-    Renderer.prototype.drawPlayer.call({ x: ctx }, 15, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, helmetHex({ color, helmet }));
+    painter.time = performance.now() / 1000;
+    painter.drawPlayer(15, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, helmetHex({ color, helmet }));
   };
+  const painter = Object.assign(Object.create(Renderer.prototype), { x: pv.getContext('2d') });
   draw();
+  // keep the neon glow pulsing in the preview
+  const pulse = setInterval(() => { if (pv.isConnected) draw(); }, 80);
+  current = () => clearInterval(pulse);
   app.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.k === 'j') color = b.dataset.c;
     else helmet = b.dataset.c || null;
@@ -551,7 +616,9 @@ function inventoryScreen() {
     }
     const { error } = await sb.from('profiles').update({ jersey_color: color, helmet_color: helmet }).eq('id', profile.id);
     if (error) {
-      err.textContent = /helmet_color/i.test(error.message || '') ? "HELMETS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+      const m = error.message || '';
+      err.textContent = /DON'T OWN/.test(m) ? m.toUpperCase()
+        : /helmet_color|jersey_color/i.test(m) ? "NEW COLORS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
       return;
     }
     profile = { ...profile, jersey_color: color, helmet_color: helmet };
@@ -652,6 +719,8 @@ function adminPlayers(body) {
           <button class="btn small set-rank">SET</button>
           <label class="inline">NAME <input class="n" maxlength="16" value="${esc(p.display_name)}"></label>
           <button class="btn small rename">RENAME</button>
+          <label class="inline">GOLD <input class="g" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(p.gold) || 0))}"></label>
+          <button class="btn small set-gold">SET</button>
           ${p.id === profile.id ? '' : `
           <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
           <button class="btn small ghost warn">WARN</button>
@@ -670,6 +739,15 @@ function adminPlayers(body) {
         const { error: e } = await sb.rpc('admin_set_rank', { uid: id, new_rank: r });
         if (e) return say(e.message.toUpperCase());
         say(`${name.toUpperCase()} IS NOW RANK ${r}`, true); load();
+      };
+      row.querySelector('.set-gold').onclick = async () => {
+        const raw = row.querySelector('.g').value.trim();
+        const g = Number(raw);
+        if (!raw || !Number.isInteger(g) || g < 0 || g > 1000000000) return say('GOLD MUST BE A WHOLE NUMBER FROM 0 TO 1,000,000,000');
+        const { error: e } = await sb.rpc('admin_set_gold', { uid: id, amount: g });
+        if (e) return say(/admin_set_gold/.test(e.message) ? 'RE-RUN supabase/schema.sql TO EDIT GOLD' : e.message.toUpperCase());
+        if (id === profile.id) profile = { ...profile, gold: g };
+        say(`${name.toUpperCase()} NOW HAS ${g.toLocaleString()} GOLD`, true); load();
       };
       row.querySelector('.rename').onclick = async () => {
         const n = row.querySelector('.n').value.trim();

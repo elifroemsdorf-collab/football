@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS, HELMET_COLORS } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS, glowFor } from './constants.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
 
@@ -140,6 +140,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
     // Teammates on the sideline, backs to us, wearing your jersey color
     const tr = rng(999 + W);
     const out = shade(team, 0.55);
+    const glow = glowFor(team) || glowFor(helmet); // neon skins glow on the sideline too
+    ctx.save();
+    if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
     for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
       if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
@@ -150,6 +153,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
       ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); // helmet
       ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
     }
+    ctx.restore();
   }
 
   function tick() {

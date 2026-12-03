@@ -4,6 +4,8 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
 import { mountChat } from '../chat.js';
+import { supabaseUrl, supabaseKey } from '../supabase.js';
+import { fullscreenButton } from '../fullscreen.js';
 import { mountTouchControls, isTouchDevice } from './touch.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
@@ -42,6 +44,7 @@ export function startMatch(root, opts) {
         </div>
       </div>
     </div>`;
+  root.querySelector('.game-bar .row').prepend(fullscreenButton());
   const canvas = root.querySelector('canvas');
   const overlay = root.querySelector('.overlay');
   const netEl = root.querySelector('.netstatus');
@@ -141,6 +144,7 @@ export function startMatch(root, opts) {
   }
 
   let forfeitTry = 0;
+  let statusCheck = 0;
   function checkConnection() {
     if (ended) return;
     const silent = (performance.now() - lastHeard) / 1000;
@@ -152,6 +156,13 @@ export function startMatch(root, opts) {
       netEl.classList.remove('hidden');
     } else netEl.classList.add('hidden');
 
+    // If they closed the tab, the game is already settled: show the result right away
+    if (opponentConnected && silent > 3 && performance.now() - statusCheck > 3000) {
+      statusCheck = performance.now();
+      sb.from('matches').select('status').eq('id', matchId).single().then(({ data }) => {
+        if (data && data.status === 'finished') opponentQuit();
+      }, () => {});
+    }
     if (silent > 22 && performance.now() - forfeitTry > 5000) {
       forfeitTry = performance.now();
       sb.rpc('claim_forfeit', { mid: matchId }).then(({ data, error }) => {
@@ -192,6 +203,33 @@ export function startMatch(root, opts) {
     await sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
     exit();
   });
+
+  // ------------------------------------------------------------ leaving without QUIT
+  // Closing the tab, refreshing, or going back counts as quitting: you lose, whatever the score.
+  let token = null;
+  const refreshToken = () => sb && sb.auth.getSession().then(({ data }) => { token = data?.session?.access_token || token; }, () => {});
+  function abandon() {
+    if (!online || ended) return;
+    ended = true;
+    send('quit', 1);
+    // keepalive lets the request finish even while the page is closing
+    if (token && supabaseUrl && supabaseKey) {
+      try {
+        fetch(`${supabaseUrl}/rest/v1/rpc/concede_match`, {
+          method: 'POST', keepalive: true,
+          headers: { apikey: supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mid: matchId }),
+        }).catch(() => {});
+        return;
+      } catch (_) { /* fall back below */ }
+    }
+    sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
+  }
+  if (online) {
+    refreshToken();
+    timers.push(setInterval(refreshToken, 60000));
+    window.addEventListener('pagehide', abandon);
+  }
 
   // ------------------------------------------------------------ overlay
   let overlayKey = '';
@@ -381,6 +419,8 @@ export function startMatch(root, opts) {
 
   function cleanup() {
     if (!alive) return;
+    abandon(); // leaving mid-game by any route (back button, accepting another screen) = quit
+    window.removeEventListener('pagehide', abandon);
     alive = false;
     if (touchUI) touchUI.destroy();
     input.destroy();

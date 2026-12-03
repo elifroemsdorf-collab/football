@@ -2,7 +2,7 @@
 
 A retro arcade American football game where your **rank is the main menu**. Everyone starts at **1**. Win an online match and you take part of your opponent's rank.
 
-> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold, helmet colors, friend challenges) without touching anyone's rank.
+> **Upgrading an existing install?** Re-run the whole [`supabase/schema.sql`](supabase/schema.sql) in Supabase's SQL Editor. It is safe to re-run. The first time, it resets every player's rank to 1, switches ranks to whole numbers, makes display names unique, and makes **AcaciaBoat_** the only admin. Re-running it also adds new features' tables (chat, warns, timed bans, gold, helmet colors, friend challenges, neon shop, leaving = loss) without touching anyone's rank.
 
 ## How to play
 
@@ -35,9 +35,13 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
 
-**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Gold will be spent in the shop.
+**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Spend gold in the shop.
 
-**Shop & Inventory:** the **SHOP** and **INVENTORY** buttons are on the left side of the main menu. The shop is empty for now ("Nothing.... Yet :)"). In the inventory you pick your **team colors**: a jersey color and a helmet color (any jersey color plus gold and silver, or `=` to match the jersey), with a live preview. Your teammates on the menu's sideline and your players in every game wear them. Items bought in the shop will show up in the inventory later. Your display name is still changed in **SETTINGS**.
+**Shop & Inventory:** the **SHOP** and **INVENTORY** buttons are on the left side of the main menu. The shop sells the **Neon skin pack**: glowing, bright versions of all 9 basic colors. Each neon skin costs **20 gold**, or buy the whole **pack for 100 gold** (always 100, even if you already own some). In the inventory you pick your **team colors**: a jersey color and a helmet color (any jersey color plus gold and silver, or `=` to match the jersey), with a live preview. Neon skins you own appear in extra rows and work on both the jersey and the helmet; neon players glow on the field and on the menu's sideline. Your display name is still changed in **SETTINGS**.
+
+**Fullscreen:** the **⛶ FULLSCREEN** button (top of the main menu and in the game bar) hides the browser tabs and bars, on computers and on Android phones. iPhones don't allow web pages to go fullscreen, so on iPhone the button explains how to **Add to Home Screen**; opening the game from that home-screen icon runs it fullscreen.
+
+**Leaving a game:** if you close the tab, leave, or lose connection during an online game, it counts as a **loss** for you and a **win** for your opponent, no matter the score. The rank change is figured as if the winner won by 0 points.
 
 **Chat:** the main menu has a **global chat** in the bottom left; it shows the last 50 messages. During an online match, a **game chat** in the bottom left of the field talks only to your opponent. Press **Enter** to type and **Escape** to go back to playing (your player doesn't move while you type). Practice games show global chat instead. Bad words are hidden with ###, and you can send at most one message per second.
 
@@ -45,7 +49,7 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Names:** no two players can have the same username or display name (upper/lower case doesn't matter).
 
-**Admin panel:** only the account **AcaciaBoat_** gets the ADMIN button (also at `/admin`). It can read and delete suggestions, set any player's rank, rename players, and warn, ban or unban them. Type a number in **MINUTES**, then:
+**Admin panel:** only the account **AcaciaBoat_** gets the ADMIN button (also at `/admin`). It can read and delete suggestions, set any player's rank or **gold** (type an amount in **GOLD** and press SET), rename players, and warn, ban or unban them. Type a number in **MINUTES**, then:
 - **WARN** locks that player's chat for that many minutes.
 - **BAN** bans them for that many minutes, or **permanently if MINUTES is blank**. Banned players can't play, chat or send suggestions; a timed ban ends by itself.
 
@@ -104,8 +108,11 @@ src/game/render.js       retro pixel graphics
 src/game/input.js        WASD / Q / mouse passing controls
 src/game/touch.js        on-screen joystick and buttons for phones and iPads
 src/game/match.js        game loop, online sync, coin toss & 4th-down menus, results
-src/constants.js         jersey colors, clock lengths
-supabase/schema.sql      database: profiles, ranks, matchmaking, suggestions
+src/fullscreen.js        fullscreen button (Add to Home Screen tip on iPhone)
+src/stadium.js           menu background and sideline players
+src/constants.js         jersey colors, neon skins and prices, clock lengths
+public/                  app manifest and icon (home-screen fullscreen)
+supabase/schema.sql      database: profiles, ranks, matchmaking, shop, suggestions
 ```
 
 ## Good to know

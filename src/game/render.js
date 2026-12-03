@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor } from '../constants.js';
 import { FIELD_H } from './engine.js';
 
 export const W = 960;
@@ -437,7 +437,19 @@ export class Renderer {
     ctx.fill();
   }
 
+  // Neon skins glow: draw the player with a colored blur around it
   drawPlayer(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1, helmet = null) {
+    const glow = glowFor(color) || glowFor(helmet);
+    if (!glow) return this.drawPlayerBody(sx, sy, color, facing, moving, t, stunned, pose, vx, fall, fallDir, helmet);
+    const ctx = this.x;
+    ctx.save();
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 9 + 3 * Math.sin((this.time || 0) * 5 + sx * 0.05);
+    this.drawPlayerBody(sx, sy, color, facing, moving, t, stunned, pose, vx, fall, fallDir, helmet);
+    ctx.restore();
+  }
+
+  drawPlayerBody(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1, helmet = null) {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
     const hel = helmet || color;
@@ -451,7 +463,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(sx, sy - bounce);
       ctx.rotate(fallDir * e * Math.PI * 0.48);
-      this.drawPlayer(0, 0, color, fallDir, false, 0, 0, -1, 0, 0, 1, hel);
+      this.drawPlayerBody(0, 0, color, fallDir, false, 0, 0, -1, 0, 0, 1, hel);
       ctx.restore();
       if (fall > 0.75 && fall < 1) {
         // Dust kicked up when they hit the turf
