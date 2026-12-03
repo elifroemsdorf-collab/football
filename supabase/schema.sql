@@ -221,6 +221,7 @@ begin
   update profiles set rank = rank - lost, losses = losses + 1 where id = lose;
   update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 where id = win;
   update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, finished_at = now() where id = mid;
+  perform _xmas_win(win);  -- Christmas pass tier + sword upgrade (defined at the end of this file)
   return amt;
 end $$;
 revoke execute on function public._settle(uuid, uuid, uuid, int) from public, anon, authenticated;
@@ -695,7 +696,7 @@ $$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
-  jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white')
+  jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch')
   or jersey_color = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
@@ -723,10 +724,26 @@ update public.owned_items o set source = case when exists (
   then 'pack' else 'single' end
  where o.source is null;
 
--- You can only wear neon skins you own
+-- Christmas pass rewards worn in games (see the Christmas pass section at the end)
+alter table public.profiles add column if not exists xmas_wins int not null default 0;     -- pass tiers reached (0-20)
+alter table public.profiles add column if not exists sword_wins int not null default 0;    -- wins since getting the sword (0-6)
+alter table public.profiles add column if not exists sword_level int not null default 0;   -- 0 wood .. 6 netherite
+alter table public.profiles add column if not exists neon_ball text;                       -- the one neon ball color picked
+alter table public.profiles add column if not exists ball_skin text;                       -- null = normal ball, 'neon', 'sword'
+alter table public.profiles add column if not exists cape_on boolean not null default false;
+alter table public.profiles drop constraint if exists ball_skin_valid;
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword'));
+alter table public.profiles drop constraint if exists neon_ball_valid;
+alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
+alter table public.profiles drop constraint if exists sword_level_valid;
+alter table public.profiles add constraint sword_level_valid check (sword_level between 0 and 6 and sword_wins between 0 and 6);
+grant update (display_name, jersey_color, helmet_color, ball_skin, cape_on) on public.profiles to authenticated;
+
+-- You can only wear skins and items you own. The Grinch skin's colors can't be changed.
 create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
+declare owns_it boolean;
 begin
-  if new.jersey_color is distinct from old.jersey_color and new.jersey_color = any (_neon_skins())
+  if new.jersey_color is distinct from old.jersey_color and (new.jersey_color = any (_neon_skins()) or new.jersey_color = 'grinch')
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -734,10 +751,20 @@ begin
      and not exists (select 1 from owned_items where user_id = new.id and item = new.helmet_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
+  if new.jersey_color = 'grinch' then new.helmet_color := null; end if;  -- Grinch helmet always matches
+  if new.ball_skin is distinct from old.ball_skin then
+    if new.ball_skin = 'neon' and new.neon_ball is null then raise exception 'PICK YOUR NEON BALL COLOR FIRST'; end if;
+    if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
+      raise exception 'YOU DON''T OWN THAT BALL';
+    end if;
+  end if;
+  if new.cape_on and not old.cape_on and not exists (select 1 from owned_items where user_id = new.id and item = 'cape_xmas') then
+    raise exception 'YOU DON''T OWN THE CAPE';
+  end if;
   return new;
 end $$;
 drop trigger if exists check_skins on public.profiles;
-create trigger check_skins before update of jersey_color, helmet_color on public.profiles
+create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on on public.profiles
   for each row execute function public._check_skins();
 
 -- Buy one neon skin (20 gold) or the whole pack ('pack_neon', 100 gold). Returns your new gold.
@@ -791,3 +818,90 @@ begin
 end $$;
 revoke execute on function public.shop_stats() from public, anon;
 grant execute on function public.shop_stats() to authenticated;
+
+-- ============================================================
+-- Christmas pass: 20 tiers, 1 rewarded online win = 1 tier. Ends Jan 10 (midnight US Central).
+--   tiers 1-4: 10 gold    tier 5: neon ball (pick one color, once)
+--   tiers 6-9: 15 gold    tier 10: Christmas cape
+--   tiers 11-14: 20 gold  tier 15: wooden sword ball (upgrade it in the inventory)
+--   tiers 16-19: 25 gold  tier 20: Grinch skin (only from the pass)
+-- Every win after getting the sword unlocks one sword upgrade:
+--   wood -> stone -> copper -> iron -> gold -> diamond -> netherite (keeps working after the pass ends)
+-- ============================================================
+create or replace function public._xmas_pass_end() returns timestamptz language sql immutable as $$
+  select '2027-01-11 06:00:00+00'::timestamptz
+$$;
+create or replace function public._xmas_item(tier int) returns text language sql immutable as $$
+  select case tier when 5 then 'ball_neon' when 10 then 'cape_xmas' when 15 then 'ball_sword' when 20 then 'grinch' end
+$$;
+create or replace function public._xmas_gold(tier int) returns int language sql immutable as $$
+  select case when tier % 5 = 0 then 0 when tier < 5 then 10 when tier < 10 then 15 when tier < 15 then 20 else 25 end
+$$;
+
+-- Called by _settle() for every win that gives rewards
+create or replace function public._xmas_win(uid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare t int;
+begin
+  -- the win that gives the sword doesn't count as an upgrade: only wins after it
+  update profiles set sword_wins = sword_wins + 1
+   where id = uid and sword_wins < 6
+     and exists (select 1 from owned_items where user_id = uid and item = 'ball_sword');
+  if now() >= _xmas_pass_end() then return; end if;
+  update profiles set xmas_wins = xmas_wins + 1 where id = uid and xmas_wins < 20 returning xmas_wins into t;
+  if t is null then return; end if;
+  if _xmas_item(t) is null then
+    update profiles set gold = gold + _xmas_gold(t) where id = uid;
+  else
+    insert into owned_items (user_id, item, source) values (uid, _xmas_item(t), 'pass') on conflict do nothing;
+  end if;
+end $$;
+revoke execute on function public._xmas_win(uuid) from public, anon, authenticated;
+revoke execute on function public._xmas_pass_end() from anon;
+revoke execute on function public._xmas_item(int) from anon;
+revoke execute on function public._xmas_gold(int) from anon;
+
+-- Tier 5 reward: pick your neon ball color. Only once per account.
+create or replace function public.choose_neon_ball(color text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if not exists (select 1 from owned_items where user_id = me and item = 'ball_neon') then
+    raise exception 'REACH TIER 5 OF THE CHRISTMAS PASS FIRST';
+  end if;
+  if not (color = any (_neon_skins())) then raise exception 'PICK ONE OF THE NEON COLORS'; end if;
+  update profiles set neon_ball = color, ball_skin = 'neon' where id = me and neon_ball is null;
+  if not found then raise exception 'YOU ALREADY PICKED YOUR NEON BALL'; end if;
+end $$;
+revoke execute on function public.choose_neon_ball(text) from public, anon;
+grant execute on function public.choose_neon_ball(text) to authenticated;
+
+-- Use one unlocked sword upgrade. Returns the new level (0 wood .. 6 netherite).
+create or replace function public.upgrade_sword() returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); lvl int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  update profiles set sword_level = sword_level + 1
+   where id = me and sword_level < least(sword_wins, 6)
+     and exists (select 1 from owned_items where user_id = me and item = 'ball_sword')
+   returning sword_level into lvl;
+  if lvl is null then raise exception 'WIN AN ONLINE GAME TO UNLOCK THE NEXT UPGRADE'; end if;
+  return lvl;
+end $$;
+revoke execute on function public.upgrade_sword() from public, anon;
+grant execute on function public.upgrade_sword() to authenticated;
+
+-- Admin only: set a player's pass tier (0-20). Gives the item rewards up to that tier (not the gold).
+create or replace function public.admin_set_pass(uid uuid, tier int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if tier is null or tier < 0 or tier > 20 then raise exception 'TIER MUST BE 0 TO 20'; end if;
+  update profiles set xmas_wins = tier where id = uid;
+  insert into owned_items (user_id, item, source)
+    select uid, _xmas_item(t), 'pass' from generate_series(5, tier, 5) t on conflict do nothing;
+end $$;
+revoke execute on function public.admin_set_pass(uuid, int) from public, anon;
+grant execute on function public.admin_set_pass(uuid, int) to authenticated;

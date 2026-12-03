@@ -2,6 +2,7 @@
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
 import { JERSEY_COLORS, HELMET_COLORS, glowFor } from './constants.js';
+import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
 
@@ -24,7 +25,8 @@ export function holidaySeason(d = new Date()) {
   return (m === 10 && day >= 25) || m === 11 || (m === 0 && day <= 10);
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = false } = {}) {
+  const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
   cv.setAttribute('aria-hidden', 'true');
@@ -198,9 +200,17 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null) {
     const glow = glowFor(team) || glowFor(helmet); // neon skins glow on the sideline too
     ctx.save();
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
+    const now = performance.now() / 1000;
     for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
       if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
+      if (grinch) drawGrinchBack(ctx, x, y, hgt, out);
+      if (cape) { ctx.save(); ctx.shadowBlur = 0; drawCapeBack(ctx, x, y - hgt + 1, 10, hgt - 4, now, x); ctx.restore(); }
+      if (grinch || cape) {
+        if (!grinch) { ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, y - 3, 2, 3); ctx.fillRect(x + 1, y - 3, 2, 3); }
+        if (!grinch) { ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4); }
+        continue;
+      }
       ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
       ctx.fillStyle = out; ctx.fillRect(x - 5, y - hgt, 10, hgt - 5);                                   // jersey outline
       ctx.fillStyle = team; ctx.fillRect(x - 4, y - hgt + 1, 8, hgt - 7);                               // jersey

@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'xmas-pass-2026',
+    title: 'CHRISTMAS PASS',
+    items: [
+      'NEW CHRISTMAS PASS ON THE RIGHT OF THE MENU: 20 TIERS, 1 ONLINE WIN = 1 TIER. ENDS JAN 10.',
+      'TIERS GIVE 10-25 GOLD. TIER 5: A NEON BALL IN THE COLOR YOU PICK. TIER 10: A CHRISTMAS CAPE WITH SANTA ON THE BACK.',
+      'TIER 15: A WOODEN SWORD BALL. EVERY WIN AFTER THAT UNLOCKS AN UPGRADE, ALL THE WAY TO NETHERITE!',
+      'TIER 20: THE GRINCH SKIN. YOU CAN ONLY GET IT FROM THE PASS.',
+    ],
+  },
+  {
     id: 'holiday-2026',
     title: 'HOLIDAY UPDATE',
     items: [

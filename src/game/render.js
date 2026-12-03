@@ -1,4 +1,5 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON } from '../constants.js';
+import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H } from './engine.js';
 
 export const W = 960;
@@ -101,6 +102,9 @@ export class Renderer {
     const def = s.o === 'A' ? 'B' : 'A';
     const defColor = JERSEY_COLORS[s.t[def].color];
     const offHelmet = helmetHex(s.t[s.o]), defHelmet = helmetHex(s.t[def]);
+    const offCape = !!s.t[s.o].cape, defCape = !!s.t[def].cape;
+    // Everyone sees the ball skin of the team that has the ball (returns: the returning team's)
+    this.ballSkin = (s.t[s.ret ? def : s.o] || {}).ball || null;
     const me = view.me;
     const iAmOffense = me === s.o;
 
@@ -154,8 +158,10 @@ export class Renderer {
         const off = i < 7;
         const sc = this.toScreen(p[0], p[1]);
         const moving = Math.hypot(p[2], p[3]) > 0.5;
+        this.cape = off ? offCape : defCape;
         this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1, off ? offHelmet : defHelmet);
       }
+      this.cape = false;
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
         const rb = this.playerScreen(1), qb = this.playerScreen(0);
@@ -504,7 +510,9 @@ export class Renderer {
       return;
     }
     const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 2 : -2) : 0;
-    const pants = isWhite ? '#5a5a5a' : '#e8e8e8';
+    const grinch = isGrinch(color);
+    if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3);
+    const pants = grinch ? '#2f6b17' : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
     ctx.fillStyle = pants;
     ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
@@ -531,9 +539,27 @@ export class Renderer {
     ctx.fillRect(sx - 4, sy - 28, 8, 8);
     ctx.fillStyle = helWhite ? '#bbb' : '#fff';
     ctx.fillRect(sx - 1, sy - 28, 2, 8);
+    if (grinch) return this.grinchDetails(sx, sy, facing);
     // facemask
     ctx.fillStyle = '#9e9e9e';
     ctx.fillRect(facing > 0 ? sx + 4 : sx - 6, sy - 25, 2, 5);
+  }
+
+  // Grinch skin: shaggy fur on the body and a grumpy green face instead of a helmet
+  grinchDetails(sx, sy, facing) {
+    const ctx = this.x;
+    ctx.fillStyle = '#3c7d1d';
+    for (const [x, y] of [[-5, -18], [-1, -17], [3, -18], [-4, -12], [2, -11], [-2, -9], [4, -9]]) ctx.fillRect(sx + x, sy + y, 1, 2);
+    ctx.fillStyle = '#2f6b17';
+    ctx.fillRect(sx - 5, sy - 29, 10, 10);          // head outline
+    ctx.fillStyle = GRINCH_HEX;
+    ctx.fillRect(sx - 4, sy - 28, 8, 8);            // head
+    ctx.fillRect(sx - 6, sy - 31, 2, 3); ctx.fillRect(sx + 4, sy - 31, 2, 3); // fur tufts
+    const f = facing > 0 ? 1 : -1, ex = f > 0 ? sx : sx - 4;
+    ctx.fillStyle = '#ffe14d'; ctx.fillRect(ex, sy - 26, 2, 2); ctx.fillRect(ex + 3, sy - 26, 2, 2);   // yellow eyes
+    ctx.fillStyle = '#c62828'; ctx.fillRect(ex + (f > 0 ? 1 : 0), sy - 26, 1, 1); ctx.fillRect(ex + (f > 0 ? 4 : 3), sy - 26, 1, 1); // red pupils
+    ctx.fillStyle = '#1b3d0c'; ctx.fillRect(ex - 1, sy - 27, 3, 1); ctx.fillRect(ex + 3, sy - 27, 3, 1); // angry brows
+    ctx.fillStyle = '#1b3d0c'; ctx.fillRect(sx - 3, sy - 22, 6, 1); ctx.fillRect(f > 0 ? sx + 3 : sx - 4, sy - 23, 1, 1); // sly grin
   }
 
   drawBall(showTarget = true) {
@@ -543,7 +569,9 @@ export class Renderer {
     if (b.st === 'held') {
       const p = this.playerScreen(b.c);
       if (!p) return;
-      this.football(p.sx + 6, p.sy - 14, 0);
+      const d = this.disp[b.c];
+      const running = !!d && Math.hypot(d[2], d[3]) > 0.5;
+      this.ballArt(p.sx + 6, p.sy - 14, 0, false, running);
       return;
     }
     const g = this.toScreen(b.x, b.y);
@@ -560,19 +588,61 @@ export class Renderer {
       ctx.ellipse(tg.sx, tg.sy, 12, 6, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    this.football(g.sx, g.sy - b.h * 10, this.time * 12);
+    this.ballArt(g.sx, g.sy - b.h * 10, this.time * 12, true, true);
   }
 
-  football(sx, sy, spin) {
+  // The ball, wearing the ball skin of the team that has it
+  ballArt(sx, sy, spin, flying, moving) {
+    const skin = this.ballSkin;
+    if (skin && skin.k === 'neon' && NEON[skin.c]) return this.football(sx, sy, spin, NEON[skin.c].hex, NEON[skin.c].glow);
+    if (skin && skin.k === 'sword') {
+      const ctx = this.x;
+      if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(flying ? (this.time || 0) * 14 : -0.7); // spins through the air, held pointing up
+      drawSwordAt(ctx, skin.l);
+      ctx.restore();
+      return;
+    }
+    this.football(sx, sy, spin);
+  }
+
+  // Netherite sword: purple and orange embers trail behind it when thrown or carried on the run
+  netheriteSparks(sx, sy, moving) {
+    const now = this.time || 0;
+    const dt = Math.min(0.1, Math.max(0, now - (this.sparkT ?? now)));
+    this.sparkT = now;
+    this.sparks = (this.sparks || []).filter((p) => (p.life -= dt) > 0);
+    if (moving) {
+      for (let k = 0; k < 3; k++) {
+        this.sparks.push({ x: sx + (Math.random() - 0.5) * 10, y: sy + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 25,
+          life: 0.35 + Math.random() * 0.35, c: ['#9b5de5', '#c77dff', '#ff7a2f', '#ffb347', '#5a189a'][Math.floor(Math.random() * 5)] });
+      }
+    }
+    const ctx = this.x;
+    ctx.save();
+    for (const p of this.sparks) {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = Math.min(1, p.life * 2.5);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+    }
+    ctx.restore();
+  }
+
+  football(sx, sy, spin, color = '#7b3f12', glow = null) {
     const ctx = this.x;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(Math.sin(spin) * 0.3);
-    ctx.fillStyle = '#7b3f12';
+    if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 10 + 3 * Math.sin((this.time || 0) * 6); }
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color === '#ffffff' ? '#333' : '#fff';
     ctx.fillRect(-2, -0.5, 4, 1);
     ctx.restore();
   }

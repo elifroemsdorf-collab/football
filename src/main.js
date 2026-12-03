@@ -1,12 +1,14 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
+import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast } from './xmas.js';
+import { drawCapeBack, drawSwordAt } from './xmas-art.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
 
 document.title = GAME_TITLE;
@@ -214,6 +216,7 @@ async function menuScreen() {
         <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
         <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
       </div>
+      ${configured ? passPanelHtml(profile) : ''}
       ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
       <nav class="menu-buttons">
         <div class="play-row">
@@ -228,7 +231,8 @@ async function menuScreen() {
         </div>
       </nav>
     </div>`, 'black');
-  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color, profile.helmet_color);
+  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color, profile.helmet_color, { cape: !!profile.cape_on });
+  const stopPass = mountPassPanel(app.querySelector('.menu'));
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
@@ -238,7 +242,15 @@ async function menuScreen() {
   }
   app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
   const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
-  current = () => { stopStadium(); stopOnline(); if (chat) chat.destroy(); };
+  current = () => { stopStadium(); stopPass(); stopOnline(); if (chat) chat.destroy(); };
+  if (configured) {
+    // Christmas pass: pop up what the last wins unlocked; red dot on INVENTORY when there's something to do there
+    announceRewards(profile);
+    loadOwned().then((owned) => {
+      const inv = app.querySelector('[data-go=inventory]');
+      if (inv && inventoryAlert(profile, owned) && !inv.querySelector('.new-dot')) inv.insertAdjacentHTML('beforeend', '<i class="new-dot" title="Something new to equip or upgrade"></i>');
+    });
+  }
   const chBtn = app.querySelector('[data-go=challenge]');
   if (chBtn) chBtn.onclick = () => challengeScreen();
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
@@ -580,38 +592,92 @@ async function shopScreen() {
 // ------------------------------------------------------------------ inventory
 async function inventoryScreen() {
   const owned = await loadOwned();
+  if (configured) {
+    const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
+    if (data) profile = data;
+  }
   const myNeon = NEON_ORDER.filter((n) => owned.has(n));
+  const hasGrinch = owned.has('grinch'), hasCape = owned.has('cape_xmas');
+  const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
+  const passItems = ['ball_neon', 'cape_xmas', 'ball_sword', 'grinch'].filter((i) => owned.has(i));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
+  let ball = profile.ball_skin || null;       // null = normal football, 'neon', 'sword'
+  let cape = !!profile.cape_on;
+  const swordLvl = Math.min(6, profile.sword_level | 0), swordWins = Math.min(6, profile.sword_wins | 0);
   const sw = (kind, c, hex, label) =>
     `<button class="sw ${isNeon(c) ? 'neon' : ''}" data-k="${kind}" data-c="${c}" title="${label}" aria-label="${label}" style="background:${hex};${isNeon(c) ? `--g:${NEON[c].glow}` : ''}"></button>`;
   const neonRow = (kind) => (myNeon.length
     ? `<div class="swatches wide neon-row">${myNeon.map((n) => sw(kind, n, NEON[n].hex, `${skinLabel(n)} ${kind === 'j' ? 'jersey' : 'helmet'}`)).join('')}</div>` : '');
+  const ballPv = (b) => `<canvas class="ball-pv" data-ball="${b}" width="64" height="40"></canvas>`;
+  const icon = (item, size = 24) => `<canvas class="px-icon" data-icon="${item}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px"></canvas>`;
   setScreen(`
     <div class="screen center">
       <div class="card inventory">
         <div class="card-head"><h2>INVENTORY</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
         <p class="label">TEAM COLORS</p>
         <div class="preview-row">
-          <canvas class="preview" width="120" height="140"></canvas>
+          <canvas class="preview" width="160" height="140"></canvas>
           <div class="pickers">
             <p class="label">JERSEY</p>
             <div class="swatches wide">
               ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
             </div>
             ${neonRow('j')}
+            ${hasGrinch ? `<div class="swatches wide"><button class="sw grinch-sw" data-k="j" data-c="grinch" title="Grinch skin" aria-label="Grinch skin" style="background:${GRINCH_HEX}"><i></i></button></div>` : ''}
             <p class="label">HELMET</p>
-            <div class="swatches wide">
-              <button class="sw match" data-k="h" data-c="" title="Match jersey" aria-label="Helmet matches jersey">=</button>
-              ${HELMET_ORDER.map((c) => sw('h', c, HELMET_COLORS[c], `${c} helmet`)).join('')}
+            <div class="helmet-picks">
+              <div class="swatches wide">
+                <button class="sw match" data-k="h" data-c="" title="Match jersey" aria-label="Helmet matches jersey">=</button>
+                ${HELMET_ORDER.map((c) => sw('h', c, HELMET_COLORS[c], `${c} helmet`)).join('')}
+              </div>
+              ${neonRow('h')}
             </div>
-            ${neonRow('h')}
+            <p class="dim tiny grinch-note hidden">THE GRINCH SKIN'S COLORS CAN'T BE CHANGED.</p>
           </div>
         </div>
+        ${hasNeonBall || hasSword ? `
+          <p class="label">BALL <span class="dim">· EVERYONE SEES IT WHEN YOUR TEAM HAS THE BALL</span></p>
+          <div class="ball-opts">
+            <button class="ball-opt" data-b="">${ballPv('')}NORMAL</button>
+            ${hasNeonBall && profile.neon_ball ? `<button class="ball-opt" data-b="neon">${ballPv('neon')}${skinLabel(profile.neon_ball)}</button>` : ''}
+            ${hasSword ? `<button class="ball-opt" data-b="sword">${ballPv('sword')}${SWORD_LEVELS[swordLvl].name} SWORD</button>` : ''}
+          </div>
+          ${hasNeonBall && !profile.neon_ball ? `
+            <div class="pick-neon">
+              <p class="small">PICK YOUR NEON BALL COLOR. <b>YOU CAN ONLY CHOOSE ONCE!</b></p>
+              <div class="swatches wide">${NEON_ORDER.map((n) => `<button class="sw neon nb" data-n="${n}" title="${skinLabel(n)} ball" aria-label="${skinLabel(n)} ball" style="background:${NEON[n].hex};--g:${NEON[n].glow}"></button>`).join('')}</div>
+            </div>` : ''}` : ''}
+        ${hasCape ? `
+          <p class="label">CAPE</p>
+          <div class="cape-row">
+            <canvas class="cape-pv" width="72" height="72" aria-label="Christmas cape with Santa on the back"></canvas>
+            <div class="cape-info">
+              <p class="small">CHRISTMAS CAPE · ALL YOUR PLAYERS WEAR IT</p>
+              <button class="btn small cape-toggle"></button>
+            </div>
+          </div>` : ''}
+        ${hasSword ? `
+          <p class="label">SWORD UPGRADES · ${SWORD_LEVELS[swordLvl].name}</p>
+          <div class="sword-line" role="list">
+            ${SWORD_LEVELS.map((L, i) => `
+              <div class="sp ${i <= swordLvl ? 'done' : i <= swordWins ? 'ready' : 'locked'} ${i === swordLvl ? 'cur' : ''}" role="listitem">
+                <span class="sp-win">${i === 0 ? 'START' : `WIN ${i}`}</span>
+                <span class="sp-dot"></span>
+                ${icon('sword_' + i, 40)}
+                <span class="sp-name">${L.name}</span>
+              </div>`).join('')}
+          </div>
+          <p class="dim tiny">EVERY ONLINE WIN AFTER YOU GOT THE SWORD UNLOCKS THE NEXT UPGRADE${swordLvl < 6 ? ` · WINS SO FAR: ${swordWins}/6` : ''}.${swordLvl === 6 ? ' THE NETHERITE SWORD LEAVES A TRAIL OF EMBERS!' : ''}</p>
+          ${swordLvl < swordWins ? `<button class="btn alt upgrade">⚔ UPGRADE TO ${SWORD_LEVELS[swordLvl + 1].name}</button>`
+            : swordLvl === 6 ? '<span class="owned-tag">MAX LEVEL · NETHERITE</span>' : `<p class="dim tiny">WIN 1 MORE ONLINE GAME TO UNLOCK ${SWORD_LEVELS[swordLvl + 1].name}.</p>`}` : ''}
         <p class="label">ITEMS · ${owned.size}</p>
         ${owned.size
-          ? `<div class="inv-items">${myNeon.map((n) => `<span class="inv-item">${neonSwatch(n)}${skinLabel(n)}</span>`).join('')}</div>`
-          : '<div class="inv-empty dim small">NO ITEMS YET. BUY NEON SKINS IN THE SHOP AND THEY SHOW UP HERE.</div>'}
+          ? `<div class="inv-items">
+              ${passItems.map((i) => `<span class="inv-item">${icon(i, 14)}${i === 'ball_sword' ? `${SWORD_LEVELS[swordLvl].name} SWORD BALL` : i === 'ball_neon' && profile.neon_ball ? `${skinLabel(profile.neon_ball)} BALL` : ITEM_INFO[i].name}</span>`).join('')}
+              ${myNeon.map((n) => `<span class="inv-item">${neonSwatch(n)}${skinLabel(n)}</span>`).join('')}
+            </div>`
+          : '<div class="inv-empty dim small">NO ITEMS YET. BUY NEON SKINS IN THE SHOP OR WIN CHRISTMAS PASS REWARDS AND THEY SHOW UP HERE.</div>'}
         <p class="err"></p>
         <div class="row">
           <button class="btn save">SAVE</button>
@@ -619,47 +685,84 @@ async function inventoryScreen() {
         </div>
       </div>
     </div>`);
+  const err = app.querySelector('.err');
   const pv = app.querySelector('.preview');
   const matchBtn = app.querySelector('.sw.match');
+  const painter = Object.assign(Object.create(Renderer.prototype), { x: pv.getContext('2d'), capeWind: true });
+  const skinFor = (b) => ballSkinOf({ ...profile, ball_skin: b || null });
+  const ballPainters = [...app.querySelectorAll('.ball-pv')].map((c) =>
+    ({ c, p: Object.assign(Object.create(Renderer.prototype), { x: c.getContext('2d'), ballSkin: skinFor(c.dataset.ball) }) }));
+  const capeCv = app.querySelector('.cape-pv');
+  const capeBtn = app.querySelector('.cape-toggle');
+  const clear = (cv, s) => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(s, 0, 0, s, 0, 0); return c; };
   const draw = () => {
+    const grinch = color === 'grinch';
     app.querySelectorAll('.sw[data-k=j]').forEach((b) => b.classList.toggle('on', b.dataset.c === color));
-    app.querySelectorAll('.sw[data-k=h]').forEach((b) => b.classList.toggle('on', b.dataset.c === (helmet || '')));
+    app.querySelectorAll('.sw[data-k=h]').forEach((b) => { b.classList.toggle('on', !grinch && b.dataset.c === (helmet || '')); b.disabled = grinch; });
+    app.querySelector('.helmet-picks').classList.toggle('locked', grinch);
+    app.querySelector('.grinch-note').classList.toggle('hidden', !grinch);
     matchBtn.style.background = JERSEY_COLORS[color];
     matchBtn.style.color = /white|yellow/.test(color) ? '#000' : '#fff';
-    const ctx = pv.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, pv.width, pv.height);
-    ctx.setTransform(4, 0, 0, 4, 0, 0);
-    painter.time = performance.now() / 1000;
-    painter.drawPlayer(15, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, helmetHex({ color, helmet }));
+    app.querySelectorAll('.ball-opt').forEach((b) => b.classList.toggle('on', (b.dataset.b || null) === ball));
+    if (capeBtn) { capeBtn.textContent = cape ? 'WEARING IT · TAKE OFF' : 'PUT IT ON'; capeBtn.classList.toggle('alt', !cape); }
+    const t = performance.now() / 1000;
+    // player preview: colors, cape, and the ball in hand
+    clear(pv, 4);
+    painter.time = t;
+    painter.cape = cape;
+    painter.ballSkin = skinFor(ball);
+    painter.drawPlayer(18, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, grinch ? null : helmetHex({ color, helmet }));
+    painter.cape = false;
+    painter.ballArt(24, 19, 0, false, true);
+    for (const { c, p } of ballPainters) { clear(c, 2); p.time = t; p.ballArt(16, 10, 0, true, true); }
+    if (capeCv) { const c = clear(capeCv, 3); drawCapeBack(c, 12, 2, 14, 20, t); }
   };
-  const painter = Object.assign(Object.create(Renderer.prototype), { x: pv.getContext('2d') });
   draw();
-  // keep the neon glow pulsing in the preview
-  const pulse = setInterval(() => { if (pv.isConnected) draw(); }, 80);
-  current = () => clearInterval(pulse);
-  app.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
+  const stopIcons = animateIcons(app.querySelector('.inventory'));
+  // keep the glow pulsing, the cape waving and the embers flying in the previews
+  const pulse = setInterval(() => { if (pv.isConnected) draw(); }, 60);
+  current = () => { clearInterval(pulse); stopIcons(); };
+  app.querySelectorAll('.sw[data-k]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.k === 'j') color = b.dataset.c;
     else helmet = b.dataset.c || null;
     draw();
   }));
+  app.querySelectorAll('.ball-opt').forEach((b) => b.addEventListener('click', () => { ball = b.dataset.b || null; draw(); }));
+  if (capeBtn) capeBtn.onclick = () => { cape = !cape; draw(); };
+  app.querySelectorAll('.nb').forEach((b) => b.addEventListener('click', async () => {
+    const n = b.dataset.n;
+    if (!confirm(`Make ${skinLabel(n)} your neon ball? You can only choose once!`)) return;
+    const { error } = await sb.rpc('choose_neon_ball', { color: n });
+    if (error) { err.textContent = error.message.toUpperCase(); return; }
+    inventoryScreen();
+  }));
+  const up = app.querySelector('.upgrade');
+  if (up) up.onclick = async () => {
+    up.disabled = true;
+    const { data, error } = await sb.rpc('upgrade_sword');
+    if (error) { up.disabled = false; err.textContent = error.message.toUpperCase(); return; }
+    toast(`<canvas class="px-icon" data-icon="sword_${data}" width="64" height="64" style="width:32px;height:32px"></canvas><div><b>SWORD UPGRADED!</b><br>YOU NOW HAVE THE ${SWORD_LEVELS[data].name} SWORD.</div>`);
+    inventoryScreen();
+  };
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.save').onclick = async () => {
-    const err = app.querySelector('.err');
+    if (color === 'grinch') helmet = null;
+    const changes = { jersey_color: color, helmet_color: helmet };
+    if (hasNeonBall || hasSword) changes.ball_skin = ball;
+    if (hasCape) changes.cape_on = cape;
     if (!configured) {
-      profile = { ...profile, jersey_color: color, helmet_color: helmet };
+      profile = { ...profile, ...changes };
       localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
       return menuScreen();
     }
-    const { error } = await sb.from('profiles').update({ jersey_color: color, helmet_color: helmet }).eq('id', profile.id);
+    const { error } = await sb.from('profiles').update(changes).eq('id', profile.id);
     if (error) {
       const m = error.message || '';
-      err.textContent = /DON'T OWN/.test(m) ? m.toUpperCase()
-        : /helmet_color|jersey_color/i.test(m) ? "NEW COLORS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+      err.textContent = /DON'T OWN|NEON BALL|CAPE/.test(m) ? m.toUpperCase()
+        : /helmet_color|jersey_color|ball_skin|cape_on/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
       return;
     }
-    profile = { ...profile, jersey_color: color, helmet_color: helmet };
+    profile = { ...profile, ...changes };
     menuScreen();
   };
 }
@@ -732,7 +835,7 @@ function adminPlayers(body) {
   const say = (t, good = false) => { msg.className = good ? 'ok msg' : 'err msg'; msg.textContent = t; };
   const load = async () => {
     const q = body.querySelector('.q').value.replace(/[^a-zA-Z0-9_ ]/g, '').trim();
-    let req = sb.from('profiles').select('id, username, display_name, rank, wins, losses, gold, banned, banned_until, muted_until').order('rank', { ascending: false }).limit(50);
+    let req = sb.from('profiles').select('*').order('rank', { ascending: false }).limit(50);
     if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
     const { data, error } = await req;
     if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
@@ -759,6 +862,8 @@ function adminPlayers(body) {
           <button class="btn small rename">RENAME</button>
           <label class="inline">GOLD <input class="g" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(p.gold) || 0))}"></label>
           <button class="btn small set-gold">SET</button>
+          <label class="inline" title="Christmas pass tier (0-20)">PASS <input class="xp" type="number" min="0" max="20" step="1" value="${Math.max(0, Number(p.xmas_wins) || 0)}"></label>
+          <button class="btn small set-pass">SET</button>
           ${p.id === profile.id ? '' : `
           <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
           <button class="btn small ghost warn">WARN</button>
@@ -786,6 +891,14 @@ function adminPlayers(body) {
         if (e) return say(/admin_set_gold/.test(e.message) ? 'RE-RUN supabase/schema.sql TO EDIT GOLD' : e.message.toUpperCase());
         if (id === profile.id) profile = { ...profile, gold: g };
         say(`${name.toUpperCase()} NOW HAS ${g.toLocaleString()} GOLD`, true); load();
+      };
+      row.querySelector('.set-pass').onclick = async () => {
+        const raw = row.querySelector('.xp').value.trim();
+        const tier = Number(raw);
+        if (!raw || !Number.isInteger(tier) || tier < 0 || tier > 20) return say('PASS TIER MUST BE 0 TO 20');
+        const { error: e } = await sb.rpc('admin_set_pass', { uid: id, tier });
+        if (e) return say(/admin_set_pass/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SET PASS TIERS' : e.message.toUpperCase());
+        say(`${name.toUpperCase()} IS NOW ON CHRISTMAS PASS TIER ${tier}`, true); load();
       };
       row.querySelector('.rename').onclick = async () => {
         const n = row.querySelector('.n').value.trim();
@@ -904,8 +1017,8 @@ async function joinMatch(matchId) {
   const oppId = m.p1 === profile.id ? m.p2 : m.p1;
   const { data: opp } = await sb.from('profiles').select('*').eq('id', oppId).single();
   const medalOf = await medalLookup();
-  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id) };
-  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', helmet: opp?.helmet_color, rank: opp?.rank, medal: medalOf(oppId) };
+  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id), ball: ballSkinOf(profile), cape: !!profile.cape_on };
+  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', helmet: opp?.helmet_color, rank: opp?.rank, medal: medalOf(oppId), ball: ballSkinOf(opp), cape: !!opp?.cape_on };
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
@@ -923,13 +1036,13 @@ async function joinMatch(matchId) {
 async function playAI() {
   const medalOf = await medalLookup();
   const mine = profile.jersey_color;
-  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black'));
+  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green'));
   const cpuColor = options[Math.floor(Math.random() * options.length)];
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
-    me: { id: profile.id, name: profile.display_name, color: mine, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id) },
+    me: { id: profile.id, name: profile.display_name, color: mine, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id), ball: ballSkinOf(profile), cape: !!profile.cape_on },
     opp: { id: 'cpu', name: 'CPU', color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,

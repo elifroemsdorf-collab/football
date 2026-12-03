@@ -43,6 +43,14 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Updates:** the **UPDATES** button (left side of the menu) lists recent updates. When a player opens the game after a new update, the list pops up by itself once, with the new update marked **NEW**. To announce a new update, add an entry at the top of `UPDATES` in [`src/updates.js`](src/updates.js) with a new `id`.
 
+**Christmas pass:** the panel on the right of the main menu. Every online win that gives rewards (ranked wins, and duel wins within the daily limit) unlocks the next of **20 tiers**, until **Jan 10** (midnight US Central). Rewards: tiers 1-4 give 10 gold, 6-9 give 15, 11-14 give 20, 16-19 give 25 (on top of the normal 10 gold per win), and every 5th tier is special:
+- **Tier 5 · Neon ball:** pick any neon color for your football, **only once per account**.
+- **Tier 10 · Christmas cape:** all your players wear it in games; it blows in the wind and has Santa on the back (see it on the menu's sideline).
+- **Tier 15 · Wooden sword ball:** every online win after you get it unlocks an upgrade: wood → stone → copper → iron → gold → diamond → **netherite** (6 wins). Upgrades keep working after the pass ends. The inventory shows a number line of every upgrade; press UPGRADE there after a win. The netherite sword trails purple and orange embers when it's thrown or carried on the run.
+- **Tier 20 · Grinch skin:** only from the pass; its jersey and helmet colors can't be changed.
+
+Equip the ball, cape and Grinch skin in the **INVENTORY**. A ball skin shows for both players whenever your team has the ball. After a win, the menu pops up what you unlocked, and the INVENTORY button gets a red dot when a sword upgrade is ready or you haven't picked your neon ball color. Admin: the admin panel's **PASS** box sets a player's tier (0-20) and gives the special items up to that tier (not the gold), handy for testing. To run the pass again next year, change the end date in `_xmas_pass_end()` in `schema.sql` and `PASS_END` in `src/constants.js`.
+
 **Holiday snow:** from Nov 25 to Jan 10 it snows on the main menu's field. The dates are in `holidaySeason()` in `src/stadium.js`.
 
 **Fullscreen:** the **⛶ FULLSCREEN** button (top of the main menu and in the game bar) hides the browser tabs and bars, on computers and on Android phones. iPhones don't allow web pages to go fullscreen, so on iPhone the button explains how to **Add to Home Screen**; opening the game from that home-screen icon runs it fullscreen.
@@ -117,6 +125,8 @@ src/game/match.js        game loop, online sync, coin toss & 4th-down menus, res
 src/fullscreen.js        fullscreen button (Add to Home Screen tip on iPhone)
 src/stadium.js           menu background, sideline players and holiday snow
 src/updates.js           the update notes and the "what's new" popup
+src/xmas.js              Christmas pass panel, reward icons, unlock notifications
+src/xmas-art.js          pixel art for the cape, sword ball and Grinch skin
 src/constants.js         jersey colors, neon skins and prices, clock lengths
 public/                  app manifest and icon (home-screen fullscreen)
 supabase/schema.sql      database: profiles, ranks, matchmaking, shop, suggestions

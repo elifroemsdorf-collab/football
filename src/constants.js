@@ -34,6 +34,34 @@ export const skinLabel = (name) => String(name || '').replace('_', ' ').toUpperC
 const GLOW_BY_HEX = Object.fromEntries(NEON_ORDER.map((k) => [NEON[k].hex, NEON[k].glow]));
 export const glowFor = (hex) => GLOW_BY_HEX[hex] || null;
 
+// ---- Christmas pass rewards ----
+// Grinch skin (tier 20): worn as jersey_color 'grinch'; the helmet always matches and can't be changed.
+export const GRINCH_HEX = '#4f9a28';
+JERSEY_COLORS.grinch = GRINCH_HEX;
+export const isGrinch = (hex) => hex === GRINCH_HEX;
+// Sword ball (tier 15): every win after getting it unlocks the next upgrade in the inventory.
+export const SWORD_LEVELS = [
+  { name: 'WOODEN', blade: '#a8783e', light: '#c99a5c', dark: '#6b4a22' },
+  { name: 'STONE', blade: '#8c8c8c', light: '#b0b0b0', dark: '#555' },
+  { name: 'COPPER', blade: '#d6763f', light: '#f0a070', dark: '#8a4520' },
+  { name: 'IRON', blade: '#d9d9d9', light: '#ffffff', dark: '#8f8f8f' },
+  { name: 'GOLD', blade: '#f2cc2f', light: '#fff27a', dark: '#b08a10' },
+  { name: 'DIAMOND', blade: '#3fe0d0', light: '#b8fff6', dark: '#1a9c90' },
+  { name: 'NETHERITE', blade: '#4b4148', light: '#76666f', dark: '#271f24' },
+];
+// What ball a player shows when their team has the ball: null = the normal football
+export function ballSkinOf(p) {
+  if (!p) return null;
+  if (p.ball_skin === 'neon' && NEON[p.neon_ball]) return { k: 'neon', c: p.neon_ball };
+  if (p.ball_skin === 'sword') return { k: 'sword', l: Math.max(0, Math.min(6, p.sword_level | 0)) };
+  return null;
+}
+// The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.
+export const PASS_END = new Date('2027-01-11T06:00:00Z');
+export const passActive = (d = new Date()) => d < PASS_END;
+export const PASS_ITEMS = { 5: 'ball_neon', 10: 'cape_xmas', 15: 'ball_sword', 20: 'grinch' };
+export const passGold = (tier) => (tier % 5 === 0 ? 0 : tier < 5 ? 10 : tier < 10 ? 15 : tier < 15 ? 20 : 25);
+
 // Helmets can be any jersey color, plus gold and silver.
 // profiles.helmet_color = null means the helmet matches the jersey.
 export const HELMET_COLORS = { ...JERSEY_COLORS, gold: '#d4a017', silver: '#a9b4c2' }; // includes neon skins

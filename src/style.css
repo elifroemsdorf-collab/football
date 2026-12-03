@@ -334,6 +334,77 @@ label.inline input.n { width: 170px; }
 .new-tag { font-size: 7px; color: #000; background: var(--hi); padding: 2px 5px; vertical-align: middle; }
 .new-dot { display: inline-block; width: 8px; height: 8px; background: #ff3b3b; border-radius: 50%; box-shadow: 0 0 6px #ff3b3b; }
 
+/* ---------- Christmas pass (main menu, middle right) ---------- */
+.px-icon { image-rendering: pixelated; display: block; flex: none; }
+.menu > .xpass {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 2;
+  width: 270px; display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  background: rgba(8,16,8,0.9); border: 3px solid #c62828; box-shadow: 0 0 0 3px #1b5e20, 4px 4px 0 6px #000;
+}
+.xpass-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.xpass h3 { margin: 0; font-size: 11px; letter-spacing: 1px; }
+.xpass .xr { color: #ff5252; } .xpass .xg { color: #69f0ae; }
+.xpass-n { font-size: 10px; color: var(--hi); }
+.xpass-bar { height: 10px; border: 2px solid #000; background: repeating-linear-gradient(45deg, #2a2a2a 0 6px, #222 6px 12px); }
+.xpass-bar i { display: block; height: 100%; background: repeating-linear-gradient(45deg, #e53935 0 6px, #f5f5f5 6px 12px); }
+.xpass-sub { margin: 0; font-size: 7px; color: #cfd8dc; line-height: 1.6; }
+.xpass-list { list-style: none; margin: 0; padding: 0 4px 0 0; max-height: min(330px, 42vh); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.tier { display: grid; grid-template-columns: 22px 26px 1fr auto; align-items: center; gap: 6px; padding: 4px 6px; font-size: 8px; line-height: 1.5; border: 2px solid #222; background: rgba(0,0,0,0.5); }
+.tier .t-n { color: #9e9e9e; text-align: right; }
+.tier .t-icon { display: flex; justify-content: center; }
+.tier .t-icon .coin { width: 12px; height: 12px; }
+.tier small { display: block; font-size: 6px; color: #9e9e9e; margin-top: 2px; }
+.tier .t-state { font-size: 7px; color: var(--ok); }
+.tier.got { border-color: #1f4d26; background: rgba(27,94,32,0.35); }
+.tier.got .t-state { font-size: 11px; }
+.tier.next { border-color: var(--hi); box-shadow: 0 0 8px rgba(255,225,77,0.5); }
+.tier.next .t-state { color: var(--hi); }
+.tier.locked { opacity: 0.62; }
+.tier.special { border-color: #c62828; }
+.tier.special .t-name { color: #ffcdd2; }
+.tier.special.got { border-color: #69f0ae; }
+@media (max-width: 1100px) {
+  .menu > .xpass { position: relative; right: auto; top: auto; transform: none; width: min(440px, 100%); margin: 14px 0 0; }
+  .xpass-list { max-height: 220px; }
+}
+
+/* toasts: rewards unlocked, sword upgrade ready */
+.toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); pointer-events: none; }
+.toast {
+  pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 10px 12px; font-size: 8px; line-height: 1.8;
+  background: #0b0b0b; border: 3px solid #c62828; box-shadow: 0 0 0 3px #1b5e20, 4px 4px 0 6px #000; animation: toast-in .3s ease-out;
+}
+@keyframes toast-in { from { transform: translateY(-14px); } to { transform: none; } } /* no fade: stays visible even if animations are paused */
+.toast b { font-weight: normal; color: var(--hi); }
+.toast .coin { width: 16px; height: 16px; flex: none; }
+
+/* inventory: Christmas pass items */
+.grinch-sw { position: relative; }
+.grinch-sw i { position: absolute; inset: 6px 5px auto; height: 4px; background: linear-gradient(90deg, #ffe14d 0 30%, transparent 30% 70%, #ffe14d 70%); }
+.helmet-picks.locked { opacity: 0.35; }
+.ball-opts { display: flex; flex-wrap: wrap; gap: 10px; }
+.ball-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 10px; font: inherit; font-size: 8px; color: #fff; background: #070707; border: 2px solid #2a2a2a; cursor: pointer; min-width: 92px; }
+.ball-opt.on { border-color: var(--hi); box-shadow: 0 0 0 2px var(--hi); }
+.ball-pv { width: 64px; height: 40px; image-rendering: pixelated; }
+.pick-neon { border: 2px dashed #ff2bd6; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pick-neon p { margin: 0; line-height: 1.8; }
+.pick-neon b { font-weight: normal; color: var(--hi); }
+.cape-row { display: flex; align-items: center; gap: 14px; }
+.cape-pv { width: 72px; height: 72px; image-rendering: pixelated; border: 2px solid #2a2a2a; background: #070707; }
+.cape-info { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cape-info p { margin: 0; }
+.sword-line { display: grid; grid-template-columns: repeat(7, 1fr); position: relative; padding-top: 4px; }
+.sword-line::before { content: ''; position: absolute; left: 7%; right: 7%; top: 30px; height: 3px; background: #333; }
+.sp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 6px; text-align: center; }
+.sp-win { color: #9e9e9e; }
+.sp-dot { width: 12px; height: 12px; border: 2px solid #000; background: #333; z-index: 1; }
+.sp.done .sp-dot { background: var(--ok); }
+.sp.ready .sp-dot { background: var(--hi); box-shadow: 0 0 8px var(--hi); }
+.sp.cur .sp-dot { outline: 2px solid #fff; outline-offset: 2px; }
+.sp.locked { opacity: 0.45; }
+.sp-name { line-height: 1.4; }
+@media (max-width: 520px) { .sp-name { font-size: 5px; } .sword-line .px-icon { width: 22px !important; height: 22px !important; } }
+
 /* inventory: owned neon swatches glow */
 .sw.neon { box-shadow: 0 0 6px var(--g), 0 0 12px var(--g); border-color: #000; }
 .sw.neon.on { box-shadow: 0 0 0 5px var(--hi), 0 0 16px var(--g); }
