@@ -9,6 +9,7 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 | | |
 |---|---|
 | **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD**: he only moves while you hold a key. Moving diagonally is slower than running straight. |
+| **New play (R)** | Before the snap, the offense can press **NEW PLAY** (top right of the field, or **R**) to get different receiver routes and flip the running back's route. You get **3 per down**. |
 | **Dive (E)** | Ball carrier: dive ahead for extra yards (you're down where you land). Defender: dive at the ball carrier for a longer-reach tackle, but you're on the ground if you miss. Hold a direction while pressing E to dive that way. |
 | **Jump (E)** | While a pass is in the air, press **E** when it's coming down over your player to leap for it. Jumping reaches farther and wins more contested balls. |
 | **Sprint** | Hold **Shift**. The blue bar under your player is your sprint; it drains while you hold Shift and refills when you let go. |
@@ -21,6 +22,8 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 | **Kicking** | A white marker slides across a red bar with a green zone. **Click while it's in the green.** Longer kicks make the marker faster. |
 | **Clock & timeouts** | Two halves of 3:00. After a tackle in bounds the clock **keeps running** until the next snap. Each team has **3 timeouts per half**: press **T** (or the TIMEOUT button) after a play ends to stop the clock. |
 | **4th down** | Choose **Go for it**, **Punt** or **Field goal** (within 57 yards). |
+
+**Phones & iPads:** touch screens get on-screen controls during games: a **joystick** in the bottom left to run, and **SPRINT** (hold), **DIVE/JUMP**, **SWITCH** (defense) and **SNAP** (offense, before the snap) buttons in the bottom right. Tap the running back to run; hold the QB and drag back to pass, same as with a mouse. Phones need to be turned **sideways** to play (a message asks you to). The game chat starts minimized on touch screens.
 
 **Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
@@ -94,6 +97,7 @@ src/chat.js              global chat and game chat panel
 src/game/engine.js       football rules, physics and AI (runs on the host)
 src/game/render.js       retro pixel graphics
 src/game/input.js        WASD / Q / mouse passing controls
+src/game/touch.js        on-screen joystick and buttons for phones and iPads
 src/game/match.js        game loop, online sync, coin toss & 4th-down menus, results
 src/constants.js         jersey colors, clock lengths
 supabase/schema.sql      database: profiles, ranks, matchmaking, suggestions

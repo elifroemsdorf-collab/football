@@ -209,6 +209,28 @@ export class Renderer {
   }
 
   helpText(s, me) {
+    return this.touch ? this.touchHelp(s, me) : this.keyHelp(s, me);
+  }
+
+  // Phones and iPads: describe the on-screen controls instead of keys
+  touchHelp(s, me) {
+    const off = me === s.o;
+    if (s.ph === 'presnap') return off ? 'TAP THE BLUE RB TO RUN  ·  HOLD THE QB + DRAG BACK TO PASS  ·  NEW PLAY = NEW ROUTES' : 'SWITCH = CONTROL A DEFENDER  ·  STICK = MOVE';
+    if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
+    if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
+    if (s.ph === 'live') {
+      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
+      if (s.b.st === 'air') return 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
+      if (off) {
+        if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  DRAG DOWN = AIM UP, UP = AIM DOWN  ·  LET GO = THROW';
+        return 'STICK = RUN  ·  HOLD SPRINT  ·  DIVE FOR YARDS';
+      }
+      return 'SWITCH = NEAREST DEFENDER  ·  STICK = MOVE  ·  DIVE = TACKLE';
+    }
+    return '';
+  }
+
+  keyHelp(s, me) {
     const off = me === s.o;
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
     if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;

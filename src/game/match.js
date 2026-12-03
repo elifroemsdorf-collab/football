@@ -4,6 +4,7 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
 import { mountChat } from '../chat.js';
+import { mountTouchControls, isTouchDevice } from './touch.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
 const HEARTBEAT_MS = 5000;
@@ -23,10 +24,13 @@ export function startMatch(root, opts) {
     B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0 },
   };
 
+  const touch = isTouchDevice();
   root.innerHTML = `
-    <div class="game-wrap">
+    <div class="game-wrap ${touch ? 'touch' : ''}">
+      <div class="rotate-msg"><div class="rotate-phone"></div>TURN YOUR PHONE SIDEWAYS TO PLAY</div>
       <div class="stage">
         <canvas></canvas>
+        <button type="button" class="btn small newplay hidden">NEW PLAY${touch ? '' : ' (R)'}</button>
         <div class="overlay hidden"></div>
         <div class="netstatus hidden"></div>
       </div>
@@ -55,9 +59,27 @@ export function startMatch(root, opts) {
   }
 
   const renderer = new Renderer(canvas, { smooth: !isHost });
+  renderer.touch = touch;
   let snap = null;
   const input = new Input(canvas, renderer, () => snap, () => mySide);
   toBtn.addEventListener('click', () => { input.push({ type: 'timeout' }); toBtn.blur(); });
+
+  // NEW PLAY (top right): the offense gets different routes before the snap
+  const npBtn = root.querySelector('.newplay');
+  npBtn.addEventListener('click', () => { input.push({ type: 'newplay' }); npBtn.blur(); });
+  npBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  let npLabel = '';
+  function updateNewPlayBtn(s) {
+    const show = !!s && !ended && s.ph === 'presnap' && s.o === mySide && s.rr != null;
+    const left = show ? s.rr : 0;
+    const label = `${show}|${left}`;
+    if (label === npLabel) return;
+    npLabel = label;
+    npBtn.classList.toggle('hidden', !show);
+    npBtn.disabled = left <= 0;
+    npBtn.textContent = `NEW PLAY${touch ? '' : ' (R)'} · ${left} LEFT`;
+  }
+  const touchUI = touch ? mountTouchControls(root.querySelector('.game-wrap'), input, () => snap, () => mySide) : null;
   let toLabel = '';
   function updateTimeoutBtn(s) {
     const left = s && s.to ? s.to[mySide] : 0;
@@ -65,7 +87,7 @@ export function startMatch(root, opts) {
     const label = `TIMEOUT (T) · ${left} LEFT|${usable}`;
     if (label === toLabel) return;
     toLabel = label;
-    toBtn.textContent = `TIMEOUT (T) · ${left} LEFT`;
+    toBtn.textContent = touch ? `TIMEOUT · ${left}` : `TIMEOUT (T) · ${left} LEFT`;
     toBtn.disabled = !usable;
   }
 
@@ -159,7 +181,8 @@ export function startMatch(root, opts) {
     if (ended) return exit();
     if (!quitArmed) {
       quitArmed = true;
-      quitBtn.textContent = online ? 'CLICK AGAIN: QUIT = LOSS' : 'CLICK AGAIN TO QUIT';
+      const again = touch ? 'TAP AGAIN' : 'CLICK AGAIN';
+      quitBtn.textContent = online ? `${again}: QUIT = LOSS` : `${again} TO QUIT`;
       setTimeout(() => { quitArmed = false; if (!ended) quitBtn.textContent = 'QUIT'; }, 3000);
       return;
     }
@@ -343,6 +366,8 @@ export function startMatch(root, opts) {
     renderer.render(snap, { me: mySide, localAim: input.localAim }, dt);
     updateOverlay(snap);
     updateTimeoutBtn(snap);
+    updateNewPlayBtn(snap);
+    if (touchUI) touchUI.update();
     if (snap && snap.over) endGame(snap);
     requestAnimationFrame(frame);
   }
@@ -356,6 +381,7 @@ export function startMatch(root, opts) {
   function cleanup() {
     if (!alive) return;
     alive = false;
+    if (touchUI) touchUI.destroy();
     input.destroy();
     if (chat) chat.destroy();
     timers.forEach(clearInterval);

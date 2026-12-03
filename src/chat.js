@@ -21,7 +21,9 @@ const POLL_MS = 6000;
 export function mountChat(host, opts) {
   const { sb, channel, title, alsoGlobalNotices = false, compact = false } = opts;
   // On narrower screens the menu chat starts minimized so it doesn't cover the buttons
-  const startCollapsed = !compact && window.innerWidth < 1000;
+  // On phones/iPads the game chat also starts minimized so it doesn't cover the touch controls
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const startCollapsed = compact ? coarse : window.innerWidth < 1000;
   const el = document.createElement('div');
   el.className = `chat ${compact ? 'compact' : ''} ${startCollapsed ? 'collapsed' : ''}`;
   el.innerHTML = `
@@ -32,7 +34,7 @@ export function mountChat(host, opts) {
     </div>
     <div class="chat-log" aria-live="polite"></div>
     <form class="chat-form">
-      <input class="chat-input" maxlength="200" autocomplete="off" placeholder="${compact ? 'PRESS ENTER TO CHAT' : 'SAY SOMETHING...'}">
+      <input class="chat-input" maxlength="200" autocomplete="off" placeholder="${compact ? (coarse ? 'TAP TO CHAT' : 'PRESS ENTER TO CHAT') : 'SAY SOMETHING...'}">
       <button class="chat-send" type="submit">SEND</button>
     </form>
     <div class="chat-note hidden"></div>`;
@@ -78,7 +80,7 @@ export function mountChat(host, opts) {
     } else {
       input.disabled = false;
       el.classList.remove('muted');
-      input.placeholder = compact ? 'PRESS ENTER TO CHAT' : 'SAY SOMETHING...';
+      input.placeholder = compact ? (coarse ? 'TAP TO CHAT' : 'PRESS ENTER TO CHAT') : 'SAY SOMETHING...';
     }
   }
   refreshMute();

@@ -42,6 +42,13 @@ export class Input {
   }
 
   push(intent) { this.intents.push(intent); }
+
+  // Touch controls set the same keys the keyboard does
+  setKeys(next) {
+    let changed = false;
+    for (const k in next) if (k in this.keys && this.keys[k] !== next[k]) { this.keys[k] = next[k]; changed = true; }
+    if (changed && this.onKeys) this.onKeys({ ...this.keys });
+  }
   drain() { const out = this.intents; this.intents = []; return out; }
 
   key(e, isDown) {
@@ -61,6 +68,8 @@ export class Input {
       this.push({ type: 'e' }); // dive, or jump for a pass in the air
     } else if (k === 't' && isDown && !e.repeat) {
       this.push({ type: 'timeout' });
+    } else if (k === 'r' && isDown && !e.repeat) {
+      this.push({ type: 'newplay' });
     } else if (k === ' ' && isDown) {
       e.preventDefault();
       if (!e.repeat) this.push({ type: 'snap' });
@@ -72,13 +81,15 @@ export class Input {
     return { x: ((e.clientX - rect.left) * W) / rect.width, y: ((e.clientY - rect.top) * H) / rect.height };
   }
 
-  hit(i, pos) {
+  hit(i, pos, touch = false) {
     const p = this.r.playerScreen(i);
     if (!p) return false;
-    return Math.hypot(pos.x - p.sx, pos.y - (p.sy - 14)) < 28;
+    // Fingers are less precise than a mouse, so touches get a bigger target
+    return Math.hypot(pos.x - p.sx, pos.y - (p.sy - 14)) < (touch ? 46 : 28);
   }
 
   down(e) {
+    if (e.pointerType === 'touch') e.preventDefault();
     const s = this.getSnap();
     const me = this.getMe();
     if (!s) return;
@@ -98,16 +109,19 @@ export class Input {
     }
     if (s.o !== me) return;
     const pos = this.canvasPos(e);
+    const touch = e.pointerType === 'touch';
     if (s.ph === 'presnap') {
+      // Exact hits first (running back wins ties, like before); fingers then get a bigger target
       if (this.hit(1, pos)) { this.push({ type: 'handoff' }); return; }
-      if (this.hit(0, pos)) this.startDrag(pos);
+      if (this.hit(0, pos, touch)) { this.startDrag(pos, e.pointerId); return; }
+      if (touch && this.hit(1, pos, true)) this.push({ type: 'handoff' });
     } else if (s.ph === 'live' && s.ty === 'pass' && s.b.st === 'held' && s.b.c === 0) {
-      if (this.hit(0, pos)) this.startDrag(pos);
+      if (this.hit(0, pos, touch)) this.startDrag(pos, e.pointerId);
     }
   }
 
-  startDrag(pos) {
-    this.drag = { x0: pos.x, y0: pos.y };
+  startDrag(pos, id) {
+    this.drag = { x0: pos.x, y0: pos.y, id };
     this.localAim = { power: 0, dy: 0 };
     this.push({ type: 'aimStart' });
   }
@@ -122,14 +136,14 @@ export class Input {
   }
 
   move(e) {
-    if (!this.drag) return;
+    if (!this.drag || e.pointerId !== this.drag.id) return; // ignore the joystick finger
     const aim = this.aimFrom(e);
     this.localAim = aim;
     this.push({ type: 'aim', ...aim });
   }
 
   up(e) {
-    if (!this.drag) return;
+    if (!this.drag || e.pointerId !== this.drag.id) return;
     const aim = this.aimFrom(e);
     this.drag = null;
     this.localAim = null;

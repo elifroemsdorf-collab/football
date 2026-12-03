@@ -24,6 +24,7 @@ const ROUTES = {
   hitch: { pts: [[6, 0], [5, 0.5]], settle: true },
 };
 const ROUTE_NAMES = Object.keys(ROUTES);
+const REROLLS = 3; // NEW PLAY presses per down
 
 const SPEEDS = { QB: 6.0, RB: 7.2, WR: 7.4, OL: 5.2, DL: 5.5, LB: 6.6, CB: 7.1, S: 7.0 };
 const MAX_THROW = 51; // extra yards beyond the 4-yard minimum
@@ -153,6 +154,7 @@ export class Game {
           if (it.type === 'handoff') this.snap('run');
           else if (it.type === 'aimStart') { this.snap('pass'); this.aim = { power: 0, dy: 0 }; }
           else if (it.type === 'snap') this.snap('pass');
+          else if (it.type === 'newplay') this.newPlay();
         }
         if (this.phase === 'presnap' && this.isAI(O)) {
           if (this.phaseT > 1.4) this.snap(Math.random() < 0.42 ? 'run' : 'pass');
@@ -251,18 +253,8 @@ export class Game {
       mk('D', 'CB', dx(L + 5.5), FIELD_H - 8), // 12 covers 3
       mk('D', 'S', dx(L + 14), CY),         // 13
     ];
-    // Assign WR routes
-    for (const i of [2, 3]) {
-      const p = this.players[i];
-      const name = ROUTE_NAMES[Math.floor(Math.random() * ROUTE_NAMES.length)];
-      p.routeName = name;
-      p.route = this.buildRoute(p, ROUTES[name].pts);
-      p.settle = !!ROUTES[name].settle;
-    }
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const rb = this.players[1];
-    rb.route = [[rb.x + 1, rb.y + side * 3], [rb.x + 5, rb.y + side * 11], [rb.x + 14, rb.y + side * 13]].map(([x, y]) => [x, clamp(y, 1.5, FIELD_H - 1.5)]);
-    rb.routeName = 'flat';
+    this.assignRoutes();
+    this.rerolls = REROLLS;
     this.ball = { st: 'held', c: 0, x: L - 4, y: CY, h: 0 };
     this.ai = { t: 0, plan: null, throwAt: rand(1.3, 2.4) };
     // One linebacker blitzes on some plays
@@ -271,6 +263,31 @@ export class Game {
     this.cycleRank = -1;
     this.cycleAt = -9;
     if (this.down === 4 && this.phase === 'presnap') { /* going for it */ }
+  }
+
+  // Random routes for both receivers and the running back.
+  // When re-rolling (NEW PLAY), each receiver gets a different route than before.
+  assignRoutes(reroll = false) {
+    for (const i of [2, 3]) {
+      const p = this.players[i];
+      const choices = reroll ? ROUTE_NAMES.filter((n) => n !== p.routeName) : ROUTE_NAMES;
+      const name = choices[Math.floor(Math.random() * choices.length)];
+      p.routeName = name;
+      p.route = this.buildRoute(p, ROUTES[name].pts);
+      p.settle = !!ROUTES[name].settle;
+    }
+    const rb = this.players[1];
+    const prev = rb.route ? Math.sign(rb.route[0][1] - rb.y) : 0;
+    const side = reroll && prev ? -prev : Math.random() < 0.5 ? -1 : 1;
+    rb.route = [[rb.x + 1, rb.y + side * 3], [rb.x + 5, rb.y + side * 11], [rb.x + 14, rb.y + side * 13]].map(([x, y]) => [x, clamp(y, 1.5, FIELD_H - 1.5)]);
+    rb.routeName = 'flat';
+  }
+
+  // NEW PLAY button: the offense swaps in new routes before the snap (a few times per down)
+  newPlay() {
+    if (this.phase !== 'presnap' || this.rerolls <= 0) return;
+    this.rerolls--;
+    this.assignRoutes(true);
   }
 
   buildRoute(p, pts) {
@@ -1234,6 +1251,7 @@ export class Game {
       }),
       b: { st: b.st, x: r2(b.x), y: r2(b.y), h: r2(b.h || 0), c: b.c, tx: r2(b.tx || 0), ty: r2(b.ty || 0) },
       rt: this.phase === 'presnap' ? [1, 2, 3].map((i) => this.players[i].route) : null,
+      rr: this.phase === 'presnap' ? this.rerolls : 0,
       m: this.msgT > 0 ? this.msg : '',
       ms: this.msgT > 0 ? this.sub : '',
       toss: { ...this.toss, caller: this.caller },

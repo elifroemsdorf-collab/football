@@ -226,6 +226,72 @@ label.inline input.n { width: 170px; }
 .chat.compact .chat-send { font-size: 7px; padding: 0 6px; }
 .warn-tag { color: #ffb36b; }
 
+/* ---------- NEW PLAY button (in game, top right below the scoreboard) ---------- */
+.stage .newplay { position: absolute; top: 14%; right: 1.5%; z-index: 3; background: rgba(0,0,0,0.78); border-color: var(--hi); color: var(--hi); }
+.stage .newplay:hover:not(:disabled) { background: var(--hi); color: #000; }
+
+/* ---------- phones & iPads ---------- */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+.game-root { touch-action: none; overscroll-behavior: none; }
+.game-wrap.touch { width: min(100%, calc((100dvh - 46px) * 16 / 9)); gap: 4px; }
+.game-wrap.touch .mode-tag { display: none; }
+.game-wrap.touch .game-bar { justify-content: center; }
+.game-wrap.touch .game-bar .btn.small { font-size: 7px; padding: 7px 9px; }
+.game-wrap.touch .stage .newplay { font-size: 7px; padding: 7px 9px; }
+.game-wrap.touch .stage canvas { cursor: default; }
+.game-wrap.touch .chat.compact { top: 14%; bottom: auto; width: min(42%, 300px); }
+
+.touch-controls { position: fixed; inset: 0; z-index: 6; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.stick {
+  position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
+  width: clamp(100px, 28vh, 150px); aspect-ratio: 1; border-radius: 50%; pointer-events: auto; touch-action: none;
+  background: rgba(255,255,255,0.07); border: 3px solid rgba(255,255,255,0.35);
+}
+.stick.on { border-color: rgba(255,225,77,0.8); }
+.stick-knob {
+  position: absolute; left: 27%; top: 27%; width: 46%; height: 46%; border-radius: 50%;
+  background: rgba(255,255,255,0.75); box-shadow: 0 0 0 3px rgba(0,0,0,0.5); pointer-events: none;
+}
+.tbtns {
+  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: end; justify-items: center;
+}
+.tbtn {
+  width: clamp(58px, 15vh, 78px); aspect-ratio: 1; border-radius: 50%; pointer-events: auto; touch-action: none;
+  background: rgba(0,0,0,0.6); color: #fff; border: 3px solid rgba(255,255,255,0.6); font-size: 8px; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.tbtn.down { background: #fff; color: #000; }
+.tbtn.t-sprint { border-color: #4fc3f7; color: #4fc3f7; }
+.tbtn.t-snap { border-color: var(--hi); color: var(--hi); }
+.tbtn.t-switch { border-color: #ff8a65; color: #ff8a65; }
+.tbtn.t-sprint.down, .tbtn.t-snap.down, .tbtn.t-switch.down { color: #000; }
+
+/* Phones held upright: ask to turn sideways (the field is wide) */
+.rotate-msg { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .game-wrap.touch .rotate-msg {
+    display: flex; position: fixed; inset: 0; z-index: 20; background: #000; flex-direction: column;
+    align-items: center; justify-content: center; gap: 28px; padding: 24px; text-align: center; font-size: 12px; line-height: 1.8;
+  }
+  .game-wrap.touch .touch-controls { display: none; }
+}
+.rotate-phone { width: 44px; height: 76px; border: 4px solid #fff; border-radius: 8px; animation: turn-phone 2s ease-in-out infinite; }
+@keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* Small screens: menus and cards */
+@media (max-width: 520px) {
+  .screen { padding: 16px 10px; }
+  .card { padding: 16px; }
+  .btn.big { font-size: 18px; padding: 16px 36px; }
+  .menu-buttons .row .btn { flex: 1 1 40%; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  /* phones on their side: tighter menu so the buttons fit */
+  .menu .rank-num { font-size: clamp(64px, 22vh, 140px); }
+  .menu > .side-buttons { margin-top: 4px; }
+}
+
 /* ---------- shop & inventory buttons (menu, left side) ---------- */
 .menu > .side-buttons { position: absolute; left: 12px; top: 170px; display: flex; flex-direction: column; gap: 14px; z-index: 2; }
 .side-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 170px; background: rgba(0,0,0,0.8); }
