@@ -177,11 +177,17 @@ export class Renderer {
         const p = this.playerScreen(this.dball.c);
         if (p) this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
+      // Fumble: the offense steers whoever is closest to the ball
+      if (s.lc >= 0 && s.ph === 'live' && me === s.o && this.disp[s.lc]) {
+        const p = this.playerScreen(s.lc);
+        this.arrow(p.sx, p.sy - 40, '#ffe14d');
+      }
 
       // Sprint meter under the player I control
       if (s.ph === 'live' && s.st) {
         let ctl = -1;
         if (me === carrierTeam && this.dball.st === 'held') ctl = this.dball.c;
+        else if (me === s.o && s.lc >= 0) ctl = s.lc;
         else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
@@ -227,6 +233,7 @@ export class Renderer {
     if (s.ph === 'live') {
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (s.b.st === 'air') return 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
+      if (s.b.st === 'loose') return 'FUMBLE!  ·  RUN TO THE LOOSE BALL TO PICK IT UP  ·  HOLD SPRINT';
       if (off) {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  DRAG DOWN = AIM UP, UP = AIM DOWN  ·  LET GO = THROW';
         return 'STICK = RUN  ·  HOLD SPRINT  ·  DIVE FOR YARDS';
@@ -246,6 +253,7 @@ export class Renderer {
     if (s.ph === 'live') {
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
+      if (s.b.st === 'loose') return 'FUMBLE!  ·  WASD = RUN TO THE LOOSE BALL TO PICK IT UP  ·  SHIFT = SPRINT' + (off ? '' : '  ·  Q = SWITCH');
       if (off) {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE DOWN = AIM UP, UP = AIM DOWN  ·  RELEASE = THROW';
         return 'WASD = RUN  ·  SHIFT = SPRINT  ·  E = DIVE FOR YARDS';
@@ -579,8 +587,8 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(g.sx, g.sy, 5, 2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // target marker (offense only — the defense has to track the ball)
-    if (showTarget) {
+    // target marker (offense only — the defense has to track the ball); none for a fumble
+    if (showTarget && b.st === 'air') {
       const tg = this.toScreen(b.tx, b.ty);
       ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 2;
@@ -588,7 +596,12 @@ export class Renderer {
       ctx.ellipse(tg.sx, tg.sy, 12, 6, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    this.ballArt(g.sx, g.sy - b.h * 10, this.time * 12, true, true);
+    // A pass spirals; a fumble tumbles only while it is still moving
+    const last = this.lastBallPos || [b.x, b.y, b.h];
+    const moving = b.st === 'air' || Math.hypot(b.x - last[0], b.y - last[1], (b.h || 0) - last[2]) > 0.01;
+    this.lastBallPos = [b.x, b.y, b.h || 0];
+    if (moving) this.ballSpin = (this.ballSpin || 0) + 0.2;
+    this.ballArt(g.sx, g.sy - (b.h || 0) * 10, b.st === 'air' ? this.time * 12 : this.ballSpin, moving, moving);
   }
 
   // The ball, wearing the ball skin of the team that has it

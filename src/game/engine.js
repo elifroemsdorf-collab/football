@@ -26,10 +26,20 @@ const ROUTES = {
 const ROUTE_NAMES = Object.keys(ROUTES);
 const REROLLS = 3; // NEW PLAY presses per down
 
-const SPEEDS = { QB: 6.0, RB: 7.2, WR: 7.4, OL: 5.2, DL: 5.5, LB: 6.6, CB: 7.1, S: 7.0 };
+const SPEEDS = { QB: 6.0, RB: 8.0, WR: 7.4, OL: 5.2, DL: 5.5, LB: 6.6, CB: 7.1, S: 7.0 };
 const MAX_THROW = 51; // extra yards beyond the 4-yard minimum
 const HUMAN_DEF_SPEED = 7.1;
 const CARRY_MUL = 0.95;   // ball carriers run a bit slower than empty-handed
+const RB_CARRY_MUL = 1.0; // ...except the running back, who is built to carry it
+const RB_ACCEL = 6.5;     // and has quicker feet than everyone else
+
+// Ball physics (yards, seconds)
+const GRAVITY = 10.7;     // 9.8 m/s²
+const RELEASE_H = 2.0;    // the QB lets go of the ball about 6 ft up
+const CATCH_H = 1.4;      // passes are aimed to arrive about chest high
+const REACH = 2.6;        // highest a standing player can catch (~8 ft)
+const JUMP_REACH = 3.4;   // ...and a jumping one
+const FUMBLE_TIMEOUT = 7; // a loose ball nobody can grab is blown dead after this long
 const PURSUIT_MUL = 1.03; // defenders close fast once someone has the ball
 
 // Human-controlled movement
@@ -184,6 +194,7 @@ export class Game {
           p.vx *= k; p.vy *= k;
           p.x += p.vx * dt; p.y += p.vy * dt;
         }
+        if (this.ball.st === 'bounce') this.ballPhysics(dt); // incomplete pass bouncing away
         if (this.phaseT > (this.deadHold || 1.8)) this.afterPlay();
         break;
       case 'fourth': {
@@ -300,6 +311,8 @@ export class Game {
     this.playType = type;
     this.liveT = 0;
     this.thrown = false;
+    this.fumbled = false;
+    this.looseCtl = -1;
     if (type === 'run') {
       this.ball.c = 1;
       this.runGap = (Math.random() < 0.5 ? -1 : 1) * rand(3, 5.5);
@@ -332,7 +345,9 @@ export class Game {
     const P = this.players;
     const b = this.ball;
     const carrier = b.st === 'held' ? P[b.c] : null;
-    const qbHolding = carrier && b.c === 0 && P[0].x <= this.lineX + 0.2;
+    const qbHolding = carrier && b.c === 0 && !this.fumbled && P[0].x <= this.lineX + 0.2;
+    const loose = b.st === 'loose';
+    if (loose) this.pickLooseControl(oHuman, dHuman);
     if (carrier && b.c === 0 && P[0].x > this.lineX + 0.2) this.aim = null; // crossed the line: now a runner
 
     let diveDown = false;
@@ -342,6 +357,7 @@ export class Game {
       if (p.jump > 0) p.jump -= dt;
       if (this.stepDive(p, dt)) { if (p.dive <= 0 && carrier === p) diveDown = true; continue; }
       if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
+      if (loose) { this.moveLoose(p, i, dt, oIn.keys || {}, dIn.keys || {}, oHuman, dHuman); continue; }
       if (p.team === 'O') this.moveOffense(p, i, dt, oIn.keys || {}, oHuman, carrier, qbHolding);
       else this.moveDefense(p, i, dt, dIn.keys || {}, dHuman, carrier, qbHolding);
     }
@@ -378,23 +394,216 @@ export class Game {
             this.banner('BROKEN TACKLE!', '', 0.9);
             continue;
           }
+          // Big hits can knock the ball loose: harder (faster closing speed) and diving hits more often,
+          // and a quarterback hit while holding it in the pocket can be stripped
+          const hit = Math.hypot(d.vx - carrier.vx, d.vy - carrier.vy);
+          const sack = b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX && !this.fumbled;
+          let pf = 0.02 +Math.max(0, hit - 7) * 0.008 + (d.dive > 0 ? 0.025 : 0) + (sack ? 0.03 : 0);
+          if (carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08)) return this.fumble(carrier, d);
           this.fallTogether(carrier, d);
-          return this.endPlay({ type: 'tackle', x: carrier.x, sack: b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX });
+          return this.endPlay({ type: 'tackle', x: carrier.x, sack });
         }
       }
     } else if (b.st === 'air') {
       b.ft += dt;
-      const f = Math.min(1, b.ft / b.T);
-      b.x = b.sx + (b.tx - b.sx) * f;
-      b.y = b.sy + (b.ty - b.sy) * f;
-      b.h = 1.2 + 4 * b.apex * f * (1 - f);
-      if (f >= 1) this.resolveCatch();
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.vz -= GRAVITY * dt; b.h += b.vz * dt;
+      if (this.airCatch()) return;
+      if (b.h <= 0) return this.passHitsGround();
+    } else if (loose) {
+      this.updateLoose(dt);
+    }
+  }
+
+  // ---------------------------------------------------------------- ball physics
+  // Where (and when) a ball in flight comes down to catching height: receivers and
+  // defenders run to this spot, and the offense's target marker shows it.
+  aimPoint() {
+    const b = this.ball;
+    const disc = b.vz * b.vz + 2 * GRAVITY * Math.max(0, b.h - CATCH_H);
+    const t = Math.max(0.05, (b.vz + Math.sqrt(disc)) / GRAVITY);
+    b.tx = clamp(b.x + b.vx * t, -2, FIELD_W + 2);
+    b.ty = b.y + b.vy * t;
+    b.T = b.ft + t;
+  }
+
+  // Gravity, odd football bounces and rolling. Shared by fumbles and incomplete passes.
+  ballPhysics(dt) {
+    const b = this.ball;
+    b.vz -= GRAVITY * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.h += b.vz * dt;
+    if (b.h > 0) return;
+    b.h = 0;
+    if (b.vz < -1.2) {
+      // A football bounces off its points: it can kick off to either side
+      b.vz = -b.vz * rand(0.3, 0.55);
+      const turn = rand(-0.7, 0.7), keep = rand(0.5, 0.85);
+      const c = Math.cos(turn), s = Math.sin(turn);
+      [b.vx, b.vy] = [(b.vx * c - b.vy * s) * keep, (b.vx * s + b.vy * c) * keep];
+    } else {
+      b.vz = 0;
+      const sp = Math.hypot(b.vx, b.vy);
+      const k = sp > 0 ? Math.max(0, sp - 6 * dt) / sp : 0; // rolling slows it down
+      b.vx *= k; b.vy *= k;
+    }
+  }
+
+  // A pass in flight: anyone whose hands are where the ball is can try to catch it.
+  // Returns true if the play changed (catch, interception or battle).
+  airCatch() {
+    const P = this.players, b = this.ball;
+    if (b.ft < 0.12 || b.h < 0.15) return false;
+    const inReach = (i, extra = 0) => {
+      const p = P[i];
+      if (p.stun > 0 || p.dive > 0 || b.tried.includes(i)) return Infinity;
+      if (b.h > (p.jump > 0 ? JUMP_REACH : REACH) + extra) return Infinity;
+      return Math.hypot(p.x - b.x, p.y - b.y);
+    };
+    const armLen = (i) => (P[i].jump > 0 ? 1.15 : P[i].role === 'DL' || P[i].role === 'LB' ? 0.8 : 0.9);
+    let rec = -1, rd = Infinity;
+    for (const i of [1, 2, 3]) { const d = inReach(i); if (d < armLen(i) && d < rd) { rd = d; rec = i; } }
+    let def = -1, dd = Infinity;
+    for (let i = 7; i < 14; i++) { const d = inReach(i); if (d < armLen(i) && d < dd) { dd = d; def = i; } }
+    if (rec < 0 && def < 0) return false;
+
+    // Nearest defender close enough to fight for it
+    let fight = -1, fd = Infinity;
+    for (let i = 7; i < 14; i++) { const d = inReach(i, 0.5); if (d < 1.4 && d < fd) { fd = d; fight = i; } }
+    const cd = this.ctrlDef;
+    if (rec >= 0 && cd >= 0 && !this.isAI(this.defense) && inReach(cd, 0.5) < 1.6) {
+      this.startBattle(rec, cd);
+      return true;
+    }
+    const speed = Math.hypot(b.vx, b.vy);
+    const hard = Math.max(0, speed - 22) * 0.012; // a fastball is harder to hang on to
+    if (rec >= 0) {
+      const R = P[rec];
+      const contested = fight >= 0;
+      let pc = (contested ? 0.58 : 0.93) - hard;
+      if (contested && R.jump > 0) pc += 0.15;
+      if (contested && P[fight].jump > 0) pc -= 0.1;
+      if (this.tipped) pc -= 0.3; // a ball off someone's hands is wobbling
+      if (Math.random() < pc) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.tipped ? 'CAUGHT THE TIP!' : 'CATCH!'); return true; }
+      if (contested && Math.random() < (P[fight].jump > 0 ? 0.25 : 0.12)) { this.startReturn(fight); return true; }
+      if (contested) b.tried.push(fight); // he got his hand in, not the ball
+      this.deflect(rec, contested ? 'BROKEN UP' : 'DROPPED');
+      return false;
+    }
+    // Only a defender can get a hand on it. Linemen near the QB can only bat it down.
+    const D = P[def];
+    const atLine = b.ft < 0.4;
+    let pi = atLine ? 0 : (D.role === 'CB' || D.role === 'S' ? 0.15 : D.role === 'LB' ? 0.1 : 0.05) - hard;
+    if (!atLine && D.jump > 0) pi += 0.12;
+    if (!atLine && this.tipped) pi += 0.08;
+    if (Math.random() < pi) { this.startReturn(def); return true; }
+    if (Math.random() < (atLine ? 0.35 : 0.5)) this.deflect(def, atLine ? 'BATTED DOWN!' : 'TIPPED!');
+    else b.tried.push(def); // it sails just past his hands
+    return false;
+  }
+
+  // The ball bounces off someone's hands and keeps flying: it might still be caught (or picked off)
+  deflect(i, label) {
+    const b = this.ball;
+    b.tried.push(i);
+    this.tipped = true;
+    b.vz = Math.max(b.vz * -0.3, 0) + rand(1.5, 4);
+    const keep = rand(0.15, 0.45), side = rand(-3, 3);
+    b.vx = b.vx * keep + rand(-1.5, 1.5);
+    b.vy = b.vy * keep + side;
+    this.aimPoint();
+    this.banner(label, '', 0.7);
+  }
+
+  // Nobody caught it: incomplete. The ball bounces around while the whistle blows.
+  passHitsGround() {
+    const b = this.ball;
+    const label = this.msgT > 0 && ['DROPPED', 'BROKEN UP', 'TIPPED!', 'BATTED DOWN!'].includes(this.msg) ? this.msg : '';
+    const ball = { ...b, st: 'bounce', h: 0, vz: Math.abs(b.vz) * 0.4, vx: b.vx * 0.55, vy: b.vy * 0.55 };
+    this.endPlay({ type: 'inc', sub: label });
+    this.ball = ball;
+  }
+
+  // ---------------------------------------------------------------- fumbles
+  fumble(carrier, tackler) {
+    const P = this.players;
+    const from = this.ball.c;
+    carrier.stun = 1.1; tackler.stun = 0.9; tackler.dive = 0; carrier.dive = 0;
+    const a = Math.random() * Math.PI * 2, pop = rand(2, 5);
+    this.ball = { st: 'loose', c: -1, from, x: carrier.x, y: carrier.y, h: 0.9,
+      vx: carrier.vx * 0.5 + Math.cos(a) * pop, vy: carrier.vy * 0.5 + Math.sin(a) * pop, vz: rand(1.5, 3.5), lt: 0 };
+    this.fumbled = true;
+    this.thrown = true;
+    this.aim = null;
+    for (const p of P) { p.eng = -1; p.engT = 0; } // blocks break up: everyone goes for the ball
+    this.looseCtl = -1;
+    this.banner('FUMBLE!', 'GET THE BALL!', 1.4);
+  }
+
+  // Humans control whoever on their team is closest to the loose ball (defense can still press Q)
+  pickLooseControl(oHuman, dHuman) {
+    const P = this.players, b = this.ball;
+    const nearest = (a, z) => {
+      let best = -1, bd = Infinity;
+      for (let i = a; i < z; i++) { if (P[i].stun > 0) continue; const d = Math.hypot(P[i].x - b.x, P[i].y - b.y); if (d < bd) { bd = d; best = i; } }
+      return best;
+    };
+    if (oHuman) {
+      const n = nearest(0, 7);
+      // keep the same player unless someone else is clearly closer (no flickering)
+      const cur = this.looseCtl >= 0 && P[this.looseCtl].stun <= 0 ? Math.hypot(P[this.looseCtl].x - b.x, P[this.looseCtl].y - b.y) : Infinity;
+      if (n >= 0 && (cur === Infinity || Math.hypot(P[n].x - b.x, P[n].y - b.y) < cur - 2)) this.looseCtl = n;
+    }
+    if (dHuman && (this.ctrlDef < 0 || P[this.ctrlDef].stun > 0)) this.ctrlDef = nearest(7, 14);
+  }
+
+  moveLoose(p, i, dt, oKeys, dKeys, oHuman, dHuman) {
+    const b = this.ball;
+    const offense = p.team === 'O';
+    if (offense ? (oHuman && i === this.looseCtl) : (dHuman && i === this.ctrlDef)) {
+      const keys = offense ? oKeys : dKeys;
+      const k = this.keysDir(keys);
+      if (!offense) { const base = p.spd; p.spd = HUMAN_DEF_SPEED; this.humanSteer(p, this.defense, k.x, k.y, 1, keys, dt); p.spd = base; }
+      else this.humanSteer(p, this.offense, k.x, k.y, 1, keys, dt);
+      return;
+    }
+    // Everyone else scrambles for it, aiming a little ahead of where it is rolling
+    this.seek(p, b.x + b.vx * 0.3, b.y + b.vy * 0.3, 1.05, dt);
+  }
+
+  updateLoose(dt) {
+    const P = this.players, b = this.ball;
+    b.lt += dt;
+    this.ballPhysics(dt);
+    // Out of bounds: the team that fumbled keeps it there (or it's a safety / touchback in an end zone)
+    if (b.y < 0 || b.y > FIELD_H || b.x < 0 || b.x > FIELD_W) {
+      if (b.x >= 110) return this.endPlay({ type: 'touchback' });
+      return this.endPlay({ type: 'oob', x: clamp(b.x, 0, 109.5), fumble: true });
+    }
+    if (b.lt > FUMBLE_TIMEOUT) return this.endPlay({ type: 'tackle', x: clamp(b.x, 0, 109.5), fumble: true });
+    if (b.h > 1.0 || b.lt < 0.25) return;
+    // Closest player who can reach it tries to scoop it up
+    let best = -1, bd = 0.75;
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      if (p.stun > 0 || p.dive > 0) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0 || Math.random() > 1 - Math.exp(-dt * 10)) return;
+    if (P[best].team === 'O') {
+      // Offense gets it back: the play goes on with him as the runner
+      this.ball = { st: 'held', c: best, x: P[best].x, y: P[best].y, h: 0.9 };
+      this.looseCtl = -1;
+      this.banner('FUMBLE!', 'OFFENSE RECOVERS!', 1.2);
+      if (P[best].x >= 110) return this.endPlay({ type: 'td' });
+    } else {
+      this.startReturn(best, 'fumble');
     }
   }
 
   offenseIntent(it) {
     const b = this.ball, qb = this.players[0];
-    const canThrow = b.st === 'held' && b.c === 0 && qb.x <= this.lineX + 0.2 && this.playType === 'pass';
+    const canThrow = b.st === 'held' && b.c === 0 && qb.x <= this.lineX + 0.2 && this.playType === 'pass' && !this.thrown;
     if (it.type === 'aimStart' && canThrow) this.aim = { power: 0, dy: 0 };
     else if (it.type === 'aim' && this.aim && canThrow) this.aim = { power: clamp(+it.power || 0, 0, 1), dy: clamp(+it.dy || 0, -50, 50) };
     else if (it.type === 'throw' && canThrow) {
@@ -416,44 +625,15 @@ export class Game {
     const qb = this.players[0];
     const t = this.throwTarget(power, dy);
     const len = Math.hypot(t.x - qb.x, t.y - qb.y);
-    this.ball = { st: 'air', c: -1, sx: qb.x, sy: qb.y, tx: t.x, ty: t.y, x: qb.x, y: qb.y, h: 1.2, ft: 0, T: 0.25 + len / 23, apex: 1 + len * 0.09 };
+    // A real arc: the ball leaves the QB's hand, rises and falls with gravity, and arrives at the
+    // target about chest high. Short throws are fast and flat; long ones go high and take longer.
+    const T = 0.2 + len / 24;
+    const vz = (CATCH_H - RELEASE_H + 0.5 * GRAVITY * T * T) / T;
+    this.ball = { st: 'air', c: -1, x: qb.x, y: qb.y, h: RELEASE_H, vx: (t.x - qb.x) / T, vy: (t.y - qb.y) / T, vz,
+      tx: t.x, ty: t.y, ft: 0, T, tried: [] };
+    this.tipped = false;
     this.aim = null;
     this.thrown = true;
-  }
-
-  resolveCatch() {
-    const P = this.players, b = this.ball;
-    const t = { x: b.tx, y: b.ty };
-    // A player who jumped (E) at the right time reaches farther for the ball
-    const up = (p) => p.jump > 0;
-    let bo = null, bod = 99, bd = null, bdd = 99;
-    for (let i = 1; i <= 3; i++) {
-      const d = dist(P[i], t);
-      if (d < (up(P[i]) ? 2.4 : 1.7) && d < bod) { bod = d; bo = i; }
-    }
-    for (let i = 7; i < 14; i++) {
-      if (P[i].stun > 0) continue;
-      const d = dist(P[i], t);
-      if (d < (up(P[i]) ? 2.2 : 1.5) && d < bdd) { bdd = d; bd = i; }
-    }
-    if (b.tx >= 120 || b.ty <= 0 || b.ty >= FIELD_H) return this.endPlay({ type: 'inc' });
-    // Very contested with a human on the defender: "Click for the Ball!" battle
-    const cd = this.ctrlDef;
-    if (bo !== null && cd >= 0 && !this.isAI(this.defense) && P[cd].stun <= 0 && dist(P[cd], t) < (up(P[cd]) ? 2.3 : 1.6)) {
-      return this.startBattle(bo, cd);
-    }
-    if (bo !== null && (bd === null || bod <= bdd + 0.35 || (up(P[bo]) && !up(P[bd])))) {
-      const contested = bd !== null && bdd < (up(P[bd]) ? 1.9 : 1.2);
-      // Contested balls fall incomplete more often than they are caught; jumping helps
-      let pc = contested ? 0.38 : 0.93;
-      if (contested && up(P[bo])) pc += 0.17;
-      if (contested && up(P[bd])) pc -= 0.13;
-      if (Math.random() < pc) return this.completeCatch(bo, up(P[bo]) ? 'LEAPING CATCH!' : 'CATCH!');
-      if (contested && Math.random() < (up(P[bd]) ? 0.4 : 0.22)) return this.startReturn(bd);
-      return this.endPlay({ type: 'inc', sub: contested ? 'BROKEN UP' : 'DROPPED' });
-    }
-    if (bd !== null && Math.random() < (up(P[bd]) ? 0.7 : 0.5)) return this.startReturn(bd);
-    this.endPlay({ type: 'inc' });
   }
 
   completeCatch(i, label) {
@@ -502,14 +682,15 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- interception return
-  startReturn(i) {
+  startReturn(i, kind = 'int') {
     const P = this.players;
     this.battle = null;
     this.ret = true;
+    this.retKind = kind;
     this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
     if (!this.isAI(this.defense)) this.ctrlDef = i;
-    this.banner('INTERCEPTED!', 'RUN IT BACK!', 1.4);
+    this.banner(kind === 'fumble' ? 'FUMBLE RECOVERED!' : 'INTERCEPTED!', 'RUN IT BACK!', 1.4);
     if (this.phase !== 'live') this.setPhase('live');
   }
 
@@ -672,7 +853,7 @@ export class Game {
       const dot = (p.vx * dx + p.vy * dy) / (sp * dm);
       if (dot < 0.3) m *= 0.8;
     }
-    this.steer(p, dx, dy, moving ? m : 0, dt, HUMAN_ACCEL);
+    this.steer(p, dx, dy, moving ? m : 0, dt, p.role === 'RB' ? RB_ACCEL : HUMAN_ACCEL);
   }
 
   seek(p, tx, ty, mul, dt) {
@@ -700,7 +881,7 @@ export class Game {
           else this.steer(p, 0, 0, 0, dt);
         } else {
           // Runner only moves while WASD is held (no auto-run)
-          this.humanSteer(p, side, k.x, k.y, CARRY_MUL, keys, dt);
+          this.humanSteer(p, side, k.x, k.y, this.carryMul(p), keys, dt);
         }
       } else {
         if (i === 0 && qbHolding) {
@@ -771,7 +952,7 @@ export class Game {
   carrierAI(p, dt, dir = 1) {
     if (dir === 1 && this.playType === 'run' && this.ball.c === 1 && p.x < this.lineX + 0.5 && this.liveT < 1.4) {
       // Hit the hole beside the pile first
-      return this.seek(p, this.lineX + 3, CY + this.runGap, CARRY_MUL, dt);
+      return this.seek(p, this.lineX + 3, CY + this.runGap, this.carryMul(p), dt);
     }
     let ax = 1.2 * dir, ay = 0;
     const [j0, j1] = dir === 1 ? [7, 14] : [0, 7];
@@ -789,8 +970,10 @@ export class Game {
     if (p.y < 4) ay += 0.8;
     if (p.y > FIELD_H - 4) ay -= 0.8;
     const fwd = dir === 1 ? Math.max(ax, 0.3) : Math.min(ax, -0.3);
-    this.steer(p, fwd, ay, CARRY_MUL, dt);
+    this.steer(p, fwd, ay, dir === 1 ? this.carryMul(p) : CARRY_MUL, dt);
   }
+
+  carryMul(p) { return p.role === 'RB' ? RB_CARRY_MUL : CARRY_MUL; }
 
   moveDefense(p, i, dt, keys, human, carrier, qbHolding) {
     const P = this.players, b = this.ball;
@@ -920,6 +1103,7 @@ export class Game {
 
   updateBlocks(dt) {
     const P = this.players, b = this.ball;
+    if (b.st === 'loose') return; // nobody blocks while everyone is diving for a fumble
     for (let j = 7; j < 14; j++) {
       const d = P[j];
       if (d.eng >= 0) {
@@ -1151,19 +1335,27 @@ export class Game {
         break;
       case 'pick6':
         this.score[D] += 6;
-        this.banner('PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
+        this.banner(this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: D };
         break;
       case 'retdown': {
-        // Interception returned to here: defense takes over, now attacking the other way
+        // Interception / fumble returned to here: defense takes over, now attacking the other way
         const recv = r.x >= 110 ? 20 : clamp(Math.round((110 - r.x) * 2) / 2, 1, 99);
         const yds = Math.max(0, Math.round(this.lineX - r.x));
-        this.banner('INTERCEPTED!', r.x >= 110 ? 'TOUCHBACK' : `RETURNED ${yds} YDS · ${this.teams[D].name.toUpperCase()} BALL`, 2.2);
+        const fum = this.retKind === 'fumble';
+        this.banner(fum ? 'TURNOVER!' : 'INTERCEPTED!', r.x >= 110 ? 'TOUCHBACK'
+          : fum ? `FUMBLE RECOVERED · ${this.teams[D].name.toUpperCase()} BALL` : `RETURNED ${yds} YDS · ${this.teams[D].name.toUpperCase()} BALL`, 2.2);
         this.deadHold = 2.2;
         this.next = { kind: 'possession', team: D, los: recv };
         break;
       }
+      case 'touchback':
+        // A fumble that rolls out of the other team's end zone: their ball at the 20
+        this.banner('FUMBLE OUT OF THE END ZONE', `TOUCHBACK · ${this.teams[D].name.toUpperCase()} BALL`, 2.4);
+        this.deadHold = 2.4;
+        this.next = { kind: 'possession', team: D, los: 20 };
+        break;
       case 'tackle':
       case 'oob': {
         if (r.x <= 10) {
@@ -1175,7 +1367,8 @@ export class Game {
         }
         const newLos = clamp(Math.round(spotLos(r.x) * 2) / 2, 1, 99);
         const gain = Math.round(newLos - this.los);
-        const label = r.sack ? 'SACKED!' : r.dive ? 'DIVE!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
+        const label = r.fumble ? (r.type === 'oob' ? 'FUMBLE OUT OF BOUNDS' : 'BALL IS DEAD')
+          : r.sack ? 'SACKED!' : r.dive ? 'DIVE!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
         this.advance(newLos, label, `${gain >= 0 ? '+' : ''}${gain} YDS`);
         break;
       }
@@ -1256,6 +1449,7 @@ export class Game {
       ms: this.msgT > 0 ? this.sub : '',
       toss: { ...this.toss, caller: this.caller },
       cd: this.ctrlDef,
+      lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
       aim: this.aim,
       fg: this.canFG(),
       over: this.over,

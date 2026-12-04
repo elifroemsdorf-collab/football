@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'physics-2026',
+    title: 'PHYSICS UPDATE',
+    items: [
+      'PASSES FLY ON A REAL ARC WITH GRAVITY. ANYONE WHOSE HANDS ARE ON THE BALL CAN CATCH IT.',
+      'DROPS, TIPPED BALLS AND PASSES BATTED DOWN AT THE LINE. INCOMPLETE PASSES BOUNCE AWAY.',
+      'FUMBLES! HARD HITS CAN KNOCK THE BALL LOOSE. RUN OVER IT TO PICK IT UP OR SCOOP AND SCORE.',
+      'THE RUNNING BACK IS NOW THE FASTEST PLAYER ON THE FIELD.',
+    ],
+  },
+  {
     id: 'xmas-pass-2026',
     title: 'CHRISTMAS PASS',
     items: [
