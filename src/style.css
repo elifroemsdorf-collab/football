@@ -531,3 +531,30 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
   .swatches.wide { grid-template-columns: repeat(6, 28px); }
   .swatches.wide .sw { width: 28px; height: 28px; }
 }
+
+/* ---------- weather wheel (start of every game) ---------- */
+.wheel-panel { min-width: 320px; }
+.wheel-box { position: relative; width: 180px; height: 180px; margin: 8px auto 4px; }
+.wheel { width: 180px; height: 180px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 4px #000, 0 0 18px rgba(255,225,77,0.35); position: relative; will-change: transform; }
+.wheel-label { position: absolute; left: 50%; top: 50%; width: 70px; margin-left: -35px; margin-top: -5px; font-size: 9px; text-align: center; color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; transform-origin: 50% 50%; }
+.wheel-label.snow, .wheel-label.clear { color: #222; text-shadow: none; }
+.wheel-hub { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #fff; border: 3px solid #000; }
+.wheel-pointer { position: absolute; left: 50%; top: -12px; margin-left: -10px; width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 20px solid var(--hi); z-index: 2; filter: drop-shadow(0 2px 0 #000); }
+.wheel-result { font-size: 16px; min-height: 20px; }
+.wheel-info { max-width: 300px; margin: 0 auto !important; line-height: 1.6; }
+
+/* ---------- play the computer: difficulty picker ---------- */
+.card.ai-pick { width: min(680px, 100%); }
+.ai-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+.ai-level { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 10px; background: #070707; color: var(--fg); border: 3px solid #2a2a2a; font: inherit; font-size: 9px; line-height: 1.6; cursor: pointer; text-align: center; }
+.ai-level b { font-size: 16px; }
+.ai-level:hover:not(:disabled), .ai-level:focus-visible { border-color: var(--hi); }
+.ai-level:disabled { opacity: 0.5; cursor: default; }
+.ai-level.easy b { color: var(--ok); }
+.ai-level.medium b { color: var(--hi); }
+.ai-level.hard b { color: var(--err); }
+.ai-level.hard { border-color: #5a1a1a; }
+.ai-stars { color: var(--hi); font-size: 14px; letter-spacing: 2px; }
+.ai-reward { color: var(--hi); }
+.ai-level .warn { color: var(--err); }
+@media (max-width: 560px) { .ai-levels { grid-template-columns: 1fr; } }

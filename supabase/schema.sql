@@ -979,3 +979,95 @@ grant execute on function public.admin_live_matches() to authenticated;
 alter table public.profiles add column if not exists crown_on boolean not null default true;    -- #1: show the crown
 alter table public.profiles add column if not exists medal_skin boolean not null default false; -- #2/#3: wear silver/bronze
 grant update (crown_on, medal_skin) on public.profiles to authenticated;
+-- ---------- Games vs the computer (difficulty rewards) ----------
+-- EASY: practice, nothing is saved. MEDIUM: a win gives 5 gold + one Christmas pass win (no rank).
+-- HARD: exactly like an online game vs a player of your own rank: win = rank + 10 gold + pass win,
+-- loss (or quitting) = rank drops. The game runs on the player's computer, so the database only
+-- pays for games that lasted at least 4 minutes (a quit still counts as a hard loss).
+create table if not exists public.ai_games (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references public.profiles(id) on delete cascade,
+  level        text not null check (level in ('medium','hard')),
+  status       text not null default 'active' check (status in ('active','finished')),
+  my_score     int,
+  ai_score     int,
+  result       text,               -- win / loss / tie / short / quit
+  rank_change  int not null default 0,
+  gold         int not null default 0,
+  created_at   timestamptz not null default now(),
+  finished_at  timestamptz
+);
+alter table public.ai_games enable row level security;
+revoke all on public.ai_games from anon, authenticated;  -- only the functions below touch it
+
+create or replace function public._ai_finish(gid uuid, mine int, theirs int, quit boolean)
+returns json language plpgsql security definer set search_path = public as $$
+declare g ai_games; r int; amt int := 0; gold_won int := 0; res text; tier int; margin int;
+begin
+  select * into g from ai_games where id = gid for update;
+  if g.id is null or g.user_id <> auth.uid() then raise exception 'not allowed'; end if;
+  if g.status = 'active' then
+    mine := greatest(0, least(coalesce(mine, 0), 300));
+    theirs := greatest(0, least(coalesce(theirs, 0), 300));
+    if quit then res := 'quit';
+    elsif now() - g.created_at < interval '4 minutes' then res := 'short';
+    elsif mine > theirs then res := 'win';
+    elsif mine < theirs then res := 'loss';
+    else res := 'tie';
+    end if;
+    select rank into r from profiles where id = g.user_id for update;
+    if res = 'win' and g.level = 'medium' then
+      gold_won := 5;
+      update profiles set gold = gold + 5 where id = g.user_id;
+      tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+    elsif res = 'win' and g.level = 'hard' then
+      -- same as beating an online player with your own rank (see _settle)
+      margin := mine - theirs;
+      amt := greatest(1, round(r * least(0.10 + 0.05 * floor(margin / 7.0), 0.40)))::int;
+      gold_won := 10;
+      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 where id = g.user_id;
+      tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+    elsif g.level = 'hard' and res in ('loss', 'quit') then
+      margin := case when res = 'quit' then 0 else theirs - mine end;
+      amt := least(greatest(1, round(r * least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40)))::int, greatest(r - 1, 0));
+      update profiles set rank = rank - amt, losses = losses + 1 where id = g.user_id;
+      res := 'loss';
+    end if;
+    update ai_games set status = 'finished', my_score = mine, ai_score = theirs, result = res,
+      rank_change = amt, gold = gold_won, finished_at = now() where id = gid;
+  else
+    res := g.result; amt := g.rank_change; gold_won := g.gold;
+  end if;
+  return json_build_object('result', res, 'level', g.level, 'rank_change', amt, 'gold', gold_won,
+    'tier', tier, 'rank', (select rank from profiles where id = g.user_id));
+end $$;
+revoke execute on function public._ai_finish(uuid, int, int, boolean) from public, anon, authenticated;
+
+-- Start a medium/hard game. Any hard game you walked out of before counts as a loss now.
+create or replace function public.start_ai_game(level text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); old uuid; gid uuid;
+begin
+  if me is null then raise exception 'not allowed'; end if;
+  if level not in ('medium', 'hard') then raise exception 'BAD LEVEL'; end if;
+  if level = 'hard' and _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
+  for old in select id from ai_games where user_id = me and status = 'active' loop
+    perform _ai_finish(old, 0, 0, true);
+  end loop;
+  insert into ai_games (user_id, level) values (me, level) returning id into gid;
+  return gid;
+end $$;
+-- Game over: rewards (if it lasted long enough)
+create or replace function public.finish_ai_game(gid uuid, mine int, theirs int) returns json
+language plpgsql security definer set search_path = public as $$
+begin return _ai_finish(gid, mine, theirs, false); end $$;
+-- Quit / closed the tab: a hard game counts as a loss, a medium game gives nothing
+create or replace function public.concede_ai_game(gid uuid) returns json
+language plpgsql security definer set search_path = public as $$
+begin return _ai_finish(gid, 0, 0, true); end $$;
+revoke execute on function public.start_ai_game(text) from public, anon;
+revoke execute on function public.finish_ai_game(uuid, int, int) from public, anon;
+revoke execute on function public.concede_ai_game(uuid) from public, anon;
+grant execute on function public.start_ai_game(text) to authenticated;
+grant execute on function public.finish_ai_game(uuid, int, int) to authenticated;
+grant execute on function public.concede_ai_game(uuid) to authenticated;

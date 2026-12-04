@@ -34,6 +34,34 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
+**Kickoffs:** every half starts with a kickoff, and so does every possession after a score (touchdown try or field goal). The kicker runs up and boots it high to the middle of the end zone; the receiving team's returner catches it and runs it back while his teammates block. The receiving player steers the returner (WASD, Shift, E to dive); the kicking player steers one cover man (Q switches to the one closest to the ball, E = dive tackle) while the rest chase. Stay in the end zone (or let it go out the back) for a touchback at the 25. The kickoff is played in `startKickoff()` / `updateKickFlight()` in `src/game/engine.js`.
+
+**Weather wheel:** before the coin toss of every game a wheel spins and picks the weather (equal chance each), shown in the corner of the field all game:
+
+| Weather | What it does |
+|---|---|
+| CLEAR | nothing |
+| RAIN | slippery ball: 1.7× fumbles, throws 30% less accurate, everyone 4% slower, smaller kick green zone |
+| SNOW | snow on the field, everyone 10% slower, more fumbles |
+| WIND | passes and kicks drift with the wind (one direction all game, shown in MPH), smaller kick green zone |
+| FOG | you can only see the field near the ball |
+
+The numbers live in `WEATHER` in `src/game/engine.js`.
+
+**Play the computer:** PLAY → after 10 seconds without an opponent the queue asks if you want to play the computer (offline mode goes straight there). Pick a difficulty:
+
+| Level | The computer | Rewards |
+|---|---|---|
+| EASY | slower, sloppy throws, easy to tackle-break | none (practice) |
+| MEDIUM | the normal AI | win: +5 gold and one Christmas pass win, no rank change |
+| HARD | faster, accurate, tight coverage, wins most click battles | exactly like an online game against someone of your own rank: win = rank + 10 gold + pass win; lose **or quit** = rank drops |
+
+Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_game`, `concede_ai_game` and the `ai_games` table). Because the game runs on the player's computer, the database only pays for games that lasted at least 4 minutes; quitting a Hard game (or closing the tab, which is settled the next time you start one) is always a loss. Difficulty numbers are `AI_LEVELS` in `src/game/engine.js`.
+
+**Interceptions** happen in realistic spots: a defender undercutting the route, a ball that hangs in the air, a throw under pressure, a jump ball, or a tipped pass floating free. Roughly 8% of passes get picked.
+
+**Santa:** during the holidays (Nov 25 to Jan 10, the same as the menu snow) Santa and his sleigh fly over the stadium on the main menu every 25-45 seconds.
+
 **2-point tries:** after every touchdown the scoring team picks **KICK (+1)** or **GO FOR 2**. Going for 2 is one untimed play from the 3-yard line: reach the end zone for +2, anything else fails. If the defense takes it back the other way (interception or fumble return), the defense scores 2. The CPU goes for 2 late in the game when the score says it should.
 
 **Onside kicks:** in the **2nd half only**, after any score (touchdown, extra point/2-point try or field goal), the scoring team picks **KICK OFF** (the other team starts at their 25) or **ONSIDE KICK**. An onside kick works only about **1 in 20** times (`ONSIDE_CHANCE` in `src/game/engine.js`): the kicking team keeps the ball at their own 45. When it fails, the other team gets it at the kicking team's 45. Either way it takes 4 seconds off the clock. The CPU tries one when it's behind by 16 or less with under 75 seconds left.
@@ -46,7 +74,7 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.
 
-**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Practice games against the computer don't give gold. Spend gold in the shop.
+**Gold:** every online win gives you **10 gold**, shown in the top right of the main menu. Easy games against the computer don't give gold; Medium wins give 5 and Hard wins 10. Spend gold in the shop.
 
 **Shop & Inventory:** the **SHOP** and **INVENTORY** buttons are on the left side of the main menu. The shop sells the **Neon skin pack**: glowing, bright versions of all 9 basic colors. Each neon skin costs **20 gold**, or buy the whole **pack for 100 gold** (always 100, even if you already own some). In the inventory you pick your **team colors**: a jersey color and a helmet color (any jersey color plus gold and silver, or `=` to match the jersey), with a live preview. Neon skins you own appear in extra rows and work on both the jersey and the helmet; neon players glow on the field and on the menu's sideline. Your display name is still changed in **SETTINGS**.
 
@@ -82,7 +110,7 @@ Equip the ball, cape and Grinch skin in the **INVENTORY**. A ball skin shows for
 
 Warns and bans are announced in global chat, like "AcaciaBoat_ has warned Bob for 5 minutes." A player banned during a match finishes that game first. Quitting counts as a loss. If your opponent disconnects for 20+ seconds, you can claim the win.
 
-If nobody else is in the queue after 30 seconds, you can play a practice game against the computer (rank doesn't change).
+If nobody else is in the queue after 10 seconds, it asks if you want to play the computer (Easy, Medium or Hard, see above).
 
 ---
 

@@ -264,7 +264,7 @@ async function menuScreen() {
   }
   const chBtn = app.querySelector('[data-go=challenge]');
   if (chBtn) chBtn.onclick = () => challengeScreen();
-  app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : playAI());
+  app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : aiPickScreen());
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
@@ -1104,7 +1104,7 @@ async function adminSuggestions(list) {
 function queueScreen() {
   const started = Date.now();
   let stopped = false;
-  let poll = null, tick = null;
+  let poll = null, tick = null, declined = false;
   setScreen(`
     <div class="screen center black">
       <div class="queue">
@@ -1112,8 +1112,8 @@ function queueScreen() {
         <div class="elapsed">0:00</div>
         <p class="dim small">WAITING FOR ANOTHER PLAYER TO PRESS PLAY</p>
         <div class="ai-offer hidden">
-          <p class="small">NO ONE YET. KEEP WAITING OR PRACTICE AGAINST THE COMPUTER.</p>
-          <button class="btn ai">PLAY AI (PRACTICE · NO RANK)</button>
+          <p class="small">NO ONE YET. DO YOU WANT TO PLAY THE COMPUTER?</p>
+          <div class="row"><button class="btn ai">YES</button><button class="btn ghost keep">KEEP WAITING</button></div>
         </div>
         <button class="btn ghost cancel">CANCEL</button>
         <p class="err"></p>
@@ -1133,7 +1133,7 @@ function queueScreen() {
     const s = Math.floor((Date.now() - started) / 1000);
     const el = app.querySelector('.elapsed');
     if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (s >= 30) app.querySelector('.ai-offer')?.classList.remove('hidden');
+    if (s >= 10 && !declined) app.querySelector('.ai-offer')?.classList.remove('hidden');
   }, 250);
 
   const check = async () => {
@@ -1147,7 +1147,8 @@ function queueScreen() {
   poll = setInterval(check, 1500);
 
   app.querySelector('.cancel').onclick = () => { stop(); leave(); menuScreen(); };
-  app.querySelector('.ai').onclick = () => { stop(); leave(); playAI(); };
+  app.querySelector('.ai').onclick = () => { stop(); leave(); aiPickScreen(); };
+  app.querySelector('.keep').onclick = () => { declined = true; app.querySelector('.ai-offer').classList.add('hidden'); };
 }
 
 async function joinMatch(matchId) {
@@ -1172,7 +1173,57 @@ async function joinMatch(matchId) {
   current = () => { h.cleanup(); leftMatch(); };
 }
 
-async function playAI() {
+// Pick how hard the computer is. Rewards: easy none, medium 5 gold + a pass win (no rank),
+// hard = everything an online win gives (and an online loss takes).
+function aiPickScreen() {
+  const online = configured;
+  setScreen(`
+    <div class="screen center">
+      <div class="card ai-pick">
+        <h2>PLAY THE COMPUTER</h2>
+        <p class="dim small">PICK A DIFFICULTY</p>
+        <div class="ai-levels">
+          <button class="ai-level easy" data-lv="easy">
+            <b>EASY</b><span class="ai-stars">★☆☆</span>
+            <span>A SLOW, SLOPPY AI. EASY TO BEAT.</span>
+            <span class="ai-reward dim">NO REWARDS · PRACTICE</span>
+          </button>
+          <button class="ai-level medium" data-lv="medium">
+            <b>MEDIUM</b><span class="ai-stars">★★☆</span>
+            <span>A FAIR FIGHT.</span>
+            <span class="ai-reward">WIN: +5 GOLD + 1 CHRISTMAS PASS WIN<br><span class="dim">NO RANK CHANGE</span></span>
+          </button>
+          <button class="ai-level hard" data-lv="hard">
+            <b>HARD</b><span class="ai-stars">★★★</span>
+            <span>FAST, SMART AND ACCURATE. VERY TOUGH TO BEAT.</span>
+            <span class="ai-reward">SAME AS AN ONLINE GAME: WIN = RANK + 10 GOLD + PASS WIN<br><span class="warn">LOSE OR QUIT = RANK DROPS</span></span>
+          </button>
+        </div>
+        <p class="dim tiny">${online ? 'MEDIUM AND HARD ONLY PAY FOR GAMES THAT LAST AT LEAST 4 MINUTES.' : 'OFFLINE MODE: MEDIUM AND HARD GIVE NO REWARDS.'}</p>
+        <p class="err"></p>
+        <div class="row"><button class="btn ghost back">BACK</button></div>
+      </div>
+    </div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelectorAll('.ai-level').forEach((b) => b.addEventListener('click', async () => {
+    const lv = b.dataset.lv;
+    if (lv === 'hard' && online && !confirm('Hard AI is a ranked game: losing or quitting drops your rank. Play?')) return;
+    app.querySelectorAll('.ai-level').forEach((x) => { x.disabled = true; });
+    let gid = null;
+    if (online && lv !== 'easy') {
+      const { data, error } = await sb.rpc('start_ai_game', { level: lv });
+      if (error) {
+        app.querySelectorAll('.ai-level').forEach((x) => { x.disabled = false; });
+        app.querySelector('.err').textContent = /start_ai_game/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON AI REWARDS.' : error.message.toUpperCase();
+        return;
+      }
+      gid = data;
+    }
+    playAI(lv, gid);
+  }));
+}
+
+async function playAI(level = 'easy', gid = null) {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
@@ -1182,8 +1233,11 @@ async function playAI() {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
+    aiLevel: level,
+    aiGid: gid,
+    sb,
     me: meTeam,
-    opp: { id: 'cpu', name: 'CPU', color: cpuColor },
+    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; menuScreen(); },

@@ -57,13 +57,43 @@ const BATTLE_CLICK = 3;     // seconds of clicking
 const KICK_GREEN = 0.18;  // width of the green zone on the kick bar
 const ONSIDE_CHANCE = 0.05; // onside kicks (2nd half only) are recovered about 1 time in 20
 const TWO_PT_LOS = 97;      // 2-point tries are one play from the 3-yard line
+const KO_SPOT = 35;         // kickoffs are from the kicking team's 35
+const KICK_WIND = 0.35;     // kickoffs feel the wind less than passes (they're in the air longer)
+export const WHEEL_TIME = 5.2; // seconds the weather wheel spins before the coin toss
+
+// Weather (picked by the wheel at the start of every game). spd = everyone's speed,
+// fum = fumble chance, miss = how far throws miss, green = width of the kick bar's green zone.
+export const WEATHER = {
+  clear: { name: 'CLEAR', spd: 1, fum: 1, miss: 1, green: 1 },
+  rain: { name: 'RAIN', spd: 0.96, fum: 1.7, miss: 1.3, green: 0.9 },
+  snow: { name: 'SNOW', spd: 0.9, fum: 1.25, miss: 1.15, green: 0.9 },
+  wind: { name: 'WIND', spd: 1, fum: 1, miss: 1.1, green: 0.75 },
+  fog: { name: 'FOG', spd: 1, fum: 1, miss: 1, green: 1 },
+};
+export const WEATHER_ORDER = ['clear', 'rain', 'snow', 'wind', 'fog'];
+
+// Computer difficulty. spd = AI players' speed, miss = AI throw accuracy (higher = worse),
+// react = AI coverage reaction, click = AI clicks per second in ball battles,
+// brk = chance your runner breaks an AI tackle, kick = AI kicking accuracy bonus.
+export const AI_LEVELS = {
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0 },
+  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12 },
+};
 
 export class Game {
-  constructor({ teams, aiSide = null }) {
+  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null }) {
     this.teams = teams; // { A: {name, color}, B: {name, color} }
     this.aiSide = aiSide;
+    this.lv = AI_LEVELS[aiLevel] || AI_LEVELS.medium;
+    this.aiLevel = AI_LEVELS[aiLevel] ? aiLevel : 'medium';
+    // The weather wheel: picked now, revealed by the spinning wheel before the coin toss
+    this.weather = WEATHER[weather] ? weather : WEATHER_ORDER[Math.floor(Math.random() * WEATHER_ORDER.length)];
+    this.wx = WEATHER[this.weather];
+    // Wind blows one way all game (yards/s² on the ball, in team A's direction of attack)
+    this.wind = this.weather === 'wind' ? { x: (Math.random() < 0.5 ? -1 : 1) * rand(2.4, 3.6), y: rand(-0.8, 0.8) } : null;
     this.caller = 'A';
-    this.phase = 'toss_call';
+    this.phase = 'weather';
     this.phaseT = 0;
     this.half = 1;
     this.clock = HALF_SECONDS;
@@ -99,7 +129,13 @@ export class Game {
     this.conv = false;      // a 2-point try is being played
     this.convTeam = null;   // who is choosing: kick or go for 2
     this.kickTeam = null;   // who is choosing: kickoff or onside kick (2nd half)
+    this.ko = false;        // a kickoff (kick + return) is being played
+    this.ctrlKick = -1;     // kicking team player the human controls on a kickoff
+    this.koT = 0;
   }
+
+  // Wind along the field in the current offense's direction of attack
+  windX() { return this.wind ? this.wind.x * (this.offense === 'A' ? 1 : -1) : 0; }
 
   get defense() { return this.offense === 'A' ? 'B' : 'A'; }
   isAI(side) { return this.aiSide === side; }
@@ -130,6 +166,13 @@ export class Game {
       }
     }
     switch (this.phase) {
+      case 'weather':
+        // The weather wheel spins (drawn by the game screen), then the coin toss
+        if (this.phaseT > WHEEL_TIME) {
+          this.setPhase('toss_call');
+          this.banner(this.wx.name, this.weather === 'clear' ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME', 2.2);
+        }
+        break;
       case 'toss_call': {
         const calls = [...inp[this.caller].intents];
         if (this.isAI(this.caller) && this.phaseT > 1) calls.push({ type: 'call', v: Math.random() < 0.5 ? 'heads' : 'tails' });
@@ -154,10 +197,9 @@ export class Game {
         if (this.isAI(w) && this.phaseT > 1.2) choice = Math.random() < 0.5 ? 'offense' : 'defense';
         if (choice === 'offense' || choice === 'defense') {
           this.firstOffense = choice === 'offense' ? w : this.other(w);
-          this.offense = this.firstOffense;
-          this.startPossession(25);
-          this.banner(`${this.teams[this.offense].name.toUpperCase()} BALL`, 'KICKOFF: BALL AT THE 25');
-          this.enterPresnap();
+          // The team that starts on offense receives the opening kickoff
+          this.startKickoff(this.other(this.firstOffense));
+          this.banner('KICKOFF', `${this.teams[this.other(this.firstOffense)].name.toUpperCase()} KICKS TO ${this.teams[this.firstOffense].name.toUpperCase()}`, 1.6);
         }
         break;
       }
@@ -234,10 +276,9 @@ export class Game {
           this.clock = HALF_SECONDS;
           this.runClock = false;
           this.timeouts = { A: TIMEOUTS, B: TIMEOUTS };
-          this.offense = this.other(this.firstOffense);
-          this.startPossession(25);
-          this.banner('2ND HALF', `${this.teams[this.offense].name.toUpperCase()} BALL`);
-          this.enterPresnap();
+          // The other team receives to start the 2nd half
+          this.startKickoff(this.firstOffense);
+          this.banner('2ND HALF', `${this.teams[this.other(this.firstOffense)].name.toUpperCase()} RECEIVES THE KICKOFF`, 1.8);
         }
         break;
       default:
@@ -257,6 +298,8 @@ export class Game {
   enterPresnap() {
     this.setPhase('presnap');
     this.ret = false;
+    this.ko = false;
+    this.ctrlKick = -1;
     this.battle = null;
     this.kick = null;
     this.playClock = PLAY_CLOCK;
@@ -412,7 +455,8 @@ export class Game {
         const d = P[i];
         if (d.stun > 0 || d.eng >= 0) continue;
         if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
-          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : 0.09);
+          const vsAI = this.isAI(this.defense) && !this.isAI(this.offense);
+          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : vsAI ? this.lv.brk : 0.09);
           if (Math.random() < breakChance) {
             d.stun = 0.9;
             this.banner('BROKEN TACKLE!', '', 0.9);
@@ -423,7 +467,8 @@ export class Game {
           const hit = Math.hypot(d.vx - carrier.vx, d.vy - carrier.vy);
           const sack = b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX && !this.fumbled;
           let pf = 0.02 +Math.max(0, hit - 7) * 0.008 + (d.dive > 0 ? 0.025 : 0) + (sack ? 0.03 : 0);
-          if (carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08)) return this.fumble(carrier, d);
+          pf *= this.wx.fum; // wet or frozen balls are harder to hold on to
+          if (carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08 * this.wx.fum)) return this.fumble(carrier, d);
           this.fallTogether(carrier, d);
           return this.endPlay({ type: 'tackle', x: carrier.x, sack });
         }
@@ -432,6 +477,7 @@ export class Game {
       b.ft += dt;
       b.x += b.vx * dt; b.y += b.vy * dt;
       b.vz -= GRAVITY * dt; b.h += b.vz * dt;
+      if (this.wind) { b.vx += this.windX() * dt; b.vy += this.wind.y * dt; this.aimPoint(); } // the wind pushes it off course
       if (this.airCatch()) return;
       if (b.h <= 0) return this.passHitsGround();
     } else if (loose) {
@@ -508,14 +554,24 @@ export class Game {
       if (R.jump > 0) pc += 0.15;
       if (P[fight].jump > 0) pc -= 0.1;
       if (Math.random() < pc) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.brokenUp ? 'CAUGHT THE DEFLECTION!' : 'CATCH!'); return true; }
-      if (Math.random() < (P[fight].jump > 0 ? 0.1 : 0.04)) { this.startReturn(fight); return true; }
+      // Picks happen when the throw gives the defender a chance: he's undercutting the route
+      // (between the QB and the receiver), the ball hangs in the air, or the QB threw under pressure
+      const F = P[fight];
+      let pick = 0.04;
+      if (F.x < R.x - 0.3) pick += 0.05;
+      if (b.T > 1.6) pick += 0.03;
+      if (b.rushed) pick += 0.04;
+      if (F.jump > 0) pick += 0.06;
+      if (Math.random() < pick) { this.startReturn(fight); return true; }
       this.breakUp(rec, fight);
       return false;
     }
     // Only a defender can get a hand on it. Linemen near the QB never pick it off.
     const D = P[def];
-    let pi = b.ft < 0.4 ? 0 : D.role === 'CB' || D.role === 'S' ? 0.08 : D.role === 'LB' ? 0.05 : 0.02;
+    let pi = b.ft < 0.4 ? 0 : D.role === 'CB' || D.role === 'S' ? 0.09 : D.role === 'LB' ? 0.055 : 0.02;
     if (pi && D.jump > 0) pi += 0.06;
+    if (pi && this.brokenUp) pi += 0.08; // a tipped ball floating free is easy to pick off
+    if (pi && b.rushed) pi += 0.04;
     if (Math.random() < pi) { this.startReturn(def); return true; }
     b.tried[def] = Infinity; // it sails just past his hands
     return false;
@@ -647,7 +703,8 @@ export class Game {
     const t = this.throwTarget(power, dy);
     // Nobody is perfectly accurate: long throws and throws under pressure miss by more
     const rushed = this.players.slice(7).some((p) => p.stun <= 0 && dist(p, qb) < 3); // 7-13 = defense
-    const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * Math.sqrt(Math.random());
+    const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1);
+    const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * skill * Math.sqrt(Math.random());
     const ang = Math.random() * Math.PI * 2;
     t.x = clamp(t.x + Math.cos(ang) * miss, 0.5, FIELD_W - 0.5);
     t.y += Math.sin(ang) * miss; // may sail out of bounds
@@ -657,7 +714,7 @@ export class Game {
     const T = 0.2 + len / 24;
     const vz = (CATCH_H - RELEASE_H + 0.5 * GRAVITY * T * T) / T;
     this.ball = { st: 'air', c: -1, x: qb.x, y: qb.y, h: RELEASE_H, vx: (t.x - qb.x) / T, vy: (t.y - qb.y) / T, vz,
-      tx: t.x, ty: t.y, ft: 0, T, tried: {} };
+      tx: t.x, ty: t.y, ft: 0, T, tried: {}, rushed };
     this.brokenUp = false;
     this.aim = null;
     this.thrown = true;
@@ -676,7 +733,7 @@ export class Game {
   // 3-second countdown, then 3 seconds of clicking. Most clicks wins:
   // offense = catch, defense = interception, tie = incomplete.
   startBattle(rec, def) {
-    this.battle = { rec, def, t: 0, n: { O: 0, D: 0 }, ai: 0, aiRate: rand(5.2, 7.2) };
+    this.battle = { rec, def, t: 0, n: { O: 0, D: 0 }, ai: 0, aiRate: rand(this.lv.click[0], this.lv.click[1]) };
     this.setPhase('battle');
     for (const p of this.players) { p.vx = 0; p.vy = 0; }
     this.ball.h = 2.2;
@@ -722,9 +779,17 @@ export class Game {
   }
 
   updateReturn(dt, inp) {
+    if (this.ko && this.ball.st !== 'held') return this.updateKickFlight(dt, inp);
     const O = this.offense, D = this.defense;
     const P = this.players, b = this.ball;
     const dIn = inp[D];
+    const oIn = inp[O];
+    const kHuman = this.ko && !this.isAI(O); // kicking team chasing the returner
+    if (kHuman) {
+      for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
+      if (this.ctrlKick < 0) this.cycleKick();
+      for (const it of oIn.intents) if (it.type === 'e' && this.ctrlKick >= 0) this.startDive(P[this.ctrlKick], oIn.keys || {}, -1, P[b.c]);
+    }
     if (!this.conv) this.clock = Math.max(0, this.clock - dt);
     this.liveT += dt;
     this.sprinting = { A: false, B: false };
@@ -757,9 +822,17 @@ export class Game {
         const dx = carrier.x - best.x, dy = carrier.y - best.y, m = Math.hypot(dx, dy) || 1;
         this.seek(p, best.x + (dx / m) * 0.7, best.y + (dy / m) * 0.7, 1, dt);
         if (p.blkCd <= 0 && dist(p, best) < 0.9) { best.blk = 0.6; p.blkCd = 1.8; }
+      } else if (kHuman && i === this.ctrlKick) {
+        // The kicking team's player you steer to make the tackle
+        const k = this.keysDir(oIn.keys || {});
+        const base = p.spd;
+        p.spd = HUMAN_DEF_SPEED;
+        this.humanSteer(p, O, k.x, k.y, p.blk > 0 ? 0.25 : 1, oIn.keys || {}, dt);
+        p.spd = base;
       } else {
         // Offense has to turn around and chase, so it is a touch slower than usual
-        this.pursue(p, carrier, dt, p.blk > 0 ? 0.25 : 0.95);
+        // (on a kickoff the cover team is already running downfield at full speed)
+        this.pursue(p, carrier, dt, p.blk > 0 ? 0.25 : this.ko ? 1 : 0.95);
       }
     }
     for (const p of P) {
@@ -775,8 +848,8 @@ export class Game {
     for (let i = 0; i < 7; i++) {
       const o = P[i];
       if (o.stun > 0 || o.blk > 0) continue;
-      if (dist(o, carrier) < 0.85) {
-        if (Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
+      if (dist(o, carrier) < (o.dive > 0 ? 1.5 : 0.85)) {
+        if (!(o.dive > 0) && Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
         this.fallTogether(carrier, o);
         return this.endPlay({ type: 'retdown', x: carrier.x });
       }
@@ -787,7 +860,11 @@ export class Game {
   steer(p, dx, dy, mul, dt, accel = 9) {
     const m = Math.hypot(dx, dy);
     let tvx = 0, tvy = 0;
-    if (m > 0.001 && mul > 0) { const s = this.topSpeed(p) * mul; tvx = (dx / m) * s; tvy = (dy / m) * s; }
+    if (m > 0.001 && mul > 0) {
+      let s = this.topSpeed(p) * mul * this.wx.spd;
+      if (this.aiSide && this.isAI(p.team === 'O' ? this.offense : this.defense)) s *= this.lv.spd;
+      tvx = (dx / m) * s; tvy = (dy / m) * s;
+    }
     const k = Math.min(1, dt * accel);
     p.vx += (tvx - p.vx) * k;
     p.vy += (tvy - p.vy) * k;
@@ -1086,6 +1163,7 @@ export class Game {
       else p.cov = { kind: 'hook', react: rand(3, 6) };
     }
     P[13].cov = { kind: 'deep', react: rand(2.5, 4.5) };
+    if (this.isAI(this.defense)) for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= this.lv.react;
     for (let j = 7; j < 14; j++) { P[j].gx = P[j].x; P[j].gy = P[j].y; P[j].breakDelay = rand(0.1, 0.45); }
   }
 
@@ -1232,7 +1310,7 @@ export class Game {
     if (!best) return;
     if (best.open < 1.6 && t < 3.4 && !pressured) return;
     const power = clamp((best.fx - qb.x - 4) / MAX_THROW, 0.06, 1);
-    const miss = 0.6 + Math.abs(best.fx - qb.x) * 0.05;
+    const miss = (0.6 + Math.abs(best.fx - qb.x) * 0.05) * this.lv.miss;
     this.throwBall(clamp(power + rand(-miss, miss) / MAX_THROW, 0.06, 1), best.fy - qb.y + rand(-miss, miss));
   }
 
@@ -1277,7 +1355,8 @@ export class Game {
     this.enterPresnap(); // lines the teams up at the spot
     const d = Math.round(100 - this.los + 17);
     const spd = 0.55 + Math.max(0, d - 18) * 0.035; // bar crossings per second
-    this.kick = { id: ++this.kickId, kind, side, dist: d, spd: r2(spd), g0: 0.5 - KICK_GREEN / 2, g1: 0.5 + KICK_GREEN / 2, aiAt: rand(0.9, 1.6) };
+    const green = KICK_GREEN * this.wx.green; // wind and bad weather shrink the green zone
+    this.kick = { id: ++this.kickId, kind, side, dist: d, spd: r2(spd), g0: r2(0.5 - green / 2), g1: r2(0.5 + green / 2), aiAt: rand(0.9, 1.6) };
     this.setPhase('kick');
   }
 
@@ -1286,7 +1365,7 @@ export class Game {
     let pos = null;
     if (this.isAI(k.side)) {
       if (this.phaseT >= k.aiAt) {
-        const p = k.kind === 'pat' ? 0.95 : clamp(1.02 - (k.dist - 18) * 0.017, 0.2, 0.97);
+        const p = clamp((k.kind === 'pat' ? 0.95 : clamp(1.02 - (k.dist - 18) * 0.017, 0.2, 0.97)) + this.lv.kick, 0.05, 0.99);
         pos = Math.random() < p ? rand(k.g0 + 0.01, k.g1 - 0.01) : (Math.random() < 0.5 ? rand(0, k.g0 - 0.02) : rand(k.g1 + 0.02, 1));
       }
     } else {
@@ -1354,6 +1433,8 @@ export class Game {
     this.deadHold = 1.8;
     this.next = { kind: 'same' };
     this.ret = false;
+    this.ko = false;
+    this.ctrlKick = -1;
     this.battle = null;
     // Clock keeps running only after an in-bounds tackle with no change of possession
     this.runClock = r.type === 'tackle' && r.x > 10;
@@ -1368,11 +1449,21 @@ export class Game {
         break;
       case 'pick6':
         this.score[D] += 6;
-        this.banner(this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
+        this.banner(this.retKind === 'ko' ? 'KICK RETURN TOUCHDOWN!' : this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: D };
         break;
       case 'retdown': {
+        if (this.retKind === 'ko') {
+          // Kickoff return: the receiving team starts where the returner went down (touchback = their 25)
+          const tb = r.x >= 110;
+          const spot = tb ? 25 : clamp(Math.round(110 - r.x), 1, 99);
+          const where = spot < 50 ? `OWN ${spot}` : spot === 50 ? 'MIDFIELD' : `OPP ${100 - spot}`;
+          this.banner(tb ? 'TOUCHBACK' : 'KICK RETURN', `${this.teams[D].name.toUpperCase()} BALL · ${where}`, 2);
+          this.deadHold = 2;
+          this.next = { kind: 'possession', team: D, los: spot };
+          break;
+        }
         // Interception / fumble returned to here: defense takes over, now attacking the other way
         const recv = r.x >= 110 ? 20 : clamp(Math.round((110 - r.x) * 2) / 2, 1, 99);
         const yds = Math.max(0, Math.round(this.lineX - r.x));
@@ -1468,6 +1559,126 @@ export class Game {
     this.next = { kind: 'possession', team: D, los: 25, kickoff: O };
   }
 
+  // Kickoff: the kicker kicks it to the middle of the end zone and the receiving team returns it.
+  // Played in the kicking team's direction (they're "offense" until the return ends).
+  startKickoff(K) {
+    this.offense = K;
+    this.conv = false;
+    this.startPossession(KO_SPOT);
+    this.enterPresnap();
+    this.ko = true;
+    this.ret = true;
+    this.retKind = 'ko';
+    this.runClock = false;
+    const L = this.lineX, P = this.players;
+    // kicking team: the kicker behind the ball, five cover men spread across the line
+    P[0].role = 'K'; P[0].x = L - 7; P[0].y = CY; P[0].spd = 6.4;
+    const lanes = [4, 13, 22, 31.3, 40.3, 49.3];
+    for (let i = 1; i < 7; i++) Object.assign(P[i], { role: 'KC', x: L - 1, y: lanes[i - 1], spd: 7.0 });
+    // receiving team: two lines of blockers and the returner deep in the end zone
+    const wall = [[84, 10], [84, 43.3], [78, 19], [78, 34.3], [94, 22], [94, 31.3]];
+    for (let j = 0; j < 6; j++) Object.assign(P[7 + j], { role: 'KR', x: wall[j][0], y: wall[j][1], spd: 6.6 });
+    Object.assign(P[13], { role: 'KR', x: 114, y: CY, spd: 7.4 });
+    for (const p of P) { p.route = null; p.cov = null; p.blitz = false; p.assign = null; }
+    this.ball = { st: 'tee', c: -1, x: L, y: CY, h: 0.25 };
+    this.koT = 0;
+    this.ctrlKick = -1;
+    this.ctrlDef = this.isAI(this.defense) ? -1 : 13; // the returner is yours
+    this.playType = 'ko';
+    this.thrown = true;
+    this.setPhase('live');
+    this.liveT = 0;
+  }
+
+  // Kicking team human: Q = the cover man closest to the ball (again = the next closest)
+  cycleKick() {
+    const P = this.players, b = this.ball;
+    const order = [1, 2, 3, 4, 5, 6, 0].filter((i) => P[i].stun <= 0).sort((a, c) => dist(P[a], b) - dist(P[c], b));
+    if (!order.length) return;
+    const at = order.indexOf(this.ctrlKick);
+    this.ctrlKick = at < 0 || order[0] !== this.ctrlKick ? order[0] : order[(at + 1) % order.length];
+  }
+
+  // Run-up, kick and the ball in the air until the returner has it
+  updateKickFlight(dt, inp) {
+    const P = this.players, b = this.ball, L = this.lineX;
+    const O = this.offense, D = this.defense;
+    const oIn = inp[O];
+    this.koT += dt;
+    this.liveT += dt;
+    this.sprinting = { A: false, B: false };
+    const kHuman = !this.isAI(O);
+    const R = P[13];
+    if (b.st === 'tee') {
+      // The kicker runs up to the ball; the cover team starts with him
+      this.seek(P[0], L, CY, 0.95, dt);
+      for (let i = 1; i < 7; i++) this.steer(P[i], 1, 0, this.koT > 0.5 ? 0.45 : 0, dt);
+      for (let j = 7; j < 14; j++) this.steer(P[j], 0, 0, 0, dt);
+      if (this.koT > 0.8 && (dist(P[0], b) < 0.8 || this.koT > 1.6)) {
+        // Boom: aimed at the middle of the end zone, high and long
+        const tx = 115 + rand(-1.5, 1.5), ty = CY + rand(-3, 3), T = rand(3.0, 3.4), h0 = 0.25;
+        this.ball = { st: 'air', c: -1, x: L, y: CY, h: h0, vx: (tx - L) / T, vy: (ty - CY) / T,
+          vz: (CATCH_H - h0 + 0.5 * GRAVITY * T * T) / T, tx, ty, ft: 0, T, tried: {} };
+        if (kHuman) this.ctrlKick = 3; // start on a cover man in the middle of the field
+      }
+    } else {
+      if (kHuman) for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
+      // Ball in flight (or rolling after it lands)
+      if (b.st === 'air') {
+        b.ft += dt;
+        b.vz -= GRAVITY * dt;
+        if (this.wind) { b.vx += this.windX() * KICK_WIND * dt; b.vy += this.wind.y * KICK_WIND * dt; }
+        b.x += b.vx * dt; b.y += b.vy * dt; b.h += b.vz * dt;
+        this.aimPoint();
+        if (b.vz < 0 && b.h <= CATCH_H + 0.3 && Math.hypot(R.x - b.x, R.y - b.y) < 1.6) return this.koCatch();
+        if (b.h <= 0) { b.st = 'roll'; b.h = 0; b.vz = Math.abs(b.vz) * 0.35; }
+      } else {
+        this.ballPhysics(dt);
+        if (b.h < 0.9 && Math.hypot(R.x - b.x, R.y - b.y) < 0.8) return this.koCatch();
+      }
+      // Out the back of the end zone: touchback. Out the side: their ball where it went out.
+      if (b.x > FIELD_W) return this.endPlay({ type: 'retdown', x: 115 });
+      if (b.y < 0 || b.y > FIELD_H) return this.endPlay({ type: 'retdown', x: clamp(b.x, 11, 115), oob: true });
+      const land = b.st === 'air' ? { x: b.tx, y: b.ty } : { x: b.x + b.vx * 0.3, y: b.y + b.vy * 0.3 };
+      // Kicker trails as the safety; the cover team sprints down in its lanes, closing on the ball
+      this.seek(P[0], Math.min(land.x - 30, L + 22), CY, 0.8, dt);
+      for (let i = 1; i < 7; i++) {
+        const p = P[i];
+        if (kHuman && i === this.ctrlKick) {
+          const k = this.keysDir(oIn.keys || {});
+          const base = p.spd; p.spd = HUMAN_DEF_SPEED;
+          this.humanSteer(p, O, k.x, k.y, 1, oIn.keys || {}, dt);
+          p.spd = base;
+          continue;
+        }
+        const lane = p.y + (land.y - p.y) * Math.min(1, b.ft / 6);
+        this.seek(p, Math.min(land.x - 3, 109), lane, 1, dt);
+      }
+      // Blockers drop back in front of the returner; the returner goes to the ball
+      for (let j = 7; j < 13; j++) {
+        const p = P[j];
+        const depth = j < 9 ? 24 : j < 11 ? 30 : 17;
+        this.seek(p, land.x - depth, p.y + (land.y - p.y) * 0.15, 0.85, dt);
+      }
+      this.seek(R, land.x, land.y, 1, dt);
+    }
+    for (const p of P) {
+      p.x = clamp(p.x + p.vx * dt, 0.3, FIELD_W - 0.3);
+      p.y = clamp(p.y + p.vy * dt, 0.4, FIELD_H - 0.4);
+    }
+    this.separate(-1);
+  }
+
+  // The returner has it: now it plays like any return
+  koCatch() {
+    const P = this.players, R = P[13];
+    this.ball = { st: 'held', c: 13, x: R.x, y: R.y, h: 0.9 };
+    for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
+    if (!this.isAI(this.defense)) this.ctrlDef = 13;
+    if (!this.isAI(this.offense)) { this.ctrlKick = -1; this.cycleKick(); }
+    this.banner('KICK RETURN!', R.x >= 110 && !this.isAI(this.defense) ? 'STAY IN THE END ZONE FOR A TOUCHBACK' : '', 1.1);
+  }
+
   aiKickoff(side) {
     const behind = this.score[this.other(side)] - this.score[side];
     return behind > 0 && behind <= 16 && this.clock < 75 ? 'onside' : 'kick';
@@ -1478,9 +1689,9 @@ export class Game {
     this.runClock = false;
     this.deadHold = 2.4;
     if (!onside) {
-      this.next = { kind: 'possession', team: other, los: 25 };
-      this.banner('KICKOFF', `${this.teams[other].name.toUpperCase()} BALL AT THE 25`, 1.8);
-      this.deadHold = 1.6;
+      this.startKickoff(side);
+      this.banner('KICKOFF', `${this.teams[side].name.toUpperCase()} KICKS TO ${this.teams[other].name.toUpperCase()}`, 1.4);
+      return;
     } else if (Math.random() < ONSIDE_CHANCE) {
       // Recovered! The kicking team keeps it about 10 yards downfield (their own 45)
       this.clock = Math.max(0, this.clock - 4);
@@ -1510,6 +1721,12 @@ export class Game {
       this.ctrlDef = -1;
       this.runClock = false;
       return this.setPhase('kickoff');
+    }
+    if (this.next && this.next.kind === 'possession' && this.next.kickoff && this.clock > 0) {
+      // 1st half, after a score: kick off
+      const k = this.next.kickoff;
+      this.next = null;
+      return this.startKickoff(k);
     }
     if (this.next && this.next.kind === 'possession') {
       this.offense = this.next.team;
@@ -1555,6 +1772,11 @@ export class Game {
       toss: { ...this.toss, caller: this.caller },
       cd: this.ctrlDef,
       cv: this.conv ? 1 : 0, // 2-point try in progress
+      ko: this.ko ? 1 : 0,   // kickoff in progress
+      kc: this.ko ? this.ctrlKick : -1, // kicking team player the human steers
+      wx: this.weather,
+      wd: this.wind ? r2(this.windX()) : 0,
+      lv: this.aiSide ? this.aiLevel : null,
       ct: this.phase === 'convert' ? this.convTeam : this.phase === 'kickoff' ? this.kickTeam : null, // who is choosing
       lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
       aim: this.aim,

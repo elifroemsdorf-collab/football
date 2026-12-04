@@ -1,5 +1,5 @@
 // Runs one game: local vs AI, or online (host simulates, guest mirrors).
-import { Game } from './engine.js';
+import { Game, WEATHER, WEATHER_ORDER, WHEEL_TIME } from './engine.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
@@ -11,11 +11,25 @@ import { mountTouchControls, isTouchDevice } from './touch.js';
 const SEND_MS = 70;      // host → guest state rate (~14/s)
 const HEARTBEAT_MS = 5000;
 
+// What each weather does (shown when the wheel stops)
+const WEATHER_INFO = {
+  clear: 'NO EFFECTS. PERFECT DAY FOR FOOTBALL!',
+  rain: 'SLIPPERY BALL: MORE FUMBLES, LESS ACCURATE THROWS AND A LITTLE SLOWER.',
+  snow: 'SNOW ON THE FIELD: EVERYONE IS SLOWER AND THE BALL IS HARDER TO HOLD.',
+  wind: 'PASSES AND KICKS DRIFT WITH THE WIND. SMALLER GREEN ZONE ON KICKS.',
+  fog: 'THICK FOG: YOU CAN ONLY SEE THE FIELD CLOSE TO THE BALL.',
+};
+const WHEEL_COLORS = { clear: '#f6c445', rain: '#3b7ddd', snow: '#dfeaff', wind: '#4fb98f', fog: '#8f98a3' };
+const LEVEL_TAG = { easy: 'VS AI · EASY · PRACTICE, NO REWARDS', medium: 'VS AI · MEDIUM · WIN = 5 GOLD + PASS WIN', hard: 'VS AI · HARD · RANKED REWARDS' };
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function startMatch(root, opts) {
   const { mode, sb, matchId, onExit } = opts;
   const online = mode === 'pvp';
+  const level = opts.aiLevel || 'easy';
+  const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
+  const aiRanked = !!aiGid && level === 'hard';           // quitting a hard game = a loss
   const isHost = !online || opts.isHost;
   const me = opts.me, opp = opts.opp;
   const mySide = isHost ? 'A' : 'B';
@@ -38,7 +52,7 @@ export function startMatch(root, opts) {
         <div class="watching hidden">ADMIN WATCHING</div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${!online ? 'PRACTICE VS AI · NO RANK CHANGE' : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           <button class="btn small quit">QUIT</button>
@@ -97,7 +111,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online ? null : 'B' });
+    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level });
     snap = game.snapshot();
   }
 
@@ -199,11 +213,14 @@ export function startMatch(root, opts) {
     if (!quitArmed) {
       quitArmed = true;
       const again = touch ? 'TAP AGAIN' : 'CLICK AGAIN';
-      quitBtn.textContent = online ? `${again}: QUIT = LOSS` : `${again} TO QUIT`;
+      quitBtn.textContent = online || aiRanked ? `${again}: QUIT = LOSS` : `${again} TO QUIT`;
       setTimeout(() => { quitArmed = false; if (!ended) quitBtn.textContent = 'QUIT'; }, 3000);
       return;
     }
-    if (!online) return exit();
+    if (!online) {
+      if (aiGid) { ended = true; await sb.rpc('concede_ai_game', { gid: aiGid }).then(() => {}, () => {}); }
+      return exit();
+    }
     ended = true;
     send('quit', 1);
     await sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
@@ -215,23 +232,25 @@ export function startMatch(root, opts) {
   let token = null;
   const refreshToken = () => sb && sb.auth.getSession().then(({ data }) => { token = data?.session?.access_token || token; }, () => {});
   function abandon() {
-    if (!online || ended) return;
+    if ((!online && !aiGid) || ended) return;
     ended = true;
-    send('quit', 1);
+    if (online) send('quit', 1);
+    const fn = online ? 'concede_match' : 'concede_ai_game';
+    const args = online ? { mid: matchId } : { gid: aiGid };
     // keepalive lets the request finish even while the page is closing
     if (token && supabaseUrl && supabaseKey) {
       try {
-        fetch(`${supabaseUrl}/rest/v1/rpc/concede_match`, {
+        fetch(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
           method: 'POST', keepalive: true,
           headers: { apikey: supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mid: matchId }),
+          body: JSON.stringify(args),
         }).catch(() => {});
         return;
       } catch (_) { /* fall back below */ }
     }
-    sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
+    sb.rpc(fn, args).then(() => {}, () => {});
   }
-  if (online) {
+  if (online || aiGid) {
     refreshToken();
     timers.push(setInterval(refreshToken, 60000));
     window.addEventListener('pagehide', abandon);
@@ -239,6 +258,7 @@ export function startMatch(root, opts) {
 
   // ------------------------------------------------------------ overlay
   let overlayKey = '';
+  let wheelStart = 0;
   function setOverlay(key, html, bind) {
     if (key === overlayKey) return;
     overlayKey = key;
@@ -257,6 +277,30 @@ export function startMatch(root, opts) {
     if (!s) return setOverlay('none', '');
     const name = (side) => esc(s.t[side].name);
     switch (s.ph) {
+      case 'weather': {
+        if (overlayKey !== 'wheel') wheelStart = performance.now() / 1000 - (s.pt || 0);
+        setOverlay('wheel', `<div class="panel wheel-panel"><h2>WEATHER WHEEL</h2>
+          <div class="wheel-box"><div class="wheel-pointer"></div>
+            <div class="wheel" style="background:conic-gradient(${WEATHER_ORDER.map((k, i) => `${WHEEL_COLORS[k]} ${i * 72}deg ${(i + 1) * 72}deg`).join(',')})">
+              ${WEATHER_ORDER.map((k, i) => `<span class="wheel-label ${k}" style="transform:rotate(${i * 72 + 36}deg) translateY(-62px)">${WEATHER[k].name}</span>`).join('')}
+            </div><div class="wheel-hub"></div></div>
+          <p class="wheel-result hi">SPINNING...</p><p class="dim small wheel-info">&nbsp;</p></div>`);
+        // Spin and slow down so the picked weather stops under the pointer
+        const el = overlay.querySelector('.wheel');
+        const spin = WHEEL_TIME - 1.1;
+        const u = Math.min(1, (performance.now() / 1000 - wheelStart) / spin);
+        const ease = 1 - Math.pow(1 - u, 3);
+        const i = Math.max(0, WEATHER_ORDER.indexOf(s.wx));
+        const final = 360 * 5 + (360 - (i * 72 + 36));
+        if (el) el.style.transform = `rotate(${final * ease}deg)`;
+        if (u >= 1 && !overlay.querySelector('.wheel-result.done')) {
+          const r = overlay.querySelector('.wheel-result');
+          r.textContent = `${WEATHER[s.wx].name}!`;
+          r.classList.add('done');
+          overlay.querySelector('.wheel-info').textContent = WEATHER_INFO[s.wx] || '';
+        }
+        return;
+      }
       case 'toss_call':
         if (s.toss.caller === mySide) {
           return setOverlay('call-me', `<div class="panel"><h2>COIN TOSS</h2><p>CALL IT!</p>
@@ -319,6 +363,12 @@ export function startMatch(root, opts) {
     finalizing = true;
     if (!online) {
       const mine = s.s.A, theirs = s.s.B;
+      if (aiGid) {
+        setOverlay('final-wait', `<div class="panel"><h2>FINAL</h2><p>${mine} - ${theirs}</p><p class="dim">SAVING REWARDS...</p></div>`);
+        const { data, error } = await sb.rpc('finish_ai_game', { gid: aiGid, mine, theirs });
+        showResult({ local: true, mine, theirs, ai: error ? { error: error.message } : data });
+        return;
+      }
       showResult({ local: true, mine, theirs });
       return;
     }
@@ -339,7 +389,21 @@ export function startMatch(root, opts) {
     let title, lines = [];
     if (res && res.local) {
       title = res.mine > res.theirs ? 'YOU WIN!' : res.mine < res.theirs ? 'YOU LOSE' : 'TIE GAME';
-      lines.push(`${res.mine} - ${res.theirs}`, 'PRACTICE GAME · RANK UNCHANGED');
+      lines.push(`${res.mine} - ${res.theirs}`);
+      const a = res.ai;
+      if (!a) lines.push(level === 'easy' ? 'EASY AI · PRACTICE, NO REWARDS' : 'OFFLINE · REWARDS NEED ONLINE MODE');
+      else if (a.error) lines.push('COULD NOT SAVE REWARDS: ' + String(a.error).toUpperCase());
+      else if (a.result === 'short') lines.push('NO REWARDS: THE GAME WAS TOO SHORT');
+      else if (a.level === 'medium') {
+        if (a.result === 'win') { lines.push(`+${a.gold} GOLD`); if (a.tier) lines.push(`CHRISTMAS PASS · TIER ${a.tier}`); }
+        else lines.push('MEDIUM AI · WIN TO EARN 5 GOLD + A PASS WIN');
+      } else {
+        if (a.result === 'win') { lines.push(`+${formatRank(a.rank_change)} RANK`, `+${a.gold} GOLD`); if (a.tier) lines.push(`CHRISTMAS PASS · TIER ${a.tier}`); }
+        else if (a.result === 'loss') lines.push(a.rank_change ? `-${formatRank(a.rank_change)} RANK` : 'RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
+        else lines.push('NO RANK CHANGE');
+        if (a.rank != null) { lines.push(`YOUR RANK: ${formatRank(a.rank)}`); me.rank = a.rank; }
+      }
+      if (opts.onReward && a && !a.error) opts.onReward(a);
     } else if (res) {
       const myId = me.id;
       const myScore = myId === res.p1 ? res.p1_score : res.p2_score;

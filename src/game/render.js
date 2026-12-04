@@ -1,7 +1,7 @@
 import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
-import { FIELD_H } from './engine.js';
+import { FIELD_H, WEATHER } from './engine.js';
 
 export const W = 960;
 export const H = 540;
@@ -117,7 +117,7 @@ export class Renderer {
       // Line of scrimmage and first-down line
       this.vline(s.lx, '#3fa9ff', 3);
       const fd = s.lx + s.tg;
-      if (fd < 110 && s.ph !== 'kick' && !s.kk) this.vline(fd, '#ffe14d', 3);
+      if (fd < 110 && s.ph !== 'kick' && !s.kk && !s.ko) this.vline(fd, '#ffe14d', 3);
 
       // Routes (offense only, before the snap)
       if (s.rt && iAmOffense && s.ph === 'presnap') {
@@ -155,6 +155,10 @@ export class Renderer {
         const p = this.playerScreen(s.cd);
         this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
       }
+      if (s.ko && s.kc >= 0 && this.disp[s.kc]) {
+        const p = this.playerScreen(s.kc);
+        this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
+      }
       for (const i of order) {
         const p = this.disp[i];
         const off = i < 7;
@@ -181,6 +185,11 @@ export class Renderer {
         const p = this.playerScreen(this.dball.c);
         if (p) this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
+      // Kickoff: arrows over the cover man you steer / your returner waiting for the kick
+      if (s.ko && s.ph === 'live') {
+        if (me === s.o && s.kc >= 0 && this.disp[s.kc]) { const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+        if (me === def && this.dball.st !== 'held' && this.disp[13]) { const p = this.playerScreen(13); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+      }
       // Fumble: the offense steers whoever is closest to the ball
       if (s.lc >= 0 && s.ph === 'live' && me === s.o && this.disp[s.lc]) {
         const p = this.playerScreen(s.lc);
@@ -191,12 +200,13 @@ export class Renderer {
       if (s.ph === 'live' && s.st) {
         let ctl = -1;
         if (me === carrierTeam && this.dball.st === 'held') ctl = this.dball.c;
+        else if (me === s.o && s.ko && s.kc >= 0) ctl = s.kc;
         else if (me === s.o && s.lc >= 0) ctl = s.lc;
         else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
 
-      this.drawBall(iAmOffense || s.ph === 'battle');
+      this.drawBall(iAmOffense || s.ph === 'battle' || !!s.ko);
 
       // Aim: only the quarterback's player sees it; the defense has to read the throw
       const aim = iAmOffense ? (view.localAim || s.aim) : null;
@@ -208,6 +218,7 @@ export class Renderer {
       }
     }
 
+    this.drawWeather(s, dt);
     this.drawHUD(s, me);
     if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
     if (s.kk && (s.ph === 'kick' || (s.ph === 'dead' && s.kk.done))) this.drawKick(s, me);
@@ -236,6 +247,10 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
+      if (s.ko) {
+        if (me === s.o) return 'KICKOFF!  ·  SWITCH = NEAREST PLAYER  ·  STICK = CHASE THE RETURNER  ·  DIVE = TACKLE';
+        return s.b.st === 'held' ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
+      }
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (s.b.st === 'air') return 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  RUN TO THE LOOSE BALL TO PICK IT UP  ·  HOLD SPRINT';
@@ -256,6 +271,10 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
+      if (s.ko) {
+        if (me === s.o) return 'KICKOFF!  ·  Q = SWITCH  ·  WASD = CHASE THE RETURNER  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
+        return s.b.st === 'held' ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
+      }
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  WASD = RUN TO THE LOOSE BALL TO PICK IT UP  ·  SHIFT = SPRINT' + (off ? '' : '  ·  Q = SWITCH');
@@ -410,6 +429,17 @@ export class Renderer {
       }
     }
     if (left < 75 && right > 45) this.drawMidLogo();
+    if (s.wx === 'snow' && s.ph !== 'weather') {
+      ctx.fillStyle = 'rgba(240,246,255,0.75)';
+      for (let x = Math.max(0, left); x < Math.min(120, right); x++) {
+        for (let k = 0; k < 16; k++) {
+          const h = Math.sin(x * 127.1 + k * 311.7) * 43758.5453;
+          const fx = x + (h - Math.floor(h)), fy = ((h * 7.13) % 1 + 1) % 1 * FIELD_H;
+          const a = this.toScreen(fx, fy);
+          ctx.fillRect(Math.round(a.sx), Math.round(a.sy), 3 + (k % 4), 3);
+        }
+      }
+    }
     // Numbers
     for (let x = 20; x <= 100; x += 10) {
       if (x < left || x > right) continue;
@@ -457,6 +487,77 @@ export class Renderer {
     this.text('SUPERBOWL', 0, -ry - 30, 44, '#f4f4f4', true);
     this.text('RIVALS', 0, ry + 74, 44, '#ffe14d', true);
     ctx.restore();
+  }
+
+  // ------------------------------------------------------------ weather
+  drawWeather(s, dt) {
+    const wx = s.wx;
+    if (!wx || s.ph === 'weather') return; // the wheel hasn't stopped yet
+    if (wx === 'clear') { this.drawWeatherTag(s); return; }
+    const ctx = this.x;
+    const y0 = TOP, y1 = H - 26;
+    if (wx === 'fog') {
+      // Thick fog: you can see around the ball, but not far downfield
+      const fx = this.dball && this.disp ? this.toScreen(this.dball.x, 0).sx : W / 2;
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      const stop = (px, a) => g.addColorStop(Math.max(0, Math.min(1, px / W)), `rgba(205,210,218,${a})`);
+      stop(fx - 460, 0.9); stop(fx - 200, 0.12); stop(fx + 170, 0.12); stop(fx + 430, 0.9);
+      if (fx + 430 < W) g.addColorStop(1, 'rgba(205,210,218,0.9)');
+      if (fx - 460 > 0) g.addColorStop(0, 'rgba(205,210,218,0.9)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, W, y1 - y0);
+      // drifting wisps
+      ctx.fillStyle = 'rgba(225,230,236,0.16)';
+      for (let i = 0; i < 6; i++) {
+        const x = ((this.time * 18 + i * 197) % (W + 300)) - 150;
+        ctx.beginPath(); ctx.ellipse(x, y0 + 50 + i * 60, 160, 22, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      if (wx === 'rain') { ctx.fillStyle = 'rgba(15,25,45,0.18)'; ctx.fillRect(0, y0, W, y1 - y0); }
+      if (wx === 'snow') { ctx.fillStyle = 'rgba(230,240,255,0.14)'; ctx.fillRect(0, y0, W, y1 - y0); }
+      // particles in screen space
+      const n = wx === 'rain' ? 190 : wx === 'snow' ? 150 : 40;
+      if (!this.wxp || this.wxp.kind !== wx) {
+        this.wxp = { kind: wx, p: Array.from({ length: n }, () => ({ x: Math.random() * W, y: y0 + Math.random() * (y1 - y0), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 6 })) };
+      }
+      const dir = s.wd < 0 ? -1 : 1;
+      ctx.save();
+      for (const p of this.wxp.p) {
+        if (wx === 'rain') {
+          p.x += -90 * dt * p.s; p.y += 620 * dt * p.s;
+          ctx.strokeStyle = 'rgba(185,205,255,0.7)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 3, p.y - 14 * p.s); ctx.stroke();
+        } else if (wx === 'snow') {
+          p.ph += dt * 2;
+          p.x += (Math.sin(p.ph) * 20 - 12) * dt; p.y += 55 * dt * p.s;
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          const z = p.s > 1.1 ? 5 : 3;
+          ctx.fillRect(Math.round(p.x), Math.round(p.y), z, z);
+        } else {
+          // wind: gusty streaks blowing across the field
+          p.x += dir * 700 * dt * p.s; p.y += Math.sin(this.time * 2 + p.ph) * 12 * dt;
+          ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - dir * 40 * p.s, p.y); ctx.stroke();
+        }
+        if (p.y > y1) { p.y = y0; p.x = Math.random() * W; }
+        if (p.x < -50) p.x += W + 100; else if (p.x > W + 50) p.x -= W + 100;
+      }
+      ctx.restore();
+    }
+    this.drawWeatherTag(s);
+  }
+
+  // Small weather badge in the bottom-left corner of the field
+  drawWeatherTag(s) {
+    const w = WEATHER[s.wx];
+    if (!w || s.ph === 'weather') return; // don't spoil the wheel
+    let label = w.name;
+    if (s.wx === 'wind' && s.wd) label += `  ${s.wd < 0 ? '◄' : '►'} ${Math.round(Math.abs(s.wd) * 4)} MPH`;
+    const ctx = this.x;
+    ctx.font = `9px "Press Start 2P", monospace`;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(8, H - 26 - 24, tw + 16, 18);
+    this.text(label, 16, H - 26 - 11, 9, s.wx === 'clear' ? '#9be59b' : '#9fd3ff', false, 'left');
   }
 
   vline(x, color, w) {
@@ -854,7 +955,7 @@ export class Renderer {
           ctx.fillRect(tx, 42, 10, 6);
         }
       }
-      if (s.o === side && ['presnap', 'live', 'dead', 'fourth', 'battle'].includes(s.ph)) {
+      if (s.o === side && !s.ko && ['presnap', 'live', 'dead', 'fourth', 'battle'].includes(s.ph)) {
         this.text('● BALL', nameX, 72, 8, '#ffe14d', false, align);
       }
     }
@@ -863,6 +964,8 @@ export class Renderer {
     this.text(`${s.h === 1 ? '1ST' : '2ND'} HALF  ${clock}`, W / 2, 24, 12, s.rc && s.ph !== 'live' ? '#ffb74d' : '#fff');
     if (s.ph === 'kick' && s.kk) {
       this.text(s.kk.kind === 'pat' ? 'EXTRA POINT ATTEMPT' : `FIELD GOAL ATTEMPT · ${s.kk.dist} YDS`, W / 2, 48, 10, '#ffe14d');
+    } else if (s.ko && s.ph === 'live') {
+      this.text(`KICKOFF  ·  ${s.t[s.o].name.toUpperCase().slice(0, 12)} KICKING`, W / 2, 48, 10, '#ffe14d');
     } else if (s.cv && ['presnap', 'live', 'dead', 'battle'].includes(s.ph)) {
       this.text('2-POINT TRY  ·  ONE PLAY FROM THE 3', W / 2, 48, 10, '#ffe14d');
       if (s.ph === 'presnap') this.text(`PLAY CLOCK ${s.pc}`, W / 2, 70, 8, s.pc <= 5 ? '#ff5252' : '#888');
