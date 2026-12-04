@@ -61,6 +61,22 @@ export function lookOf(p, medal) {
     crown: medal === 1 && !!p && p.crown_on !== false,
   };
 }
+// ---- Hero skins (shop, 50 gold each): full costumes, helmet included (can't be changed).
+// Worn as jersey_color 'hero_web' etc. Each has its own hex so the renderer can spot it.
+export const HERO = {
+  hero_web: { name: 'WEB SLINGER', hex: '#d0202e', helmet: '#d0202e', main: '#d0202e', alt: '#1f4fbf', trim: '#111111', eye: '#ffffff' },
+  hero_iron: { name: 'IRON TITAN', hex: '#9e1b1b', helmet: '#e0b030', main: '#a51c1c', alt: '#e0b030', trim: '#6a1010', eye: '#8ff6ff' },
+  hero_claw: { name: 'CLAW', hex: '#f2c21b', helmet: '#f2c21b', main: '#f2c21b', alt: '#1d3e9e', trim: '#111111', eye: '#ffffff' },
+};
+export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw'];
+export const HERO_PRICE = 50;
+for (const k of HERO_ORDER) JERSEY_COLORS[k] = HERO[k].hex;
+export const isHero = (name) => !!HERO[name];
+const HERO_BY_HEX = Object.fromEntries(HERO_ORDER.map((k) => [HERO[k].hex, { key: k, ...HERO[k] }]));
+export const heroFor = (hex) => HERO_BY_HEX[hex] || null;
+// Display name for any skin key
+export const skinName = (k) => (HERO[k] ? HERO[k].name : skinLabel(k));
+
 // Sword ball (tier 15): every win after getting it unlocks the next upgrade in the inventory.
 export const SWORD_LEVELS = [
   { name: 'WOODEN', blade: '#a8783e', light: '#c99a5c', dark: '#6b4a22' },

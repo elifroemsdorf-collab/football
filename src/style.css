@@ -312,6 +312,10 @@ label.inline input.n { width: 170px; }
 .neon-title { margin: 0; font-size: 18px; color: #fff; text-shadow: 0 0 6px #ff2bd6, 0 0 14px #ff2bd6, 0 0 28px #00e5ff; letter-spacing: 2px; }
 .buy { display: inline-flex; align-items: center; gap: 8px; }
 .buy .coin { width: 12px; height: 12px; }
+.hero-pv { width: 80px; height: 88px; image-rendering: pixelated; }
+.skin.hero { border-color: #3a2a10; background: radial-gradient(circle at 50% 35%, #1a1408, #070707 70%); }
+.hero-sw-mini { display: inline-block; width: 12px; height: 12px; border: 2px solid #000; flex: none; }
+.sw.hero-sw { border-color: #000; }
 .skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .skin { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border: 2px solid #2a2a2a; background: #070707; text-align: center; }
 .skin.owned { border-color: #1f4d26; }

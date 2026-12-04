@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor } from './constants.js';
 import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
@@ -33,7 +33,8 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   host.prepend(cv);
   const ctx = cv.getContext('2d');
   const team = JERSEY_COLORS[teamColor] || JERSEY_COLORS.blue;
-  const helmet = HELMET_COLORS[helmetColor] || team;
+  const hero = heroFor(team); // hero costume (shop)
+  const helmet = hero ? hero.helmet : HELMET_COLORS[helmetColor] || team;
   const metal = metalFor(team); // #2 silver / #3 bronze leaderboard skin
   let W = 320, crowd = [], flashes = [], timer = null, flakes = [], frame = 0;
   const snowy = holidaySeason();
@@ -214,12 +215,27 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
         if (!grinch) { ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4); }
         continue;
       }
-      ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
+      ctx.fillStyle = hero ? (hero.key === 'hero_iron' ? '#7e1414' : hero.alt) : '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
       ctx.fillStyle = out; ctx.fillRect(x - 5, y - hgt, 10, hgt - 5);                                   // jersey outline
       ctx.fillStyle = team; ctx.fillRect(x - 4, y - hgt + 1, 8, hgt - 7);                               // jersey
-      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4);                                   // number
+      if (!hero) { ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4); }                     // number
       ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); // helmet
       ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
+      if (hero) {
+        const top = y - hgt + 1, h2 = hgt - 7;
+        if (hero.key === 'hero_web') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, top + 2, 4, 1); ctx.fillRect(x - 2, top + 5, 4, 1); ctx.fillRect(x, top, 1, h2);
+          ctx.fillRect(x - 2, y - hgt - 3, 4, 1);
+        } else if (hero.key === 'hero_iron') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 2); ctx.fillRect(x - 4, top + h2 - 2, 8, 2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);
+        } else {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);
+          ctx.fillRect(x - 4, y - hgt - 9, 1, 4); ctx.fillRect(x + 3, y - hgt - 9, 1, 4); // mask fins
+        }
+      }
       if (metal) {
         ctx.save(); ctx.shadowBlur = 0;
         ctx.fillStyle = metal.light; ctx.fillRect(x - 4, y - hgt + 1, 1, hgt - 7); ctx.fillRect(x - 2, y - hgt - 5, 1, 2);

@@ -34,6 +34,12 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
+**2-point tries:** after every touchdown the scoring team picks **KICK (+1)** or **GO FOR 2**. Going for 2 is one untimed play from the 3-yard line: reach the end zone for +2, anything else fails. If the defense takes it back the other way (interception or fumble return), the defense scores 2. The CPU goes for 2 late in the game when the score says it should.
+
+**Onside kicks:** in the **2nd half only**, after any score (touchdown, extra point/2-point try or field goal), the scoring team picks **KICK OFF** (the other team starts at their 25) or **ONSIDE KICK**. An onside kick works only about **1 in 20** times (`ONSIDE_CHANCE` in `src/game/engine.js`): the kicking team keeps the ball at their own 45. When it fails, the other team gets it at the kicking team's 45. Either way it takes 4 seconds off the clock. The CPU tries one when it's behind by 16 or less with under 75 seconds left.
+
+**Hero skins:** three full costumes in the shop for **50 gold** each: **WEB SLINGER** (red and blue with a web pattern), **IRON TITAN** (red and gold armor with a glowing chest light) and **CLAW** (yellow and blue with metal claws). They are original designs. The helmet/mask comes with the suit and can't be changed. They're bought with `buy_item('hero_web' | 'hero_iron' | 'hero_claw')` and the database checks you own one before you can wear it.
+
 **Leaderboard skins:** the top 3 get a skin, but **only while they hold that spot**. #1 gets a **gold crown** on top of whatever skin they wear (all their players wear it; switch it on or off in the INVENTORY, on by default). #2 gets an **all-silver** skin and #3 an **all-bronze** skin (jersey, helmet and pants, with a shine that sweeps across): pick the shiny swatch under JERSEY in the inventory. When a player drops out of that spot the skin comes off by itself and their normal colors come back; it returns when they get the spot back. Spots are checked from the live leaderboard when a game starts and on the menu's sideline. Only the on/off choices are saved (`crown_on`, `medal_skin`).
 
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.

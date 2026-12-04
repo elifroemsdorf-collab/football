@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'heroes-2026',
+    title: 'HERO SKINS + 2-POINT TRIES',
+    items: [
+      '3 NEW HERO SKINS IN THE SHOP FOR 50 GOLD EACH: WEB SLINGER, IRON TITAN AND CLAW.',
+      'AFTER A TOUCHDOWN, KICK THE EXTRA POINT (+1) OR GO FOR 2: ONE PLAY FROM THE 3-YARD LINE.',
+      'ONSIDE KICKS! IN THE 2ND HALF, AFTER YOU SCORE, KICK OFF OR TRY AN ONSIDE KICK. IT ONLY WORKS ABOUT 1 IN 20 TIMES.',
+    ],
+  },
+  {
     id: 'leaderboard-skins-2026',
     title: 'LEADERBOARD SKINS',
     items: [

@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H } from './engine.js';
@@ -558,8 +558,9 @@ export class Renderer {
     const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 2 : -2) : 0;
     const grinch = isGrinch(color);
     const metal = metalFor(color); // #2 silver / #3 bronze leaderboard skin
+    const hero = heroFor(color);   // hero costume (shop)
     if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3);
-    const pants = grinch ? '#2f6b17' : metal ? metal.dark : isWhite ? '#5a5a5a' : '#e8e8e8';
+    const pants = grinch ? '#2f6b17' : metal ? metal.dark : hero ? (hero.key === 'hero_iron' ? '#7e1414' : hero.alt) : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
     ctx.fillStyle = pants;
     ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
@@ -587,6 +588,7 @@ export class Renderer {
     ctx.fillStyle = helWhite ? '#bbb' : '#fff';
     ctx.fillRect(sx - 1, sy - 28, 2, 8);
     if (grinch) this.grinchDetails(sx, sy, facing);
+    else if (hero) this.heroDetails(sx, sy, facing, hero, moving ? step / 2 : 0);
     else {
       // facemask
       ctx.fillStyle = '#9e9e9e';
@@ -622,6 +624,75 @@ export class Renderer {
       ctx.closePath(); ctx.fill();
     }
     ctx.restore();
+  }
+
+  // Hero costumes: drawn over the normal body + helmet
+  heroDetails(sx, sy, facing, h, armOff) {
+    const ctx = this.x;
+    const f = facing > 0 ? 1 : -1;
+    const px = (x, y, w, hh, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, hh); };
+    if (h.key === 'hero_web') {
+      // Red and blue suit with a black web pattern and big white eyes
+      px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // blue side panels
+      px(-6, -14, 12, 2, h.main);                                    // cover the jersey stripe
+      ctx.fillStyle = h.trim;
+      px(-4, -17, 8, 1, h.trim); px(-4, -13, 8, 1, h.trim); px(-4, -10, 8, 1, h.trim); // web rows
+      px(0, -19, 1, 11, h.trim); px(-3, -19, 1, 4, h.trim); px(3, -19, 1, 4, h.trim);  // web spokes
+      px(-1, -16, 3, 2, h.trim);                                     // spider emblem
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -12 - armOff, 3, 1, h.trim); px(6, -12 + armOff, 3, 1, h.trim); // web cuffs
+      // mask
+      px(-5, -29, 10, 10, '#6e0d14'); px(-4, -28, 8, 8, h.main);
+      px(-4, -26, 8, 1, h.trim); px(-4, -23, 8, 1, h.trim); px(0, -28, 1, 8, h.trim);
+      const ex = f > 0 ? sx - 2 : sx - 5;
+      ctx.fillStyle = h.trim; ctx.fillRect(ex, sy - 27, 3, 4); ctx.fillRect(ex + 4, sy - 27, 3, 4);
+      ctx.fillStyle = h.eye; ctx.fillRect(ex + 1, sy - 26, 1, 2); ctx.fillRect(ex + 5, sy - 26, 1, 2);
+      ctx.fillRect(ex, sy - 26, 1, 1); ctx.fillRect(ex + 6, sy - 26, 1, 1);
+    } else if (h.key === 'hero_iron') {
+      // Red armor with gold plates and a glowing chest light
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 12, 2, h.alt); px(-6, -10, 12, 2, h.alt);        // gold shoulder + belt plates
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt); // gold shoulder caps
+      px(-9, -12 - armOff, 3, 1, h.alt); px(6, -12 + armOff, 3, 1, h.alt); // gauntlets
+      const pulse = 0.65 + 0.35 * Math.sin((this.time || 0) * 6 + sx * 0.03);
+      ctx.save();
+      ctx.shadowColor = h.eye; ctx.shadowBlur = 6;
+      ctx.globalAlpha = pulse;
+      px(-2, -16, 4, 4, '#ffffff'); px(-1, -17, 2, 6, h.eye); px(-3, -15, 6, 2, h.eye);
+      ctx.restore();
+      // helmet: red with a gold faceplate and glowing eye slits
+      px(-5, -29, 10, 10, h.trim); px(-4, -28, 8, 8, h.main);
+      const fx = f > 0 ? sx - 2 : sx - 4;
+      ctx.fillStyle = h.alt; ctx.fillRect(fx, sy - 27, 6, 6);
+      ctx.fillStyle = '#b8891c'; ctx.fillRect(fx + 1, sy - 22, 4, 1);  // mouth line
+      ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 4;
+      ctx.fillStyle = h.eye; ctx.fillRect(fx, sy - 25, 2, 1); ctx.fillRect(fx + 4, sy - 25, 2, 1);
+      ctx.restore();
+    } else if (h.key === 'hero_claw') {
+      // Yellow and blue suit, a pointed mask and metal claws
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // blue sides
+      px(-2, -19, 4, 3, h.alt);                                      // blue collar V
+      px(-6, -10, 12, 2, '#c22020');                                 // red belt
+      px(-1, -10, 2, 2, '#f2c21b');                                  // buckle
+      px(-9, -18 - armOff, 3, 7, h.alt); px(6, -18 + armOff, 3, 7, h.alt);
+      px(-9, -13 - armOff, 3, 2, h.main); px(6, -13 + armOff, 3, 2, h.main); // yellow gloves
+      // claws come out of the hand on the side he faces
+      const hx = f > 0 ? sx + 9 : sx - 9, hy = sy - 12 + (f > 0 ? armOff : -armOff);
+      ctx.fillStyle = '#e6eef5';
+      for (let k = 0; k < 3; k++) ctx.fillRect(f > 0 ? hx : hx - 5, hy - 2 + k * 2, 5, 1);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(f > 0 ? hx + 4 : hx - 5, hy - 2, 1, 1);
+      // mask: yellow face with black fins sweeping up and white eyes
+      px(-5, -29, 10, 10, '#8a6a00'); px(-4, -28, 8, 8, h.main);
+      px(-4, -28, 8, 2, h.trim);                                     // black top
+      px(-7, -32, 2, 5, h.trim); px(5, -32, 2, 5, h.trim);           // fins
+      px(-6, -30, 2, 2, h.trim); px(4, -30, 2, 2, h.trim);
+      const ex = f > 0 ? sx - 2 : sx - 4;
+      ctx.fillStyle = h.trim; ctx.fillRect(ex - 1, sy - 26, 8, 3);  // dark eye band
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 2, 1); ctx.fillRect(ex + 4, sy - 25, 2, 1);
+      ctx.fillStyle = '#e8b48a'; ctx.fillRect(sx - 2, sy - 22, 4, 2);  // chin
+    }
   }
 
   // Grinch skin: shaggy fur on the body and a grumpy green face instead of a helmet
@@ -792,6 +863,9 @@ export class Renderer {
     this.text(`${s.h === 1 ? '1ST' : '2ND'} HALF  ${clock}`, W / 2, 24, 12, s.rc && s.ph !== 'live' ? '#ffb74d' : '#fff');
     if (s.ph === 'kick' && s.kk) {
       this.text(s.kk.kind === 'pat' ? 'EXTRA POINT ATTEMPT' : `FIELD GOAL ATTEMPT · ${s.kk.dist} YDS`, W / 2, 48, 10, '#ffe14d');
+    } else if (s.cv && ['presnap', 'live', 'dead', 'battle'].includes(s.ph)) {
+      this.text('2-POINT TRY  ·  ONE PLAY FROM THE 3', W / 2, 48, 10, '#ffe14d');
+      if (s.ph === 'presnap') this.text(`PLAY CLOCK ${s.pc}`, W / 2, 70, 8, s.pc <= 5 ? '#ff5252' : '#888');
     } else if (['presnap', 'live', 'dead', 'fourth', 'battle'].includes(s.ph)) {
       const ord = ['', '1ST', '2ND', '3RD', '4TH'][Math.min(4, s.dn)] || '4TH';
       const goal = s.tg >= 100 - s.los - 0.01;

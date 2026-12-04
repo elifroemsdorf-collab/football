@@ -693,11 +693,15 @@ grant execute on function public.settle_abandoned() to authenticated;
 create or replace function public._neon_skins() returns text[] language sql immutable as $$
   select array['neon_red','neon_orange','neon_yellow','neon_green','neon_blue','neon_indigo','neon_violet','neon_black','neon_white']
 $$;
+-- Hero skins: full costumes (jersey + helmet), 50 gold each. Web Slinger, Iron Titan, Claw.
+create or replace function public._hero_skins() returns text[] language sql immutable as $$
+  select array['hero_web','hero_iron','hero_claw']
+$$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch')
-  or jersey_color = any (public._neon_skins()));
+  or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -743,7 +747,8 @@ grant update (display_name, jersey_color, helmet_color, ball_skin, cape_on) on p
 create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
 declare owns_it boolean;
 begin
-  if new.jersey_color is distinct from old.jersey_color and (new.jersey_color = any (_neon_skins()) or new.jersey_color = 'grinch')
+  if new.jersey_color is distinct from old.jersey_color
+     and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color = 'grinch')
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -751,7 +756,8 @@ begin
      and not exists (select 1 from owned_items where user_id = new.id and item = new.helmet_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
-  if new.jersey_color = 'grinch' then new.helmet_color := null; end if;  -- Grinch helmet always matches
+  -- Grinch and hero costumes come with their own helmet/mask
+  if new.jersey_color = 'grinch' or new.jersey_color = any (_hero_skins()) then new.helmet_color := null; end if;
   if new.ball_skin is distinct from old.ball_skin then
     if new.ball_skin = 'neon' and new.neon_ball is null then raise exception 'PICK YOUR NEON BALL COLOR FIRST'; end if;
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
@@ -767,7 +773,7 @@ drop trigger if exists check_skins on public.profiles;
 create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on on public.profiles
   for each row execute function public._check_skins();
 
--- Buy one neon skin (20 gold) or the whole pack ('pack_neon', 100 gold). Returns your new gold.
+-- Buy one neon skin (20 gold), the whole pack ('pack_neon', 100 gold) or a hero skin (50 gold). Returns your new gold.
 create or replace function public.buy_item(item_id text)
 returns int language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); price int; have int; left_gold int; missing int;
@@ -783,6 +789,9 @@ begin
   elsif item_id = any (_neon_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 20;
+  elsif item_id = any (_hero_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 50;
   else
     raise exception 'THAT ITEM ISN''T FOR SALE';
   end if;
@@ -814,7 +823,13 @@ begin
            (select count(*) from owned_items o where o.item = n.s)::int,
            (select count(*) from owned_items o where o.item = n.s and o.source = 'single')::int,
            (select count(*) from owned_items o where o.item = n.s and o.source = 'pack')::int
-      from unnest(_neon_skins()) with ordinality as n(s, i);
+      from unnest(_neon_skins()) with ordinality as n(s, i)
+    union all
+    select h.s,
+           (select count(*) from owned_items o where o.item = h.s)::int,
+           (select count(*) from owned_items o where o.item = h.s and o.source = 'single')::int,
+           0
+      from unnest(_hero_skins()) as h(s);
 end $$;
 revoke execute on function public.shop_stats() from public, anon;
 grant execute on function public.shop_stats() to authenticated;

@@ -289,6 +289,22 @@ export function startMatch(root, opts) {
           (el) => intentBtn(el, 'button:not([disabled])', { type: 'fourth' }));
         }
         return setOverlay('4th-wait', `<div class="panel"><h2>4TH DOWN</h2><p>${name(s.o)} IS DECIDING...</p></div>`);
+      case 'convert':
+        if (s.ct === mySide) {
+          return setOverlay('conv-me', `<div class="panel"><h2>TOUCHDOWN!</h2><p>EXTRA POINT OR GO FOR 2?</p>
+            <div class="row"><button class="btn" data-v="kick">KICK (+1)</button><button class="btn alt" data-v="two">GO FOR 2</button></div>
+            <p class="dim">GO FOR 2 = ONE PLAY FROM THE 3-YARD LINE. SCORE AND IT'S +2.</p></div>`,
+          (el) => intentBtn(el, 'button', { type: 'convert' }));
+        }
+        return setOverlay('conv-wait', `<div class="panel"><h2>TOUCHDOWN ${name(s.ct)}</h2><p>KICK OR GO FOR 2? THEY'RE DECIDING...</p></div>`);
+      case 'kickoff':
+        if (s.ct === mySide) {
+          return setOverlay('ko-me', `<div class="panel"><h2>KICKOFF</h2><p>KICK IT DEEP OR TRY AN ONSIDE KICK?</p>
+            <div class="row"><button class="btn" data-v="kick">KICK OFF</button><button class="btn alt" data-v="onside">ONSIDE KICK</button></div>
+            <p class="dim">ONSIDE KICKS ALMOST NEVER WORK (ABOUT 1 IN 20). IF IT FAILS, THEY GET THE BALL ON YOUR 45.</p></div>`,
+          (el) => intentBtn(el, 'button', { type: 'kickoff' }));
+        }
+        return setOverlay('ko-wait', `<div class="panel"><h2>KICKOFF</h2><p>${name(s.ct)} IS CHOOSING: KICK OFF OR ONSIDE KICK...</p></div>`);
       case 'final':
         return; // handled by endGame
       default:
@@ -380,7 +396,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();

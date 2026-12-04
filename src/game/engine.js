@@ -55,6 +55,8 @@ const SPRINT_REGEN_DEAD = 0.4; // per second between plays
 const BATTLE_COUNTDOWN = 3; // "3, 2, 1" before clicks count
 const BATTLE_CLICK = 3;     // seconds of clicking
 const KICK_GREEN = 0.18;  // width of the green zone on the kick bar
+const ONSIDE_CHANCE = 0.05; // onside kicks (2nd half only) are recovered about 1 time in 20
+const TWO_PT_LOS = 97;      // 2-point tries are one play from the 3-yard line
 
 export class Game {
   constructor({ teams, aiSide = null }) {
@@ -94,6 +96,9 @@ export class Game {
     this.kick = null;       // field goal / extra point timing bar
     this.kickId = 0;
     this.ret = false;       // interception return in progress
+    this.conv = false;      // a 2-point try is being played
+    this.convTeam = null;   // who is choosing: kick or go for 2
+    this.kickTeam = null;   // who is choosing: kickoff or onside kick (2nd half)
   }
 
   get defense() { return this.offense === 'A' ? 'B' : 'A'; }
@@ -202,6 +207,25 @@ export class Game {
         for (const it of inp[O].intents) if (it.type === 'fourth') choice = it.v;
         if (this.isAI(O) && this.phaseT > 1.2) choice = this.aiFourth();
         if (choice) this.fourthChoice(choice);
+        break;
+      }
+      case 'convert': {
+        // After a touchdown: kick the extra point (+1) or go for 2 (one play from the 3)
+        const side = this.convTeam;
+        let choice = null;
+        for (const it of inp[side].intents) if (it.type === 'convert') choice = it.v;
+        if (this.isAI(side) && this.phaseT > 1.2) choice = this.aiConvert(side);
+        if (choice === 'kick') this.startKick('pat', side);
+        else if (choice === 'two') this.startTwoPoint(side);
+        break;
+      }
+      case 'kickoff': {
+        // 2nd half, after a score: normal kickoff or a risky onside kick
+        const side = this.kickTeam;
+        let choice = null;
+        for (const it of inp[side].intents) if (it.type === 'kickoff') choice = it.v;
+        if (this.isAI(side) && this.phaseT > 1.2) choice = this.aiKickoff(side);
+        if (choice === 'kick' || choice === 'onside') this.kickOff(side, choice === 'onside');
         break;
       }
       case 'halftime':
@@ -330,7 +354,7 @@ export class Game {
     const oIn = inp[O], dIn = inp[D];
     const oHuman = !this.isAI(O);
     const dHuman = !this.isAI(D);
-    this.clock = Math.max(0, this.clock - dt);
+    if (!this.conv) this.clock = Math.max(0, this.clock - dt); // tries are untimed
     this.liveT += dt;
     this.sprinting = { A: false, B: false };
 
@@ -701,7 +725,7 @@ export class Game {
     const O = this.offense, D = this.defense;
     const P = this.players, b = this.ball;
     const dIn = inp[D];
-    this.clock = Math.max(0, this.clock - dt);
+    if (!this.conv) this.clock = Math.max(0, this.clock - dt);
     this.liveT += dt;
     this.sprinting = { A: false, B: false };
     const carrier = P[b.c];
@@ -1282,11 +1306,11 @@ export class Game {
     if (k.kind === 'pat') {
       if (good) { this.score[side] += 1; this.banner('EXTRA POINT IS GOOD!', `${this.teams[side].name.toUpperCase()} +1`, 2.2); }
       else this.banner('EXTRA POINT NO GOOD', late ? 'TOO SLOW!' : 'MISSED IT', 2.2);
-      this.next = { kind: 'possession', team: other, los: 25 };
+      this.next = { kind: 'possession', team: other, los: 25, kickoff: side };
     } else if (good) {
       this.score[side] += 3;
       this.banner('FIELD GOAL IS GOOD!', `${k.dist} YARDS · +3`, 2.2);
-      this.next = { kind: 'possession', team: other, los: 25 };
+      this.next = { kind: 'possession', team: other, los: 25, kickoff: side };
     } else {
       this.banner('NO GOOD!', late ? 'TOO SLOW!' : `${k.dist}-YARD ATTEMPT MISSED`, 2.2);
       this.next = { kind: 'possession', team: other, los: clamp(100 - this.los + 7, 20, 99) };
@@ -1334,16 +1358,17 @@ export class Game {
     // Clock keeps running only after an in-bounds tackle with no change of possession
     this.runClock = r.type === 'tackle' && r.x > 10;
     const spotLos = (x) => x - 10;
+    if (this.conv) return this.endTwoPoint(r);
     switch (r.type) {
       case 'td':
         this.score[O] += 6;
-        this.banner('TOUCHDOWN!', `${this.teams[O].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
+        this.banner('TOUCHDOWN!', `${this.teams[O].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: O };
         break;
       case 'pick6':
         this.score[D] += 6;
-        this.banner(this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · KICK FOR THE EXTRA POINT`, 2.8);
+        this.banner(this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: D };
         break;
@@ -1406,13 +1431,85 @@ export class Game {
     }
   }
 
+  // ---------------------------------------------------------------- tries + kickoffs
+  aiConvert(side) {
+    // Go for 2 late in the game when 2 points matter (down 2, 5 or 10; up 1 or 5), otherwise kick
+    const diff = this.score[side] - this.score[this.other(side)];
+    if (this.half === 2 && this.clock < 120 && [-2, -5, -10, 1, 5].includes(diff)) return 'two';
+    return Math.random() < 0.08 ? 'two' : 'kick';
+  }
+
+  startTwoPoint(side) {
+    this.offense = side;
+    this.startPossession(TWO_PT_LOS);
+    this.conv = true;
+    this.runClock = false;
+    this.banner('GOING FOR 2!', 'ONE PLAY FROM THE 3', 1.6);
+    this.enterPresnap();
+  }
+
+  // Any 2-point play: in the end zone = +2, anything else = no good. A defense that
+  // takes it back all the way (interception or fumble return) scores 2 instead.
+  endTwoPoint(r) {
+    const O = this.offense, D = this.defense;
+    this.conv = false;
+    this.runClock = false;
+    this.deadHold = 2.4;
+    if (r.type === 'td') {
+      this.score[O] += 2;
+      this.banner('2-POINT CONVERSION IS GOOD!', `${this.teams[O].name.toUpperCase()} +2`, 2.4);
+    } else if (r.type === 'pick6') {
+      this.score[D] += 2;
+      this.banner('DEFENSIVE 2-POINT RETURN!', `${this.teams[D].name.toUpperCase()} +2`, 2.4);
+    } else {
+      this.banner('2-POINT TRY FAILED', r.type === 'inc' ? 'INCOMPLETE' : 'STOPPED SHORT', 2.4);
+    }
+    // The team that scored the touchdown kicks off
+    this.next = { kind: 'possession', team: D, los: 25, kickoff: O };
+  }
+
+  aiKickoff(side) {
+    const behind = this.score[this.other(side)] - this.score[side];
+    return behind > 0 && behind <= 16 && this.clock < 75 ? 'onside' : 'kick';
+  }
+
+  kickOff(side, onside) {
+    const other = this.other(side);
+    this.runClock = false;
+    this.deadHold = 2.4;
+    if (!onside) {
+      this.next = { kind: 'possession', team: other, los: 25 };
+      this.banner('KICKOFF', `${this.teams[other].name.toUpperCase()} BALL AT THE 25`, 1.8);
+      this.deadHold = 1.6;
+    } else if (Math.random() < ONSIDE_CHANCE) {
+      // Recovered! The kicking team keeps it about 10 yards downfield (their own 45)
+      this.clock = Math.max(0, this.clock - 4);
+      this.next = { kind: 'possession', team: side, los: 45 };
+      this.banner('ONSIDE KICK RECOVERED!', `${this.teams[side].name.toUpperCase()} KEEPS THE BALL!`, 2.6);
+    } else {
+      // The receiving team gets it right there: a short field for them
+      this.clock = Math.max(0, this.clock - 4);
+      this.next = { kind: 'possession', team: other, los: 55 };
+      this.banner('ONSIDE KICK FAILED', `${this.teams[other].name.toUpperCase()} RECOVERS · GREAT FIELD POSITION`, 2.6);
+    }
+    this.setPhase('dead');
+  }
+
   afterPlay() {
     if (this.next && this.next.kind === 'pat') {
-      // The extra point is kicked even if time has run out
-      const side = this.next.team;
+      // The try (extra point or 2-point play) happens even if time has run out
+      this.convTeam = this.next.team;
       this.next = null;
       this.ctrlDef = -1;
-      return this.startKick('pat', side);
+      return this.setPhase('convert');
+    }
+    if (this.next && this.next.kind === 'possession' && this.next.kickoff && this.half === 2 && this.clock > 0) {
+      // 2nd half, after a score: the scoring team picks a kickoff or an onside kick
+      this.kickTeam = this.next.kickoff;
+      this.next = null;
+      this.ctrlDef = -1;
+      this.runClock = false;
+      return this.setPhase('kickoff');
     }
     if (this.next && this.next.kind === 'possession') {
       this.offense = this.next.team;
@@ -1457,6 +1554,8 @@ export class Game {
       ms: this.msgT > 0 ? this.sub : '',
       toss: { ...this.toss, caller: this.caller },
       cd: this.ctrlDef,
+      cv: this.conv ? 1 : 0, // 2-point try in progress
+      ct: this.phase === 'convert' ? this.convTeam : this.phase === 'kickoff' ? this.kickTeam : null, // who is choosing
       lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
       aim: this.aim,
       fg: this.canFG(),
