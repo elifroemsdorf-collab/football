@@ -30,8 +30,8 @@ const SPEEDS = { QB: 6.0, RB: 8.0, WR: 7.4, OL: 5.2, DL: 5.5, LB: 6.6, CB: 7.1, 
 const MAX_THROW = 51; // extra yards beyond the 4-yard minimum
 const HUMAN_DEF_SPEED = 7.1;
 const CARRY_MUL = 0.95;   // ball carriers run a bit slower than empty-handed
-const RB_CARRY_MUL = 1.0; // ...except the running back, who is built to carry it
-const RB_ACCEL = 6.5;     // and has quicker feet than everyone else
+const RB_CARRY_MUL = 1.0; // ...except the running back behind the line of scrimmage
+const RB_ACCEL = 6.5;     // where he also has quicker feet (past the line he runs like a WR)
 
 // Ball physics (yards, seconds)
 const GRAVITY = 10.7;     // 9.8 m/s²
@@ -763,7 +763,7 @@ export class Game {
   steer(p, dx, dy, mul, dt, accel = 9) {
     const m = Math.hypot(dx, dy);
     let tvx = 0, tvy = 0;
-    if (m > 0.001 && mul > 0) { const s = p.spd * mul; tvx = (dx / m) * s; tvy = (dy / m) * s; }
+    if (m > 0.001 && mul > 0) { const s = this.topSpeed(p) * mul; tvx = (dx / m) * s; tvy = (dy / m) * s; }
     const k = Math.min(1, dt * accel);
     p.vx += (tvx - p.vx) * k;
     p.vy += (tvy - p.vy) * k;
@@ -856,7 +856,7 @@ export class Game {
       const dot = (p.vx * dx + p.vy * dy) / (sp * dm);
       if (dot < 0.3) m *= 0.8;
     }
-    this.steer(p, dx, dy, moving ? m : 0, dt, p.role === 'RB' ? RB_ACCEL : HUMAN_ACCEL);
+    this.steer(p, dx, dy, moving ? m : 0, dt, this.rbBehindLine(p) ? RB_ACCEL : HUMAN_ACCEL);
   }
 
   seek(p, tx, ty, mul, dt) {
@@ -976,7 +976,12 @@ export class Game {
     this.steer(p, fwd, ay, dir === 1 ? this.carryMul(p) : CARRY_MUL, dt);
   }
 
-  carryMul(p) { return p.role === 'RB' ? RB_CARRY_MUL : CARRY_MUL; }
+  carryMul(p) { return this.rbBehindLine(p) ? RB_CARRY_MUL : CARRY_MUL; }
+
+  // The running back's burst (top speed, quick cuts, no slowdown with the ball) only lasts
+  // until he crosses the line of scrimmage; past it he runs like a receiver.
+  rbBehindLine(p) { return p.role === 'RB' && p.x <= this.lineX; }
+  topSpeed(p) { return p.role === 'RB' && p.x > this.lineX ? SPEEDS.WR : p.spd; }
 
   moveDefense(p, i, dt, keys, human, carrier, qbHolding) {
     const P = this.players, b = this.ball;
