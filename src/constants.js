@@ -65,10 +65,12 @@ export function lookOf(p, medal) {
 // Worn as jersey_color 'hero_web' etc. Each has its own hex so the renderer can spot it.
 export const HERO = {
   hero_web: { name: 'WEB SLINGER', hex: '#d0202e', helmet: '#d0202e', main: '#d0202e', alt: '#1f4fbf', trim: '#111111', eye: '#ffffff' },
-  hero_iron: { name: 'IRON TITAN', hex: '#9e1b1b', helmet: '#e0b030', main: '#a51c1c', alt: '#e0b030', trim: '#6a1010', eye: '#8ff6ff' },
+  hero_iron: { name: 'IRON TITAN', hex: '#9e1b1b', helmet: '#e0b030', main: '#a51c1c', alt: '#e0b030', trim: '#6a1010', eye: '#8ff6ff', pants: '#7e1414' },
   hero_claw: { name: 'CLAW', hex: '#f2c21b', helmet: '#f2c21b', main: '#f2c21b', alt: '#1d3e9e', trim: '#111111', eye: '#ffffff' },
+  hero_thunder: { name: 'THUNDER GOD', hex: '#3d4a5c', helmet: '#c8d0d8', main: '#3d4a5c', alt: '#c8d0d8', trim: '#b01e1e', eye: '#9fe8ff', pants: '#2b2f3a' },
+  hero_merc: { name: 'MERC', hex: '#b3121f', helmet: '#b3121f', main: '#b3121f', alt: '#1a1a1a', trim: '#1a1a1a', eye: '#ffffff', pants: '#8e0e18' },
 };
-export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw'];
+export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
 export const HERO_PRICE = 50;
 for (const k of HERO_ORDER) JERSEY_COLORS[k] = HERO[k].hex;
 export const isHero = (name) => !!HERO[name];

@@ -260,7 +260,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
         if (!grinch) { ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4); }
         continue;
       }
-      ctx.fillStyle = hero ? (hero.key === 'hero_iron' ? '#7e1414' : hero.alt) : '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
+      ctx.fillStyle = hero ? (hero.pants || hero.alt) : '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
       ctx.fillStyle = out; ctx.fillRect(x - 5, y - hgt, 10, hgt - 5);                                   // jersey outline
       ctx.fillStyle = team; ctx.fillRect(x - 4, y - hgt + 1, 8, hgt - 7);                               // jersey
       if (!hero) { ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4); }                     // number
@@ -275,6 +275,14 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
         } else if (hero.key === 'hero_iron') {
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 2); ctx.fillRect(x - 4, top + h2 - 2, 8, 2);
           ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);
+        } else if (hero.key === 'hero_thunder') {
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, top + 1, 8, h2 + 1);                // red cape on his back
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, 2); ctx.fillRect(x + 2, top, 2, 2);
+          ctx.fillStyle = '#e2c25a'; ctx.fillRect(x - 2, y - hgt - 2, 4, 2);                 // hair
+          ctx.fillStyle = '#eef2f6'; ctx.fillRect(x - 4, y - hgt - 7, 1, 3); ctx.fillRect(x + 3, y - hgt - 7, 1, 3); // wings
+        } else if (hero.key === 'hero_merc') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = '#2c2c2c'; ctx.fillRect(x - 3, top - 3, 1, 6); ctx.fillRect(x + 2, top - 3, 1, 6); // sword handles (crossed)
         } else {
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
           ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);

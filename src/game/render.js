@@ -661,7 +661,7 @@ export class Renderer {
     const metal = metalFor(color); // #2 silver / #3 bronze leaderboard skin
     const hero = heroFor(color);   // hero costume (shop)
     if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3);
-    const pants = grinch ? '#2f6b17' : metal ? metal.dark : hero ? (hero.key === 'hero_iron' ? '#7e1414' : hero.alt) : isWhite ? '#5a5a5a' : '#e8e8e8';
+    const pants = grinch ? '#2f6b17' : metal ? metal.dark : hero ? (hero.pants || hero.alt) : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
     ctx.fillStyle = pants;
     ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
@@ -793,6 +793,53 @@ export class Renderer {
       ctx.fillStyle = h.trim; ctx.fillRect(ex - 1, sy - 26, 8, 3);  // dark eye band
       ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 2, 1); ctx.fillRect(ex + 4, sy - 25, 2, 1);
       ctx.fillStyle = '#e8b48a'; ctx.fillRect(sx - 2, sy - 22, 4, 2);  // chin
+    } else if (h.key === 'hero_thunder') {
+      // Steel armor with silver discs, a red cape, bare arms, a winged helmet and a hammer
+      const skin = '#e8b48a', hair = '#e2c25a';
+      px(f > 0 ? -9 : 6, -19, 3, 16, h.trim);                       // cape hanging behind
+      px(f > 0 ? -9 : 8, -19, 1, 16, '#7a1212');
+      px(-6, -14, 12, 2, h.main);
+      px(-4, -18, 2, 2, h.alt); px(2, -18, 2, 2, h.alt);            // silver chest discs
+      px(-4, -14, 2, 2, h.alt); px(2, -14, 2, 2, h.alt);
+      px(-6, -10, 12, 2, '#5b4126');                                // leather belt
+      px(-9, -18 - armOff, 3, 7, skin); px(6, -18 + armOff, 3, 7, skin);
+      px(-9, -18 - armOff, 3, 2, h.main); px(6, -18 + armOff, 3, 2, h.main); // shoulder plates
+      px(-9, -13 - armOff, 3, 2, h.alt); px(6, -13 + armOff, 3, 2, h.alt);   // silver bracers
+      // hammer held up in the hand he faces
+      const hx = f > 0 ? sx + 7 : sx - 8, hy = sy - 12 + (f > 0 ? armOff : -armOff);
+      ctx.fillStyle = '#6b4a22'; ctx.fillRect(hx, hy - 5, 1, 7);
+      ctx.fillStyle = '#8d97a2'; ctx.fillRect(hx - 2, hy - 9, 5, 4);
+      ctx.fillStyle = '#dfe6ec'; ctx.fillRect(hx - 2, hy - 9, 5, 1);
+      if (((this.time || 0) * 1.3 + sx * 0.01) % 3 < 0.25) {        // a spark of lightning now and then
+        ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 6; ctx.fillStyle = '#fffbd0';
+        ctx.fillRect(hx - 3, hy - 11, 1, 2); ctx.fillRect(hx - 2, hy - 12, 1, 1); ctx.fillRect(hx + 3, hy - 11, 1, 2); ctx.fillRect(hx + 4, hy - 13, 1, 2);
+        ctx.restore();
+      }
+      // head: long blond hair, beard and a silver winged helmet
+      px(f > 0 ? -6 : 4, -26, 2, 8, hair);
+      px(-5, -29, 10, 10, '#6f5a2a'); px(-4, -28, 8, 8, skin);
+      px(-4, -28, 8, 3, h.helmet); px(-5, -29, 10, 2, '#9aa4ae');
+      px(-7, -31, 2, 4, '#eef2f6'); px(5, -31, 2, 4, '#eef2f6');    // wings
+      px(-8, -32, 1, 2, '#eef2f6'); px(7, -32, 1, 2, '#eef2f6');
+      px(-3, -22, 6, 2, '#c9a640');                                 // beard
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = '#20304a'; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
+    } else if (h.key === 'hero_merc') {
+      // Red suit with black sides, two sword handles over the shoulders and a black-eyed mask
+      px(-7, -24, 1, 5, '#2c2c2c'); px(6, -24, 1, 5, '#2c2c2c');    // sword handles
+      px(-8, -20, 3, 1, '#c8a040'); px(5, -20, 3, 1, '#c8a040');    // hand guards
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // black side panels
+      px(-6, -10, 12, 2, '#3a2a1a');                                // belt
+      px(-2, -11, 4, 3, h.alt); px(-1, -10, 2, 1, h.main);          // round buckle
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -13 - armOff, 3, 2, h.alt); px(6, -13 + armOff, 3, 2, h.alt);   // black gloves
+      // mask: all red with big black eye patches and small white eyes
+      px(-5, -29, 10, 10, '#5a0910'); px(-4, -28, 8, 8, h.main);
+      const ex = f > 0 ? sx - 2 : sx - 4;
+      ctx.fillStyle = h.alt; ctx.fillRect(ex - 1, sy - 27, 3, 4); ctx.fillRect(ex + 3, sy - 27, 3, 4);
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 26, 1, 2); ctx.fillRect(ex + 4, sy - 26, 1, 2);
+      px(0, -28, 1, 2, '#7a0c15');                                  // seam
     }
   }
 

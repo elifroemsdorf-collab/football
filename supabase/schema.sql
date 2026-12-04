@@ -695,7 +695,7 @@ create or replace function public._neon_skins() returns text[] language sql immu
 $$;
 -- Hero skins: full costumes (jersey + helmet), 50 gold each. Web Slinger, Iron Titan, Claw.
 create or replace function public._hero_skins() returns text[] language sql immutable as $$
-  select array['hero_web','hero_iron','hero_claw']
+  select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc']
 $$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;

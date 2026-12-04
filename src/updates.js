@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'heroes-thunder-merc',
+    title: '2 NEW HERO SKINS',
+    items: [
+      'THUNDER GOD: STEEL ARMOR, A RED CAPE, A WINGED HELMET AND A HAMMER THAT SPARKS WITH LIGHTNING. 50 GOLD.',
+      'MERC: A RED SUIT WITH BLACK EYE PATCHES AND TWO SWORDS ON HIS BACK. 50 GOLD.',
+    ],
+  },
+  {
     id: 'kickoffs-weather-2026',
     title: 'KICKOFFS + WEATHER + AI LEVELS',
     items: [
