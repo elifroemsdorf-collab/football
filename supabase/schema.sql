@@ -957,3 +957,10 @@ begin
 end $$;
 revoke execute on function public.admin_live_matches() from public, anon;
 grant execute on function public.admin_live_matches() to authenticated;
+
+-- ---------- Leaderboard skins ----------
+-- #1 wears a crown, #2 can wear an all-silver skin, #3 all-bronze. Only while they hold that
+-- spot: the game works that out from the live leaderboard, so only the on/off choices are stored.
+alter table public.profiles add column if not exists crown_on boolean not null default true;    -- #1: show the crown
+alter table public.profiles add column if not exists medal_skin boolean not null default false; -- #2/#3: wear silver/bronze
+grant update (crown_on, medal_skin) on public.profiles to authenticated;

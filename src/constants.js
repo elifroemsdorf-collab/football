@@ -39,6 +39,28 @@ export const glowFor = (hex) => GLOW_BY_HEX[hex] || null;
 export const GRINCH_HEX = '#4f9a28';
 JERSEY_COLORS.grinch = GRINCH_HEX;
 export const isGrinch = (hex) => hex === GRINCH_HEX;
+
+// ---- Leaderboard skins ----
+// #1 wears a crown on whatever skin they have on; #2 can wear all-silver and #3 all-bronze.
+// They only show while the player holds that spot: everyone works it out from the live
+// leaderboard, so nothing is stored except the player's on/off choices (crown_on, medal_skin).
+export const METAL = {
+  msilver: { name: 'SILVER', hex: '#b9c3cd', light: '#ffffff', dark: '#6b7682' },
+  mbronze: { name: 'BRONZE', hex: '#b8733a', light: '#ffd0a0', dark: '#6a3a14' },
+};
+JERSEY_COLORS.msilver = METAL.msilver.hex;
+JERSEY_COLORS.mbronze = METAL.mbronze.hex;
+const METAL_BY_HEX = Object.fromEntries(Object.values(METAL).map((m) => [m.hex, m]));
+export const metalFor = (hex) => METAL_BY_HEX[hex] || null;
+// How a player looks right now, given their leaderboard spot (1, 2, 3 or 0)
+export function lookOf(p, medal) {
+  const metal = p && p.medal_skin ? (medal === 2 ? 'msilver' : medal === 3 ? 'mbronze' : null) : null;
+  return {
+    color: metal || (p && p.jersey_color) || 'blue',
+    helmet: metal ? null : (p && p.helmet_color) || null,
+    crown: medal === 1 && !!p && p.crown_on !== false,
+  };
+}
 // Sword ball (tier 15): every win after getting it unlocks the next upgrade in the inventory.
 export const SWORD_LEVELS = [
   { name: 'WOODEN', blade: '#a8783e', light: '#c99a5c', dark: '#6b4a22' },

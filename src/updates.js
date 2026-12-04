@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'leaderboard-skins-2026',
+    title: 'LEADERBOARD SKINS',
+    items: [
+      '#1 ON THE LEADERBOARD WEARS A GOLD CROWN ON THEIR SKIN.',
+      '#2 GETS AN ALL-SILVER SKIN AND #3 GETS AN ALL-BRONZE SKIN. EQUIP THEM IN YOUR INVENTORY.',
+      'YOU ONLY KEEP THEM WHILE YOU HOLD THAT SPOT. LOSE IT AND THE SKIN COMES OFF UNTIL YOU WIN IT BACK!',
+    ],
+  },
+  {
     id: 'catching-2026',
     title: 'CATCHING UPDATE',
     items: [

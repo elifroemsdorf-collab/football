@@ -1,4 +1,5 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor } from '../constants.js';
+import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H } from './engine.js';
 
@@ -103,6 +104,7 @@ export class Renderer {
     const defColor = JERSEY_COLORS[s.t[def].color];
     const offHelmet = helmetHex(s.t[s.o]), defHelmet = helmetHex(s.t[def]);
     const offCape = !!s.t[s.o].cape, defCape = !!s.t[def].cape;
+    const offCrown = !!s.t[s.o].crown, defCrown = !!s.t[def].crown; // #1 on the leaderboard
     // Everyone sees the ball skin of the team that has the ball (returns: the returning team's)
     this.ballSkin = (s.t[s.ret ? def : s.o] || {}).ball || null;
     const me = view.me;
@@ -159,9 +161,11 @@ export class Renderer {
         const sc = this.toScreen(p[0], p[1]);
         const moving = Math.hypot(p[2], p[3]) > 0.5;
         this.cape = off ? offCape : defCape;
+        this.crown = off ? offCrown : defCrown;
         this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1, off ? offHelmet : defHelmet);
       }
       this.cape = false;
+      this.crown = false;
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
         const rb = this.playerScreen(1), qb = this.playerScreen(0);
@@ -553,8 +557,9 @@ export class Renderer {
     }
     const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 2 : -2) : 0;
     const grinch = isGrinch(color);
+    const metal = metalFor(color); // #2 silver / #3 bronze leaderboard skin
     if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3);
-    const pants = grinch ? '#2f6b17' : isWhite ? '#5a5a5a' : '#e8e8e8';
+    const pants = grinch ? '#2f6b17' : metal ? metal.dark : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
     ctx.fillStyle = pants;
     ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
@@ -581,10 +586,42 @@ export class Renderer {
     ctx.fillRect(sx - 4, sy - 28, 8, 8);
     ctx.fillStyle = helWhite ? '#bbb' : '#fff';
     ctx.fillRect(sx - 1, sy - 28, 2, 8);
-    if (grinch) return this.grinchDetails(sx, sy, facing);
-    // facemask
-    ctx.fillStyle = '#9e9e9e';
-    ctx.fillRect(facing > 0 ? sx + 4 : sx - 6, sy - 25, 2, 5);
+    if (grinch) this.grinchDetails(sx, sy, facing);
+    else {
+      // facemask
+      ctx.fillStyle = '#9e9e9e';
+      ctx.fillRect(facing > 0 ? sx + 4 : sx - 6, sy - 25, 2, 5);
+    }
+    if (metal) this.metalShine(sx, sy, metal, moving ? step / 2 : 0);
+    if (this.crown) drawCrown(ctx, sx, sy - 29);
+  }
+
+  // Silver / bronze skin: polished highlights plus a shine that sweeps across every few seconds
+  metalShine(sx, sy, m, armOff) {
+    const ctx = this.x;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = m.light;
+    ctx.fillRect(sx - 6, sy - 19, 2, 9);   // body edge
+    ctx.fillRect(sx - 4, sy - 28, 2, 3);   // helmet
+    ctx.fillRect(sx - 9, sy - 18 - armOff, 1, 6); // arm
+    ctx.globalAlpha = 1;
+    const ph = ((this.time || 0) * 0.8 + sx * 0.004) % 2.4;
+    if (ph < 1) {
+      ctx.beginPath();
+      ctx.rect(sx - 6, sy - 19, 12, 11);
+      ctx.rect(sx - 4, sy - 28, 8, 8);
+      ctx.rect(sx - 9, sy - 18 - armOff, 3, 7);
+      ctx.rect(sx + 6, sy - 18 + armOff, 3, 7);
+      ctx.clip();
+      const x0 = sx - 12 + ph * 26;
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.moveTo(x0 + 4, sy - 30); ctx.lineTo(x0 + 7, sy - 30); ctx.lineTo(x0 - 2, sy - 6); ctx.lineTo(x0 - 5, sy - 6);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
   }
 
   // Grinch skin: shaggy fur on the body and a grumpy green face instead of a helmet

@@ -22,8 +22,8 @@ export function startMatch(root, opts) {
   const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
   const [ca, cb] = resolveColors(hostP.color, guestP.color);
   const teams = {
-    A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0, ball: hostP.ball || null, cape: hostP.cape ? 1 : 0 },
-    B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0, ball: guestP.ball || null, cape: guestP.cape ? 1 : 0 },
+    A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0, ball: hostP.ball || null, cape: hostP.cape ? 1 : 0, crown: hostP.crown ? 1 : 0 },
+    B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0, ball: guestP.ball || null, cape: guestP.cape ? 1 : 0, crown: guestP.crown ? 1 : 0 },
   };
 
   const touch = isTouchDevice();

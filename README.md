@@ -34,6 +34,8 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Leaderboard:** the main menu shows the global top 10 ranks. #1 is gold, #2 silver, #3 bronze, and top-3 players' names also show in their medal color during games.
 
+**Leaderboard skins:** the top 3 get a skin, but **only while they hold that spot**. #1 gets a **gold crown** on top of whatever skin they wear (all their players wear it; switch it on or off in the INVENTORY, on by default). #2 gets an **all-silver** skin and #3 an **all-bronze** skin (jersey, helmet and pants, with a shine that sweeps across): pick the shiny swatch under JERSEY in the inventory. When a player drops out of that spot the skin comes off by itself and their normal colors come back; it returns when they get the spot back. Spots are checked from the live leaderboard when a game starts and on the menu's sideline. Only the on/off choices are saved (`crown_on`, `medal_skin`).
+
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.
 
 **Rank:** ranks are whole numbers. The winner takes **10%** of the loser's rank, plus **5% for every 7 points** of winning margin, up to **40%**, rounded and **always at least 1**. Nobody can drop below **1** (beating a rank-1 player still gives you +1). Ties don't change rank.

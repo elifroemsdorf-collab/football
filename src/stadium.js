@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS, HELMET_COLORS, glowFor } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor } from './constants.js';
 import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
@@ -25,7 +25,7 @@ export function holidaySeason(d = new Date()) {
   return (m === 10 && day >= 25) || m === 11 || (m === 0 && day <= 10);
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = false } = {}) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = false, crown = false } = {}) {
   const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -34,6 +34,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   const ctx = cv.getContext('2d');
   const team = JERSEY_COLORS[teamColor] || JERSEY_COLORS.blue;
   const helmet = HELMET_COLORS[helmetColor] || team;
+  const metal = metalFor(team); // #2 silver / #3 bronze leaderboard skin
   let W = 320, crowd = [], flashes = [], timer = null, flakes = [], frame = 0;
   const snowy = holidaySeason();
 
@@ -201,9 +202,11 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     ctx.save();
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
     const now = performance.now() / 1000;
+    const heads = []; // top of each helmet, for the crown
     for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
       if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
+      heads.push([x, y - hgt - 6]);
       if (grinch) drawGrinchBack(ctx, x, y, hgt, out);
       if (cape) { ctx.save(); ctx.shadowBlur = 0; drawCapeBack(ctx, x, y - hgt + 1, 10, hgt - 4, now, x); ctx.restore(); }
       if (grinch || cape) {
@@ -217,6 +220,25 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
       ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4);                                   // number
       ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); // helmet
       ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
+      if (metal) {
+        ctx.save(); ctx.shadowBlur = 0;
+        ctx.fillStyle = metal.light; ctx.fillRect(x - 4, y - hgt + 1, 1, hgt - 7); ctx.fillRect(x - 2, y - hgt - 5, 1, 2);
+        // a shine sliding across the jersey
+        const sweep = Math.floor(((now * 6 + x * 0.3) % 30)) - 4;
+        if (sweep >= -4 && sweep <= 3) { ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff'; ctx.fillRect(x + sweep, y - hgt + 1, 1, hgt - 7); }
+        ctx.restore();
+      }
+    }
+    // #1 on the leaderboard: every player on the sideline wears a tiny crown
+    if (crown) {
+      ctx.save(); ctx.shadowBlur = 0;
+      for (const [x, top] of heads) {
+        ctx.fillStyle = '#6b4e00'; ctx.fillRect(x - 4, top - 3, 8, 3);
+        ctx.fillStyle = '#ffd700'; ctx.fillRect(x - 3, top - 2, 6, 2);
+        ctx.fillRect(x - 3, top - 4, 1, 2); ctx.fillRect(x - 1, top - 5, 2, 3); ctx.fillRect(x + 2, top - 4, 1, 2);
+        ctx.fillStyle = '#e53935'; ctx.fillRect(x - 1, top - 2, 1, 1);
+      }
+      ctx.restore();
     }
     ctx.restore();
     if (snowy) drawFlakes();

@@ -1,6 +1,7 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS } from './constants.js';
+import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
@@ -232,7 +233,16 @@ async function menuScreen() {
         </div>
       </nav>
     </div>`, 'black');
-  const stopStadium = mountStadium(app.querySelector('.menu'), profile.jersey_color, profile.helmet_color, { cape: !!profile.cape_on });
+  // The sideline wears your look, including leaderboard skins (re-drawn if your spot changed)
+  let stopStadium = () => {}, shownMedal = -1;
+  const mountMine = () => {
+    if (shownMedal === myMedal) return;
+    shownMedal = myMedal;
+    stopStadium();
+    const look = lookOf(profile, myMedal);
+    stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: !!profile.cape_on, crown: look.crown });
+  };
+  mountMine();
   const stopPass = mountPassPanel(app.querySelector('.menu'));
   let chat = null;
   if (configured) {
@@ -268,7 +278,7 @@ async function menuScreen() {
   if (admin) admin.onclick = () => go('/admin');
   const lo = app.querySelector('[data-go=logout]');
   if (lo) lo.onclick = logOut;
-  if (configured) renderLeaderboard(app.querySelector('.lb-list'));
+  if (configured) renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); });
 }
 
 // ------------------------------------------------------------------ who's online (menu, top left)
@@ -436,12 +446,22 @@ async function fetchTop(n = 10) {
 }
 
 // 1 = gold, 2 = silver, 3 = bronze, 0 = none
+let myMedal = 0; // my current spot in the top 3 (refreshed with the leaderboard)
 async function medalLookup() {
   if (!configured) return () => 0;
   try {
     const top = await fetchTop(3);
-    return (id) => { const i = top.findIndex((p) => p.id === id); return i >= 0 ? i + 1 : 0; };
+    const of = (id) => { const i = top.findIndex((p) => p.id === id); return i >= 0 ? i + 1 : 0; };
+    myMedal = of(profile.id);
+    return of;
   } catch (_) { return () => 0; }
+}
+
+// A player's team in a game: their colors, ball and cape, plus the leaderboard skins
+// (#1 crown, #2 silver, #3 bronze) only while they actually hold that spot.
+function teamOf(p, medal) {
+  const look = lookOf(p, medal);
+  return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: !!p.cape_on, crown: look.crown };
 }
 
 async function renderLeaderboard(list) {
@@ -450,6 +470,8 @@ async function renderLeaderboard(list) {
     const rows = await fetchTop(10);
     if (!list.isConnected) return;
     if (!rows.length) { list.innerHTML = '<li class="dim">NO PLAYERS YET</li>'; return; }
+    const spot = rows.slice(0, 3).findIndex((p) => p.id === profile.id);
+    myMedal = spot >= 0 ? spot + 1 : 0;
     const medal = ['gold', 'silver', 'bronze'];
     list.innerHTML = rows.map((p, i) => `
       <li class="${medal[i] || ''} ${p.id === profile.id ? 'me' : ''}">
@@ -596,7 +618,12 @@ async function inventoryScreen() {
   if (configured) {
     const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single();
     if (data) profile = data;
+    await medalLookup(); // updates myMedal: leaderboard skins only work while you hold the spot
   }
+  const medal = myMedal;
+  const metalKey = medal === 2 ? 'msilver' : medal === 3 ? 'mbronze' : null;
+  let medalSkin = !!profile.medal_skin && !!metalKey; // wearing the silver/bronze skin
+  let crownOn = profile.crown_on !== false;
   const myNeon = NEON_ORDER.filter((n) => owned.has(n));
   const hasGrinch = owned.has('grinch'), hasCape = owned.has('cape_xmas');
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
@@ -625,7 +652,10 @@ async function inventoryScreen() {
               ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
             </div>
             ${neonRow('j')}
-            ${hasGrinch ? `<div class="swatches wide"><button class="sw grinch-sw" data-k="j" data-c="grinch" title="Grinch skin" aria-label="Grinch skin" style="background:${GRINCH_HEX}"><i></i></button></div>` : ''}
+            ${hasGrinch || metalKey ? `<div class="swatches wide">
+              ${hasGrinch ? `<button class="sw grinch-sw" data-k="j" data-c="grinch" title="Grinch skin" aria-label="Grinch skin" style="background:${GRINCH_HEX}"><i></i></button>` : ''}
+              ${metalKey ? `<button class="sw metal-sw ${metalKey}" data-metal="1" title="${METAL[metalKey].name} skin (#${medal})" aria-label="${METAL[metalKey].name} skin"></button>` : ''}
+            </div>` : ''}
             <p class="label">HELMET</p>
             <div class="helmet-picks">
               <div class="swatches wide">
@@ -635,8 +665,19 @@ async function inventoryScreen() {
               ${neonRow('h')}
             </div>
             <p class="dim tiny grinch-note hidden">THE GRINCH SKIN'S COLORS CAN'T BE CHANGED.</p>
+            <p class="dim tiny metal-note hidden">THE ${metalKey ? METAL[metalKey].name : ''} SKIN IS ALL ${metalKey ? METAL[metalKey].name : ''}: JERSEY, HELMET AND PANTS.</p>
           </div>
         </div>
+        <p class="label">LEADERBOARD SKINS <span class="dim">· ONLY WHILE YOU HOLD THAT SPOT</span></p>
+        <div class="lb-skins">
+          <div class="lb-skin gold ${medal === 1 ? 'have' : ''}"><b>#1</b> CROWN ON YOUR SKIN
+            ${medal === 1 ? '<button class="btn small crown-toggle"></button>' : '<span class="dim">LOCKED</span>'}</div>
+          <div class="lb-skin silver ${medal === 2 ? 'have' : ''}"><b>#2</b> ALL-SILVER SKIN
+            ${medal === 2 ? '<span class="hi">YOURS · PICK IT ABOVE</span>' : '<span class="dim">LOCKED</span>'}</div>
+          <div class="lb-skin bronze ${medal === 3 ? 'have' : ''}"><b>#3</b> ALL-BRONZE SKIN
+            ${medal === 3 ? '<span class="hi">YOURS · PICK IT ABOVE</span>' : '<span class="dim">LOCKED</span>'}</div>
+        </div>
+        <p class="dim tiny">${medal ? `YOU'RE #${medal} ON THE LEADERBOARD! DROP OUT OF THAT SPOT AND THE SKIN COMES OFF UNTIL YOU GET IT BACK (YOUR OTHER COLORS COME BACK BY THEMSELVES).` : 'REACH THE TOP 3 OF THE LEADERBOARD TO UNLOCK ONE. YOU KEEP IT ONLY WHILE YOU HOLD THAT SPOT.'}</p>
         ${hasNeonBall || hasSword ? `
           <p class="label">BALL <span class="dim">· EVERYONE SEES IT WHEN YOUR TEAM HAS THE BALL</span></p>
           <div class="ball-opts">
@@ -696,12 +737,17 @@ async function inventoryScreen() {
   const capeCv = app.querySelector('.cape-pv');
   const capeBtn = app.querySelector('.cape-toggle');
   const clear = (cv, s) => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(s, 0, 0, s, 0, 0); return c; };
+  const crownBtn = app.querySelector('.crown-toggle');
   const draw = () => {
-    const grinch = color === 'grinch';
-    app.querySelectorAll('.sw[data-k=j]').forEach((b) => b.classList.toggle('on', b.dataset.c === color));
-    app.querySelectorAll('.sw[data-k=h]').forEach((b) => { b.classList.toggle('on', !grinch && b.dataset.c === (helmet || '')); b.disabled = grinch; });
-    app.querySelector('.helmet-picks').classList.toggle('locked', grinch);
+    const grinch = color === 'grinch' && !medalSkin;
+    const fixed = grinch || medalSkin; // helmet can't be picked
+    app.querySelectorAll('.sw[data-k=j]').forEach((b) => b.classList.toggle('on', !medalSkin && b.dataset.c === color));
+    app.querySelector('.metal-sw')?.classList.toggle('on', medalSkin);
+    app.querySelectorAll('.sw[data-k=h]').forEach((b) => { b.classList.toggle('on', !fixed && b.dataset.c === (helmet || '')); b.disabled = fixed; });
+    app.querySelector('.helmet-picks').classList.toggle('locked', fixed);
     app.querySelector('.grinch-note').classList.toggle('hidden', !grinch);
+    app.querySelector('.metal-note').classList.toggle('hidden', !medalSkin);
+    if (crownBtn) { crownBtn.textContent = crownOn ? 'WEARING IT · TAKE OFF' : 'PUT IT ON'; crownBtn.classList.toggle('alt', !crownOn); }
     matchBtn.style.background = JERSEY_COLORS[color];
     matchBtn.style.color = /white|yellow/.test(color) ? '#000' : '#fff';
     app.querySelectorAll('.ball-opt').forEach((b) => b.classList.toggle('on', (b.dataset.b || null) === ball));
@@ -712,8 +758,11 @@ async function inventoryScreen() {
     painter.time = t;
     painter.cape = cape;
     painter.ballSkin = skinFor(ball);
-    painter.drawPlayer(18, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, grinch ? null : helmetHex({ color, helmet }));
+    painter.crown = medal === 1 && crownOn;
+    if (medalSkin) painter.drawPlayer(18, 33, JERSEY_COLORS[metalKey], 1, false, 0, 0, 0, 0, 0, 1, null);
+    else painter.drawPlayer(18, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, grinch ? null : helmetHex({ color, helmet }));
     painter.cape = false;
+    painter.crown = false;
     painter.ballArt(24, 19, 0, false, true);
     for (const { c, p } of ballPainters) { clear(c, 2); p.time = t; p.ballArt(16, 10, 0, true, true); }
     if (capeCv) { const c = clear(capeCv, 3); drawCapeBack(c, 12, 2, 14, 20, t); }
@@ -724,10 +773,12 @@ async function inventoryScreen() {
   const pulse = setInterval(() => { if (pv.isConnected) draw(); }, 60);
   current = () => { clearInterval(pulse); stopIcons(); };
   app.querySelectorAll('.sw[data-k]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.k === 'j') color = b.dataset.c;
+    if (b.dataset.k === 'j') { color = b.dataset.c; medalSkin = false; }
     else helmet = b.dataset.c || null;
     draw();
   }));
+  app.querySelector('.metal-sw')?.addEventListener('click', () => { medalSkin = true; draw(); });
+  if (crownBtn) crownBtn.onclick = () => { crownOn = !crownOn; draw(); };
   app.querySelectorAll('.ball-opt').forEach((b) => b.addEventListener('click', () => { ball = b.dataset.b || null; draw(); }));
   if (capeBtn) capeBtn.onclick = () => { cape = !cape; draw(); };
   app.querySelectorAll('.nb').forEach((b) => b.addEventListener('click', async () => {
@@ -751,6 +802,8 @@ async function inventoryScreen() {
     const changes = { jersey_color: color, helmet_color: helmet };
     if (hasNeonBall || hasSword) changes.ball_skin = ball;
     if (hasCape) changes.cape_on = cape;
+    if (metalKey) changes.medal_skin = medalSkin;
+    if (medal === 1) changes.crown_on = crownOn;
     if (!configured) {
       profile = { ...profile, ...changes };
       localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
@@ -760,7 +813,7 @@ async function inventoryScreen() {
     if (error) {
       const m = error.message || '';
       err.textContent = /DON'T OWN|NEON BALL|CAPE/.test(m) ? m.toUpperCase()
-        : /helmet_color|jersey_color|ball_skin|cape_on/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+        : /helmet_color|jersey_color|ball_skin|cape_on|medal_skin|crown_on/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
       return;
     }
     profile = { ...profile, ...changes };
@@ -1063,8 +1116,8 @@ async function joinMatch(matchId) {
   const oppId = m.p1 === profile.id ? m.p2 : m.p1;
   const { data: opp } = await sb.from('profiles').select('*').eq('id', oppId).single();
   const medalOf = await medalLookup();
-  const me = { id: profile.id, name: profile.display_name, color: profile.jersey_color, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id), ball: ballSkinOf(profile), cape: !!profile.cape_on };
-  const them = { id: oppId, name: opp?.display_name || 'OPPONENT', color: opp?.jersey_color || 'red', helmet: opp?.helmet_color, rank: opp?.rank, medal: medalOf(oppId), ball: ballSkinOf(opp), cape: !!opp?.cape_on };
+  const me = teamOf(profile, medalOf(profile.id));
+  const them = opp ? teamOf(opp, medalOf(oppId)) : { id: oppId, name: 'OPPONENT', color: 'red' };
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
@@ -1081,14 +1134,15 @@ async function joinMatch(matchId) {
 
 async function playAI() {
   const medalOf = await medalLookup();
-  const mine = profile.jersey_color;
-  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green'));
+  const meTeam = teamOf(profile, medalOf(profile.id));
+  const mine = meTeam.color;
+  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange'));
   const cpuColor = options[Math.floor(Math.random() * options.length)];
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
-    me: { id: profile.id, name: profile.display_name, color: mine, helmet: profile.helmet_color, rank: profile.rank, medal: medalOf(profile.id), ball: ballSkinOf(profile), cape: !!profile.cape_on },
+    me: meTeam,
     opp: { id: 'cpu', name: 'CPU', color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
