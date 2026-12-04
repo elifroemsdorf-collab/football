@@ -221,6 +221,7 @@ export class Renderer {
   }
 
   helpText(s, me) {
+    if (me === 'S') return 'WATCHING LIVE  ·  THE PLAYERS SEE "ADMIN WATCHING"  ·  LEAVE = BACK TO THE ADMIN PANEL';
     return this.touch ? this.touchHelp(s, me) : this.keyHelp(s, me);
   }
 
@@ -404,6 +405,7 @@ export class Renderer {
         ctx.fillRect(Math.round(a.sx), a.sy, 2, 5);
       }
     }
+    if (left < 75 && right > 45) this.drawMidLogo();
     // Numbers
     for (let x = 20; x <= 100; x += 10) {
       if (x < left || x > right) continue;
@@ -419,6 +421,38 @@ export class Renderer {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, TOP - 3, W, 3);
     ctx.fillRect(0, TOP + fh, W, 3);
+  }
+
+  // Big football painted on the grass at the 50, with the game's name around it.
+  // Drawn flat (squashed like the field) so it looks like paint, not a sticker.
+  drawMidLogo() {
+    const ctx = this.x;
+    const c = this.toScreen(60, FIELD_H / 2);
+    ctx.save();
+    ctx.translate(Math.round(c.sx), Math.round(c.sy));
+    ctx.scale(1, YS / XS);
+    ctx.globalAlpha = 0.88;
+    const rx = 150, ry = 78;
+    const ball = () => { ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); };
+    // white paint border, then the leather
+    ctx.lineWidth = 16; ctx.strokeStyle = '#f4f4f4'; ball(); ctx.stroke();
+    ctx.fillStyle = '#7a3f1c'; ball(); ctx.fill();
+    ctx.save();
+    ball(); ctx.clip();
+    ctx.fillStyle = '#5c2d12'; // shading along the bottom
+    ctx.beginPath(); ctx.ellipse(0, ry * 0.55, rx * 1.05, ry * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f4f4f4'; // stripes near the tips
+    for (const sx of [-1, 1]) ctx.fillRect(sx * 104 - 8, -ry, 16, ry * 2);
+    ctx.restore();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#2b1408'; ball(); ctx.stroke();
+    // laces
+    ctx.fillStyle = '#f4f4f4';
+    ctx.fillRect(-48, -7, 96, 14);
+    for (let i = -3; i <= 3; i++) ctx.fillRect(i * 14 - 4, -24, 8, 48);
+    // the name, painted above and below
+    this.text('SUPERBOWL', 0, -ry - 30, 44, '#f4f4f4', true);
+    this.text('RIVALS', 0, ry + 74, 44, '#ffe14d', true);
+    ctx.restore();
   }
 
   vline(x, color, w) {

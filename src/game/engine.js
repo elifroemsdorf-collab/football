@@ -450,12 +450,13 @@ export class Game {
 
   // A pass in flight: anyone whose hands are where the ball is can try to catch it.
   // Returns true if the play changed (catch, interception or battle).
+  // b.tried[i] = flight time when player i may try again (Infinity = it went past him).
   airCatch() {
     const P = this.players, b = this.ball;
     if (b.ft < 0.12 || b.h < 0.15) return false;
     const inReach = (i, extra = 0) => {
       const p = P[i];
-      if (p.stun > 0 || p.dive > 0 || b.tried.includes(i)) return Infinity;
+      if (p.stun > 0 || p.dive > 0 || b.ft < (b.tried[i] || 0)) return Infinity;
       if (b.h > (p.jump > 0 ? JUMP_REACH : REACH) + extra) return Infinity;
       return Math.hypot(p.x - b.x, p.y - b.y);
     };
@@ -468,56 +469,52 @@ export class Game {
 
     // Nearest defender close enough to fight for it
     let fight = -1, fd = Infinity;
-    for (let i = 7; i < 14; i++) { const d = inReach(i, 0.5); if (d < 1.4 && d < fd) { fd = d; fight = i; } }
+    for (let i = 7; i < 14; i++) { const d = inReach(i, 0.5); if (d < 2 && d < fd) { fd = d; fight = i; } }
     const cd = this.ctrlDef;
     if (rec >= 0 && cd >= 0 && !this.isAI(this.defense) && inReach(cd, 0.5) < 1.6) {
       this.startBattle(rec, cd);
       return true;
     }
-    const speed = Math.hypot(b.vx, b.vy);
-    const hard = Math.max(0, speed - 22) * 0.012; // a fastball is harder to hang on to
     if (rec >= 0) {
       const R = P[rec];
-      const contested = fight >= 0;
-      let pc = (contested ? 0.58 : 0.93) - hard;
-      if (contested && R.jump > 0) pc += 0.15;
-      if (contested && P[fight].jump > 0) pc -= 0.1;
-      if (this.tipped) pc -= 0.3; // a ball off someone's hands is wobbling
-      if (Math.random() < pc) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.tipped ? 'CAUGHT THE TIP!' : 'CATCH!'); return true; }
-      if (contested && Math.random() < (P[fight].jump > 0 ? 0.25 : 0.12)) { this.startReturn(fight); return true; }
-      if (contested) b.tried.push(fight); // he got his hand in, not the ball
-      this.deflect(rec, contested ? 'BROKEN UP' : 'DROPPED');
+      // Open receivers always hang on. In traffic it's about a coin flip.
+      if (fight < 0) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.brokenUp ? 'CAUGHT THE DEFLECTION!' : 'CATCH!'); return true; }
+      const speed = Math.hypot(b.vx, b.vy);
+      let pc = 0.58 - Math.max(0, speed - 22) * 0.012; // a fastball is harder to hang on to in traffic
+      if (R.jump > 0) pc += 0.15;
+      if (P[fight].jump > 0) pc -= 0.1;
+      if (Math.random() < pc) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.brokenUp ? 'CAUGHT THE DEFLECTION!' : 'CATCH!'); return true; }
+      if (Math.random() < (P[fight].jump > 0 ? 0.1 : 0.04)) { this.startReturn(fight); return true; }
+      this.breakUp(rec, fight);
       return false;
     }
-    // Only a defender can get a hand on it. Linemen near the QB can only bat it down.
+    // Only a defender can get a hand on it. Linemen near the QB never pick it off.
     const D = P[def];
-    const atLine = b.ft < 0.4;
-    let pi = atLine ? 0 : (D.role === 'CB' || D.role === 'S' ? 0.15 : D.role === 'LB' ? 0.1 : 0.05) - hard;
-    if (!atLine && D.jump > 0) pi += 0.12;
-    if (!atLine && this.tipped) pi += 0.08;
+    let pi = b.ft < 0.4 ? 0 : D.role === 'CB' || D.role === 'S' ? 0.08 : D.role === 'LB' ? 0.05 : 0.02;
+    if (pi && D.jump > 0) pi += 0.06;
     if (Math.random() < pi) { this.startReturn(def); return true; }
-    if (Math.random() < (atLine ? 0.35 : 0.5)) this.deflect(def, atLine ? 'BATTED DOWN!' : 'TIPPED!');
-    else b.tried.push(def); // it sails just past his hands
+    b.tried[def] = Infinity; // it sails just past his hands
     return false;
   }
 
-  // The ball bounces off someone's hands and keeps flying: it might still be caught (or picked off)
-  deflect(i, label) {
+  // A defender knocks the ball away from the receiver. It pops up nearby, so the
+  // receiver (or anyone else) gets a second chance to catch it before it lands.
+  breakUp(rec, defender) {
     const b = this.ball;
-    b.tried.push(i);
-    this.tipped = true;
-    b.vz = Math.max(b.vz * -0.3, 0) + rand(1.5, 4);
-    const keep = rand(0.15, 0.45), side = rand(-3, 3);
-    b.vx = b.vx * keep + rand(-1.5, 1.5);
-    b.vy = b.vy * keep + side;
+    this.brokenUp = true;
+    b.tried[rec] = b.ft + 0.3;      // a moment to recover, then he can grab it again
+    b.tried[defender] = b.ft + 0.3; // same for the defender who hit it
+    b.vz = Math.max(b.vz * -0.3, 0) + rand(2.5, 4.5);
+    b.vx = b.vx * rand(0.1, 0.3) + rand(-1, 1);
+    b.vy = b.vy * rand(0.1, 0.3) + rand(-2, 2);
     this.aimPoint();
-    this.banner(label, '', 0.7);
+    this.banner('BROKEN UP', '', 0.7);
   }
 
   // Nobody caught it: incomplete. The ball bounces around while the whistle blows.
   passHitsGround() {
     const b = this.ball;
-    const label = this.msgT > 0 && ['DROPPED', 'BROKEN UP', 'TIPPED!', 'BATTED DOWN!'].includes(this.msg) ? this.msg : '';
+    const label = this.brokenUp ? 'BROKEN UP' : '';
     const ball = { ...b, st: 'bounce', h: 0, vz: Math.abs(b.vz) * 0.4, vx: b.vx * 0.55, vy: b.vy * 0.55 };
     this.endPlay({ type: 'inc', sub: label });
     this.ball = ball;
@@ -624,14 +621,20 @@ export class Game {
   throwBall(power, dy) {
     const qb = this.players[0];
     const t = this.throwTarget(power, dy);
+    // Nobody is perfectly accurate: long throws and throws under pressure miss by more
+    const rushed = this.players.slice(7).some((p) => p.stun <= 0 && dist(p, qb) < 3); // 7-13 = defense
+    const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * Math.sqrt(Math.random());
+    const ang = Math.random() * Math.PI * 2;
+    t.x = clamp(t.x + Math.cos(ang) * miss, 0.5, FIELD_W - 0.5);
+    t.y += Math.sin(ang) * miss; // may sail out of bounds
     const len = Math.hypot(t.x - qb.x, t.y - qb.y);
     // A real arc: the ball leaves the QB's hand, rises and falls with gravity, and arrives at the
     // target about chest high. Short throws are fast and flat; long ones go high and take longer.
     const T = 0.2 + len / 24;
     const vz = (CATCH_H - RELEASE_H + 0.5 * GRAVITY * T * T) / T;
     this.ball = { st: 'air', c: -1, x: qb.x, y: qb.y, h: RELEASE_H, vx: (t.x - qb.x) / T, vy: (t.y - qb.y) / T, vz,
-      tx: t.x, ty: t.y, ft: 0, T, tried: [] };
-    this.tipped = false;
+      tx: t.x, ty: t.y, ft: 0, T, tried: {} };
+    this.brokenUp = false;
     this.aim = null;
     this.thrown = true;
   }

@@ -35,6 +35,7 @@ export function startMatch(root, opts) {
         <button type="button" class="btn small newplay hidden">NEW PLAY${touch ? '' : ' (R)'}</button>
         <div class="overlay hidden"></div>
         <div class="netstatus hidden"></div>
+        <div class="watching hidden">ADMIN WATCHING</div>
       </div>
       <div class="game-bar">
         <span class="mode-tag">${!online ? 'PRACTICE VS AI · NO RANK CHANGE' : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
@@ -107,6 +108,8 @@ export function startMatch(root, opts) {
   let lastHeard = performance.now();
   let opponentConnected = !online;
   let timers = [];
+  let specSeen = 0;
+  const watchEl = root.querySelector('.watching');
 
   // ------------------------------------------------------------ networking
   function send(event, payload) {
@@ -125,6 +128,8 @@ export function startMatch(root, opts) {
       channel.on('broadcast', { event: 'result' }, ({ payload }) => { heard(); showResult(payload); });
     }
     channel.on('broadcast', { event: 'quit' }, () => { heard(); opponentQuit(); });
+    // The admin is spectating (spectate.js says so every 2 seconds)
+    channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
     channel.subscribe();
 
     if (!isHost) {
@@ -146,6 +151,7 @@ export function startMatch(root, opts) {
   let forfeitTry = 0;
   let statusCheck = 0;
   function checkConnection() {
+    watchEl.classList.toggle('hidden', ended || performance.now() - specSeen > 5000);
     if (ended) return;
     const silent = (performance.now() - lastHeard) / 1000;
     if (!opponentConnected) {

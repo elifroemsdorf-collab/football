@@ -169,6 +169,14 @@ label.inline input.n { width: 170px; }
 }
 .coin.spin { animation: flip .25s linear infinite; }
 @keyframes flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0.05); } 100% { transform: scaleX(1); } }
+.watching {
+  position: absolute; bottom: 8%; right: 8px; z-index: 3; pointer-events: none;
+  background: rgba(0, 0, 0, 0.7); border: 2px solid #ffd54a; color: #ffd54a; padding: 4px 8px; font-size: 8px;
+}
+.live-games { display: flex; flex-direction: column; gap: 8px; }
+.live-game { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 2px solid #444; padding: 10px; }
+.live-game .vs { font-size: 11px; }
+.live-game .meta { font-size: 8px; opacity: 0.7; margin-top: 4px; }
 .netstatus {
   position: absolute; top: 90px; left: 50%; transform: translateX(-50%);
   background: #000; border: 2px solid var(--err); color: var(--err); padding: 8px 12px; font-size: 9px; white-space: nowrap;

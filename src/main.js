@@ -3,6 +3,7 @@ import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './s
 import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold } from './constants.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
+import { watchMatch } from './game/spectate.js';
 import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
@@ -812,6 +813,7 @@ async function adminScreen(tab = 'players') {
     <div class="tabs row">
       <button class="btn small ${tab === 'players' ? 'alt' : 'ghost'}" data-tab="players">PLAYERS</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
+      <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
     </div>
     <div class="admin-body"></div>
   </div>`);
@@ -819,7 +821,39 @@ async function adminScreen(tab = 'players') {
   app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => adminScreen(b.dataset.tab); });
   const body = app.querySelector('.admin-body');
   if (tab === 'players') return adminPlayers(body);
+  if (tab === 'live') return adminLive(body);
   return adminSuggestions(body);
+}
+
+// Online games being played right now; WATCH opens a live view of one
+function adminLive(body) {
+  body.innerHTML = '<p class="dim">LOADING...</p>';
+  const load = async () => {
+    if (!body.isConnected) return clearInterval(timer);
+    const { data, error } = await sb.rpc('admin_live_matches');
+    if (!body.isConnected) return;
+    if (error) {
+      body.innerHTML = `<p class="err">${esc(/admin_live_matches/.test(error.message) ? 'RE-RUN supabase/schema.sql TO WATCH LIVE GAMES' : error.message.toUpperCase())}</p>`;
+      return;
+    }
+    if (!data.length) { body.innerHTML = '<p class="dim">NO ONLINE GAMES RIGHT NOW. THIS LIST UPDATES BY ITSELF.</p>'; return; }
+    body.innerHTML = `<div class="live-games">${data.map((m, i) => {
+      const mins = Math.max(0, Math.floor((Date.now() - new Date(m.started).getTime()) / 60000));
+      return `<div class="live-game">
+        <div><div class="vs">${esc(m.p1_name)} ${m.p1_score} - ${m.p2_score} ${esc(m.p2_name)}</div>
+        <div class="meta">${m.kind === 'challenge' ? 'DUEL' : 'RANKED'} · STARTED ${mins ? mins + ' MIN AGO' : 'JUST NOW'}</div></div>
+        <button class="btn small watch" data-i="${i}">WATCH</button></div>`;
+    }).join('')}</div>`;
+    body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(data[+b.dataset.i]); }));
+  };
+  const timer = setInterval(load, 5000);
+  load();
+}
+
+function spectate(match) {
+  setScreen('<div class="game-root"></div>', 'black');
+  const h = watchMatch(app.querySelector('.game-root'), { sb, match, onExit: () => { current = null; adminScreen('live'); } });
+  current = h.cleanup;
 }
 
 function adminPlayers(body) {

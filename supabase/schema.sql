@@ -935,3 +935,25 @@ begin
 end $$;
 revoke execute on function public.admin_set_pass(uuid, int) from public, anon;
 grant execute on function public.admin_set_pass(uuid, int) to authenticated;
+
+-- ---------- Admin: watch live games ----------
+-- Online games that are still being played (both players sent a heartbeat in the last 30 s).
+-- The admin then joins the game's realtime channel and watches the host's updates.
+drop function if exists public.admin_live_matches();
+create or replace function public.admin_live_matches()
+returns table (id uuid, kind text, p1_name text, p2_name text, p1_score int, p2_score int, started timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return query
+    select m.id, m.kind, a.display_name, b.display_name, m.p1_score, m.p2_score, m.created_at
+      from matches m
+      join profiles a on a.id = m.p1
+      join profiles b on b.id = m.p2
+     where m.status = 'active'
+       and m.p1_seen > now() - interval '30 seconds'
+       and m.p2_seen > now() - interval '30 seconds'
+     order by m.created_at desc;
+end $$;
+revoke execute on function public.admin_live_matches() from public, anon;
+grant execute on function public.admin_live_matches() to authenticated;
