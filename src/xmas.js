@@ -8,6 +8,8 @@ export const ITEM_INFO = {
   cape_xmas: { name: 'CHRISTMAS CAPE', note: 'BLOWS IN THE WIND · SANTA ON THE BACK' },
   ball_sword: { name: 'WOODEN SWORD BALL', note: 'UPGRADE IT IN YOUR INVENTORY' },
   grinch: { name: 'GRINCH SKIN', note: 'ONLY FROM THE PASS · COLORS LOCKED' },
+  santa: { name: 'SANTA SKIN', note: 'EXCLUSIVE · ONLY FROM A CHRISTMAS PRESENT' },
+  ball_xmas: { name: 'CHRISTMAS BALL', note: 'EXCLUSIVE · CANDY-CANE STRIPES' },
 };
 export const rewardText = (tier) => (PASS_ITEMS[tier] ? ITEM_INFO[PASS_ITEMS[tier]].name : `${passGold(tier)} GOLD`);
 
@@ -56,14 +58,78 @@ export function animateIcons(root) {
 const icon = (item, size = 24) => `<canvas class="px-icon" data-icon="${item}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px"></canvas>`;
 
 // The pass panel (main menu, middle right)
-// Ad at the top of the pass panel, shown until the end of Christmas Day (US Central)
-const PRESENTS_AD_END = new Date('2026-12-26T06:00:00Z');
-const presentsAd = () => (new Date() < PRESENTS_AD_END ? `
+// ---- Christmas presents: 3 per player, opened on Christmas Eve, Christmas Day and the day after
+// (US Central; the server checks too, see open_present() in schema.sql).
+const chicagoDay = (d = new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day) };
+};
+export const presentsOpen = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d >= 24 && c.d <= 26; };
+const presentsComing = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d < 24; };
+export const presentsYear = () => chicagoDay().y;
+export const PRESENTS = [
+  { n: 1, odds: '1 IN 50', prize: 'SANTA SKIN' },
+  { n: 2, odds: '1 IN 5', prize: '100 GOLD' },
+  { n: 3, odds: '1 IN 10', prize: 'CHRISTMAS BALL' },
+];
+export const PRESENT_PRIZE = { santa: 'SANTA SKIN!', gold100: '100 GOLD!', ball_xmas: 'CHRISTMAS BALL!', gold10: '10 GOLD' };
+
+// The ad at the top of the pass panel; it turns into the 3 presents once they can be opened
+const presentsAd = () => {
+  if (presentsOpen()) {
+    return `
+      <div class="xmas-ad presents" role="group" aria-label="Christmas presents">
+        <p><b>OPEN YOUR PRESENTS!</b><span>CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
+        <div class="gifts">${PRESENTS.map((p) => `
+          <button class="gift" data-n="${p.n}" disabled title="${p.odds} CHANCE: ${p.prize} (OTHERWISE 10 GOLD)">
+            <span class="gift-box" aria-hidden="true">🎁</span>
+            <small class="gift-odds">${p.odds}<br>${p.prize}</small>
+          </button>`).join('')}
+        </div>
+        <p class="gift-msg"><span>&nbsp;</span></p>
+      </div>`;
+  }
+  if (!presentsComing()) return '';
+  return `
       <div class="xmas-ad" role="note">
         <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
-        <p><b>SPECIAL PRESENTS</b><span>AVAILABLE ONLY ON CHRISTMAS</span></p>
+        <p><b>SPECIAL PRESENTS</b><span>AVAILABLE CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
         <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
-      </div>` : '');
+      </div>`;
+};
+
+// Wire up the presents. api = { load() -> [{slot, prize}], open(n) -> {prize, gold, total}, onOpened(result) }
+function mountPresents(box, api) {
+  const wrap = box.querySelector('.presents');
+  if (!wrap || !api) return;
+  const msg = wrap.querySelector('.gift-msg span');
+  const show = (btn, prize) => {
+    btn.disabled = true;
+    btn.classList.add('opened', prize === 'gold10' ? 'small-prize' : 'big-prize');
+    btn.querySelector('.gift-box').textContent = prize === 'santa' ? '🎅' : prize === 'ball_xmas' ? '🏈' : '🪙';
+    btn.querySelector('.gift-odds').innerHTML = PRESENT_PRIZE[prize] || '10 GOLD';
+  };
+  api.load().then((rows) => {
+    if (rows === null) { msg.textContent = 'RE-RUN supabase/schema.sql TO OPEN PRESENTS'; return; }
+    const got = Object.fromEntries(rows.map((r) => [r.slot, r.prize]));
+    wrap.querySelectorAll('.gift').forEach((b) => { if (got[b.dataset.n]) show(b, got[b.dataset.n]); else b.disabled = false; });
+    if (rows.length >= 3) msg.textContent = 'MERRY CHRISTMAS! SEE YOU NEXT YEAR.';
+  });
+  wrap.querySelectorAll('.gift').forEach((b) => b.addEventListener('click', async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    b.classList.add('shake');
+    const [res] = await Promise.all([api.open(Number(b.dataset.n)), new Promise((r) => setTimeout(r, 900))]);
+    b.classList.remove('shake');
+    if (res.error) { b.disabled = false; msg.textContent = res.error; return; }
+    show(b, res.prize);
+    msg.textContent = res.prize === 'santa' ? 'NO WAY! THE EXCLUSIVE SANTA SKIN! WEAR IT IN YOUR INVENTORY.'
+      : res.prize === 'ball_xmas' ? 'THE CHRISTMAS BALL! PICK IT IN YOUR INVENTORY.'
+      : res.prize === 'gold100' ? '100 GOLD! MERRY CHRISTMAS!' : '10 GOLD. NOT THIS TIME, BUT MERRY CHRISTMAS!';
+    if (api.onOpened) api.onOpened(res);
+  }));
+}
 
 export function passPanelHtml(profile) {
   if (!passActive()) return '';
@@ -89,9 +155,10 @@ export function passPanelHtml(profile) {
     </section>`;
 }
 
-export function mountPassPanel(menu) {
+export function mountPassPanel(menu, presentsApi = null) {
   const box = menu.querySelector('.xpass');
   if (!box) return () => {};
+  mountPresents(box, presentsApi);
   const list = box.querySelector('.xpass-list');
   const next = list.querySelector('[data-next]') || list.lastElementChild;
   if (next) list.scrollTop = Math.max(0, next.offsetTop - list.offsetTop - 40);

@@ -69,12 +69,14 @@ export const HERO = {
   hero_claw: { name: 'CLAW', hex: '#f2c21b', helmet: '#f2c21b', main: '#f2c21b', alt: '#1d3e9e', trim: '#111111', eye: '#ffffff' },
   hero_thunder: { name: 'THUNDER GOD', hex: '#3d4a5c', helmet: '#c8d0d8', main: '#3d4a5c', alt: '#c8d0d8', trim: '#b01e1e', eye: '#9fe8ff', pants: '#2b2f3a' },
   hero_merc: { name: 'MERC', hex: '#b3121f', helmet: '#b3121f', main: '#b3121f', alt: '#1a1a1a', trim: '#1a1a1a', eye: '#ffffff', pants: '#8e0e18' },
+  // Exclusive: only from a Christmas present (1 in 50) or the admin. Not sold in the shop.
+  santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
 export const HERO_PRICE = 50;
-for (const k of HERO_ORDER) JERSEY_COLORS[k] = HERO[k].hex;
+for (const k of Object.keys(HERO)) JERSEY_COLORS[k] = HERO[k].hex;
 export const isHero = (name) => !!HERO[name];
-const HERO_BY_HEX = Object.fromEntries(HERO_ORDER.map((k) => [HERO[k].hex, { key: k, ...HERO[k] }]));
+const HERO_BY_HEX = Object.fromEntries(Object.keys(HERO).map((k) => [HERO[k].hex, { key: k, ...HERO[k] }]));
 export const heroFor = (hex) => HERO_BY_HEX[hex] || null;
 // Display name for any skin key
 export const skinName = (k) => (HERO[k] ? HERO[k].name : skinLabel(k));
@@ -118,6 +120,7 @@ export function ballSkinOf(p) {
   if (p.ball_skin === 'neon' && NEON[p.neon_ball]) return { k: 'neon', c: p.neon_ball };
   if (p.ball_skin === 'sword') return { k: 'sword', l: Math.max(0, Math.min(6, p.sword_level | 0)) };
   if (HERO_BALLS[p.ball_skin]) return { k: p.ball_skin };
+  if (p.ball_skin === 'xmas') return { k: 'xmas' }; // candy-cane Christmas ball (from a present)
   return null;
 }
 // The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.

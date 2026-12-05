@@ -79,6 +79,10 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **2x rank weekends:** from **Friday 4 PM to Sunday midnight (US Central)**, every rank change and gold reward is doubled: the winner gains double rank and double gold, and the loser loses double rank (still never below 1). It covers ranked games, OT Showdown, duels and Medium/Hard games against the computer. The menu shows a **2X RANK WEEKEND!** banner while it's on. The rule is `_boost()` in `supabase/schema.sql` (`doubleWeekend()` in `src/constants.js` only drives the banner).
 
+**Christmas presents:** on **Christmas Eve, Christmas Day and the day after** (US Central), the ad at the top of the Christmas pass turns into **3 presents** every player can open once: present 1 has a **1 in 50** chance of the exclusive **SANTA** skin, present 2 a **1 in 5** chance of **100 gold**, and present 3 a **1 in 10** chance of the exclusive candy-cane **CHRISTMAS BALL**. A present that misses (or holds something you already own) gives 10 gold. The server rolls and checks the dates (`open_present()` in `supabase/schema.sql`), and players get a new set every year. Santa and the Christmas ball are never sold in the shop.
+
+**Admin: give items:** each player row in the admin panel has an **ITEM** list with every item in the game (exclusives like Santa included, or **EVERYTHING**) and a **GIVE** button. It works on any player, yourself included (`admin_give_item()`).
+
 **Weather vote:** if the wheel lands on anything but CLEAR, both players get **8 seconds** to vote on switching it to clear. It only changes if **both** vote YES; one NO (or not voting) keeps the weather. Against the computer, it agrees half the time.
 
 **End of a half:** when the game clock hits **0:00** and no play is running, the half (or game) ends right away. A play that's still going when time runs out is finished first, and a touchdown on the last play still gets its extra point or 2-point try.

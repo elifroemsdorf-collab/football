@@ -9,7 +9,7 @@ import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
-import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast } from './xmas.js';
+import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
 
@@ -247,7 +247,25 @@ async function menuScreen() {
     stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: !!profile.cape_on, crown: look.crown });
   };
   mountMine();
-  const stopPass = mountPassPanel(app.querySelector('.menu'));
+  const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {
+    load: async () => {
+      const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('yr', presentsYear());
+      return error ? null : data || [];
+    },
+    open: async (n) => {
+      const { data, error } = await sb.rpc('open_present', { which: n });
+      if (error) return { error: /open_present/.test(error.message) ? 'RE-RUN supabase/schema.sql TO OPEN PRESENTS' : error.message.toUpperCase() };
+      return data;
+    },
+    onOpened: (r) => {
+      if (r.total != null) {
+        profile = { ...profile, gold: r.total };
+        const g = app.querySelector('.topline .gold');
+        if (g) g.innerHTML = `<i class="coin"></i>${Math.max(0, Math.floor(Number(r.total) || 0)).toLocaleString()}<span class="gold-label">GOLD</span>`;
+      }
+      if (r.prize === 'santa' || r.prize === 'ball_xmas') toast(`<div><b>${ITEM_INFO[r.prize].name}!</b><br>IT'S IN YOUR INVENTORY.</div>`);
+    },
+  } : null);
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
@@ -727,7 +745,8 @@ async function inventoryScreen() {
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
-  const anyBall = hasNeonBall || hasSword || myBalls.length > 0;
+  const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
+  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall;
   const passItems = ['ball_neon', 'cape_xmas', 'ball_sword', 'grinch'].filter((i) => owned.has(i));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
@@ -753,7 +772,8 @@ async function inventoryScreen() {
               ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
             </div>
             ${neonRow('j')}
-            ${hasGrinch || metalKey || myHeroes.length ? `<div class="swatches wide">
+            ${hasGrinch || metalKey || myHeroes.length || hasSanta ? `<div class="swatches wide">
+              ${hasSanta ? `<button class="sw hero-sw" data-k="j" data-c="santa" title="Santa skin (exclusive)" aria-label="Santa skin" style="background:linear-gradient(135deg, ${HERO.santa.main} 55%, ${HERO.santa.alt} 55%)"></button>` : ''}
               ${hasGrinch ? `<button class="sw grinch-sw" data-k="j" data-c="grinch" title="Grinch skin" aria-label="Grinch skin" style="background:${GRINCH_HEX}"><i></i></button>` : ''}
               ${myHeroes.map((n) => `<button class="sw hero-sw" data-k="j" data-c="${n}" title="${HERO[n].name} skin" aria-label="${HERO[n].name} skin" style="background:linear-gradient(135deg, ${HERO[n].main} 55%, ${HERO[n].alt} 55%)"></button>`).join('')}
               ${metalKey ? `<button class="sw metal-sw ${metalKey}" data-metal="1" title="${METAL[metalKey].name} skin (#${medal})" aria-label="${METAL[metalKey].name} skin"></button>` : ''}
@@ -788,6 +808,7 @@ async function inventoryScreen() {
             ${hasNeonBall && profile.neon_ball ? `<button class="ball-opt" data-b="neon">${ballPv('neon')}${skinLabel(profile.neon_ball)}</button>` : ''}
             ${hasSword ? `<button class="ball-opt" data-b="sword">${ballPv('sword')}${SWORD_LEVELS[swordLvl].name} SWORD</button>` : ''}
             ${myBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${HERO_BALLS[k].name}</button>`).join('')}
+            ${hasXmasBall ? `<button class="ball-opt" data-b="xmas">${ballPv('xmas')}CHRISTMAS BALL</button>` : ''}
           </div>
           ${hasNeonBall && !profile.neon_ball ? `
             <div class="pick-neon">
@@ -824,6 +845,8 @@ async function inventoryScreen() {
               ${myNeon.map((n) => `<span class="inv-item">${neonSwatch(n)}${skinLabel(n)}</span>`).join('')}
               ${myHeroes.map((n) => `<span class="inv-item">${heroSwatch(n)}${HERO[n].name}</span>`).join('')}
               ${myBalls.map((k) => `<span class="inv-item">${heroSwatch(HERO_BALLS[k].hero)}${HERO_BALLS[k].name}</span>`).join('')}
+              ${hasSanta ? `<span class="inv-item">${heroSwatch('santa')}SANTA SKIN <span class="hi">EXCLUSIVE</span></span>` : ''}
+              ${hasXmasBall ? '<span class="inv-item">CHRISTMAS BALL <span class="hi">EXCLUSIVE</span></span>' : ''}
             </div>`
           : '<div class="inv-empty dim small">NO ITEMS YET. BUY NEON SKINS IN THE SHOP OR WIN CHRISTMAS PASS REWARDS AND THEY SHOW UP HERE.</div>'}
         <p class="err"></p>
@@ -928,6 +951,15 @@ async function inventoryScreen() {
     menuScreen();
   };
 }
+
+// Every item the admin can give (admin_give_item in schema.sql), exclusives first
+const GIVE_ITEMS = () => [
+  ['santa', 'SANTA SKIN (EXCLUSIVE)'], ['ball_xmas', 'CHRISTMAS BALL (EXCLUSIVE)'],
+  ['grinch', 'GRINCH SKIN'], ['cape_xmas', 'CHRISTMAS CAPE'], ['ball_sword', 'SWORD BALL'], ['ball_neon', 'NEON BALL'],
+  ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
+  ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),
+];
 
 // ------------------------------------------------------------------ suggestions
 function suggestScreen() {
@@ -1061,6 +1093,11 @@ function adminPlayers(body) {
           <button class="btn small set-pass">SET</button>
           <button class="btn small skip-tier" title="+1 tier with its reward, like a win">SKIP TIER</button>
           <button class="btn small alt skip-pass" title="Straight to tier 20 with every reward">SKIP PASS</button>
+          <label class="inline">ITEM <select class="gi">
+            <option value="*">EVERYTHING</option>
+            ${GIVE_ITEMS().map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+          </select></label>
+          <button class="btn small give">GIVE</button>
           ${p.id === profile.id ? '' : `
           <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
           <button class="btn small ghost warn">WARN</button>
@@ -1104,6 +1141,19 @@ function adminPlayers(body) {
         const reward = PASS_ITEMS[t] ? ITEM_INFO[PASS_ITEMS[t]].name : `${passGold(t)} GOLD`;
         say(whole ? `${name.toUpperCase()} FINISHED THE CHRISTMAS PASS WITH EVERY REWARD` : `${name.toUpperCase()} SKIPPED TO TIER ${t} AND GOT ${reward}`, true);
         load();
+      };
+      row.querySelector('.give').onclick = async () => {
+        const v = row.querySelector('.gi').value;
+        const items = v === '*' ? GIVE_ITEMS() : GIVE_ITEMS().filter(([k]) => k === v);
+        let added = 0;
+        for (const [k] of items) {
+          const { data: ok, error: e } = await sb.rpc('admin_give_item', { uid: id, item_id: k });
+          if (e) return say(/admin_give_item/.test(e.message) ? 'RE-RUN supabase/schema.sql TO GIVE ITEMS' : e.message.toUpperCase());
+          if (ok) added++;
+        }
+        const who = id === profile.id ? 'YOU' : name.toUpperCase();
+        if (v === '*') say(added ? `${who} GOT ${added} NEW ITEM${added === 1 ? '' : 'S'}. NOW ${id === profile.id ? 'YOU OWN' : 'THEY OWN'} EVERYTHING.` : `${who} ALREADY OWN${id === profile.id ? '' : 'S'} EVERYTHING.`, true);
+        else say(added ? `GAVE ${items[0][1]} TO ${who}` : `${who} ALREADY ${id === profile.id ? 'HAVE' : 'HAS'} ${items[0][1]}`, true);
       };
       row.querySelector('.skip-tier').onclick = () => skip(false);
       row.querySelector('.skip-pass').onclick = () => skip(true);
@@ -1301,7 +1351,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
-  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')));
+  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc' || mine === 'santa') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')));
   const cpuColor = options[Math.floor(Math.random() * options.length)];
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');

@@ -828,6 +828,23 @@ export class Renderer {
       px(-3, -22, 6, 2, '#c9a640');                                 // beard
       const ex = f > 0 ? sx - 1 : sx - 3;
       ctx.fillStyle = '#20304a'; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
+    } else if (h.key === 'santa') {
+      // Red suit with white fur, a black belt, a white beard and a floppy hat with a pompom
+      px(-6, -14, 12, 2, h.trim); px(-1, -14, 2, 2, '#e0b030');     // belt + gold buckle
+      px(-1, -19, 2, 5, h.alt); px(-1, -12, 2, 4, h.alt);           // fur down the front
+      px(-6, -9, 12, 1, h.alt);                                     // fur hem
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -12 - armOff, 3, 1, h.alt); px(6, -12 + armOff, 3, 1, h.alt);   // fur cuffs
+      px(-5, -29, 10, 10, '#8e1428');                               // hat / head outline
+      px(-4, -26, 8, 6, '#f1c27d');                                 // face
+      px(-5, -23, 10, 4, h.alt); px(-4, -20, 8, 2, h.alt);          // beard
+      px(-3, -23, 6, 1, '#e3e3e3');                                 // mustache
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 1, 1); ctx.fillRect(ex + 3, sy - 25, 1, 1);
+      px(-4, -30, 8, 3, h.main);                                    // hat
+      px(-5, -28, 10, 2, h.alt);                                    // fur brim
+      px(f > 0 ? -7 : 4, -31, 3, 2, h.main);                        // floppy tip (behind him)
+      px(f > 0 ? -9 : 7, -31, 2, 2, h.alt);                         // pompom
     } else if (h.key === 'hero_merc') {
       // Red suit with black sides, two sword handles over the shoulders and a black-eyed mask
       px(-7, -24, 1, 5, '#2c2c2c'); px(6, -24, 1, 5, '#2c2c2c');    // sword handles
@@ -903,6 +920,7 @@ export class Renderer {
     const skin = this.ballSkin;
     if (skin && skin.k === 'neon' && NEON[skin.c]) return this.football(sx, sy, spin, NEON[skin.c].hex, NEON[skin.c].glow);
     if (skin && HERO_BALLS[skin.k]) return this.heroBall(skin.k, sx, sy, spin, flying);
+    if (skin && skin.k === 'xmas') return this.xmasBall(sx, sy, spin);
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
@@ -979,6 +997,31 @@ export class Renderer {
         }
       }
     }
+    ctx.restore();
+  }
+
+  // Christmas ball: a candy-cane striped football with a gold ornament cap and a twinkle
+  xmasBall(sx, sy, spin) {
+    const ctx = this.x, time = this.time || 0;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(spin) * 0.3);
+    ctx.fillStyle = '#f8f8f8';
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#d0202e';
+    for (let x = -10; x <= 8; x += 3.4) {
+      ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x + 1.6, 4); ctx.lineTo(x + 4.6, -4); ctx.lineTo(x + 3, -4); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#b08a10'; ctx.fillRect(-7.5, -1.6, 2, 3.2);     // ornament cap
+    ctx.fillStyle = '#f2cc2f'; ctx.fillRect(-7, -1.2, 1, 2.4);
+    ctx.strokeStyle = '#f2cc2f'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(-8.6, 0, 1.1, 0, Math.PI * 2); ctx.stroke(); // hanging loop
+    const tw = 0.5 + 0.5 * Math.sin(time * 7);
+    ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.6 * tw})`;          // twinkle
+    ctx.fillRect(2.5, -3.5 - tw, 0.8, 1.6 + tw * 2); ctx.fillRect(2 - tw, -2.9, 1.6 + tw * 2, 0.8);
     ctx.restore();
   }
 

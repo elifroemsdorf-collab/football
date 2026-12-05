@@ -728,7 +728,7 @@ $$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
-  jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch')
+  jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch','santa')
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
@@ -764,7 +764,7 @@ alter table public.profiles add column if not exists neon_ball text;            
 alter table public.profiles add column if not exists ball_skin text;                       -- null = normal ball, 'neon', 'sword'
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -776,7 +776,7 @@ create or replace function public._check_skins() returns trigger language plpgsq
 declare owns_it boolean;
 begin
   if new.jersey_color is distinct from old.jersey_color
-     and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color = 'grinch')
+     and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa'))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -785,13 +785,13 @@ begin
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
   -- Grinch and hero costumes come with their own helmet/mask
-  if new.jersey_color = 'grinch' or new.jersey_color = any (_hero_skins()) then new.helmet_color := null; end if;
+  if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) then new.helmet_color := null; end if;
   if new.ball_skin is distinct from old.ball_skin then
     if new.ball_skin = 'neon' and new.neon_ball is null then raise exception 'PICK YOUR NEON BALL COLOR FIRST'; end if;
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls())
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'])
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1129,3 +1129,84 @@ revoke execute on function public.concede_ai_game(uuid) from public, anon;
 grant execute on function public.start_ai_game(text, text) to authenticated;
 grant execute on function public.finish_ai_game(uuid, int, int) to authenticated;
 grant execute on function public.concede_ai_game(uuid) to authenticated;
+
+
+-- ============================================================
+-- Christmas presents: every player gets 3 presents to open on Christmas Eve, Christmas Day
+-- and the day after (US Central). Present 1: 1 in 50 for the exclusive SANTA skin.
+-- Present 2: 1 in 5 for 100 gold. Present 3: 1 in 10 for the candy-cane CHRISTMAS BALL.
+-- A present that misses (or holds something you already own) gives 10 gold.
+create or replace function public._presents_open(t timestamptz default now()) returns boolean language sql stable as $$
+  select extract(month from t at time zone 'America/Chicago') = 12
+     and extract(day from t at time zone 'America/Chicago') in (24, 25, 26)
+$$;
+revoke execute on function public._presents_open(timestamptz) from public, anon, authenticated;
+
+create table if not exists public.xmas_presents (
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  yr        int not null,                                   -- a new set of presents every Christmas
+  slot      int not null check (slot between 1 and 3),
+  prize     text not null,                                  -- 'santa', 'gold100', 'ball_xmas' or 'gold10'
+  gold      int not null default 0,
+  opened_at timestamptz not null default now(),
+  primary key (user_id, yr, slot)
+);
+alter table public.xmas_presents enable row level security;
+drop policy if exists "players see their presents" on public.xmas_presents;
+create policy "players see their presents" on public.xmas_presents
+  for select to authenticated using (auth.uid() = user_id);
+revoke all on public.xmas_presents from anon, authenticated;
+grant select on public.xmas_presents to authenticated;  -- opening only through open_present()
+
+create or replace function public.open_present(which int) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); y int; prize text; g int := 0; roll double precision := random();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if which is null or which not between 1 and 3 then raise exception 'BAD PRESENT'; end if;
+  if not _presents_open() then
+    raise exception 'PRESENTS CAN ONLY BE OPENED ON CHRISTMAS EVE, CHRISTMAS DAY AND THE DAY AFTER';
+  end if;
+  y := extract(year from now() at time zone 'America/Chicago');
+  perform 1 from profiles where id = me for update;
+  if exists (select 1 from xmas_presents p where p.user_id = me and p.yr = y and p.slot = which) then
+    raise exception 'YOU ALREADY OPENED THAT PRESENT';
+  end if;
+  if which = 1 and roll < 1.0 / 50 then prize := 'santa';
+  elsif which = 2 and roll < 1.0 / 5 then prize := 'gold100'; g := 100;
+  elsif which = 3 and roll < 1.0 / 10 then prize := 'ball_xmas';
+  else prize := 'gold10'; g := 10;
+  end if;
+  if prize in ('santa', 'ball_xmas') and exists (select 1 from owned_items where user_id = me and item = prize) then
+    prize := 'gold10'; g := 10;   -- already have it
+  end if;
+  if prize in ('santa', 'ball_xmas') then
+    insert into owned_items (user_id, item, source) values (me, prize, 'present');
+  end if;
+  if g > 0 then update profiles set gold = gold + g where id = me; end if;
+  insert into xmas_presents (user_id, yr, slot, prize, gold) values (me, y, which, prize, g);
+  return json_build_object('slot', which, 'prize', prize, 'gold', g, 'total', (select gold from profiles where id = me));
+end $$;
+revoke execute on function public.open_present(int) from public, anon;
+grant execute on function public.open_present(int) to authenticated;
+
+-- ============================================================
+-- Admin: give any item in the game to any player (yourself included), even exclusive ones
+create or replace function public._all_items() returns text[] language sql immutable as $$
+  select _neon_skins() || _hero_skins() || _hero_balls()
+      || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
+$$;
+create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare added int;
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  if item_id is null or not (item_id = any (_all_items())) then raise exception 'NO SUCH ITEM'; end if;
+  if not exists (select 1 from profiles where id = uid) then raise exception 'NO SUCH PLAYER'; end if;
+  insert into owned_items (user_id, item, source) values (uid, item_id, 'admin') on conflict do nothing;
+  get diagnostics added = row_count;
+  return added > 0;   -- false = they already had it
+end $$;
+revoke execute on function public._all_items() from anon;
+revoke execute on function public.admin_give_item(uuid, text) from public, anon;
+grant execute on function public.admin_give_item(uuid, text) to authenticated;
