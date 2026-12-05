@@ -576,3 +576,15 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .pack-pair { display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
 .hero-pv.small { width: 60px; height: 66px; }
 .hb-pv.small { width: 80px; height: 48px; }
+
+/* "Special presents" ad above the Christmas pass */
+.xmas-ad { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 6px; text-align: center;
+  border: 2px dashed #ffe14d; background: repeating-linear-gradient(45deg, #b71c1c 0 10px, #8e1515 10px 20px);
+  animation: xmasAdGlow 1.4s ease-in-out infinite; }
+.xmas-ad p { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.xmas-ad b { font-size: 11px; color: #ffe14d; text-shadow: 2px 2px 0 #000; letter-spacing: 1px; }
+.xmas-ad p span { font-size: 7px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.xmas-ad-gift { font-size: 18px; animation: xmasGiftHop 1s ease-in-out infinite; }
+.xmas-ad-gift:last-child { animation-delay: 0.5s; }
+@keyframes xmasAdGlow { 50% { box-shadow: 0 0 12px #ffe14d, inset 0 0 8px rgba(105,240,174,0.5); } }
+@keyframes xmasGiftHop { 50% { transform: translateY(-3px) rotate(-8deg); } }

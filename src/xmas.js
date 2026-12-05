@@ -56,6 +56,15 @@ export function animateIcons(root) {
 const icon = (item, size = 24) => `<canvas class="px-icon" data-icon="${item}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px"></canvas>`;
 
 // The pass panel (main menu, middle right)
+// Ad at the top of the pass panel, shown until the end of Christmas Day (US Central)
+const PRESENTS_AD_END = new Date('2026-12-26T06:00:00Z');
+const presentsAd = () => (new Date() < PRESENTS_AD_END ? `
+      <div class="xmas-ad" role="note">
+        <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
+        <p><b>SPECIAL PRESENTS</b><span>AVAILABLE ONLY ON CHRISTMAS</span></p>
+        <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
+      </div>` : '');
+
 export function passPanelHtml(profile) {
   if (!passActive()) return '';
   const wins = Math.max(0, Math.min(PASS_TIERS, Number(profile.xmas_wins) || 0));
@@ -72,7 +81,7 @@ export function passPanelHtml(profile) {
       </li>`);
   }
   return `
-    <section class="xpass" aria-label="Christmas pass">
+    <section class="xpass" aria-label="Christmas pass">${presentsAd()}
       <div class="xpass-head"><h3><span class="xr">CHRISTMAS</span> <span class="xg">PASS</span></h3><span class="xpass-n">${wins}/${PASS_TIERS}</span></div>
       <div class="xpass-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${PASS_TIERS}" aria-valuenow="${wins}"><i style="width:${(wins / PASS_TIERS) * 100}%"></i></div>
       <p class="xpass-sub">${wins >= PASS_TIERS ? 'PASS COMPLETE! MERRY CHRISTMAS!' : '1 ONLINE WIN = 1 TIER · ENDS JAN 10'}</p>
