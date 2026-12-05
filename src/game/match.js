@@ -30,6 +30,7 @@ export function startMatch(root, opts) {
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
   const aiRanked = !!aiGid && level === 'hard';           // quitting a hard game = a loss
+  const showdown = online ? opts.kind === 'showdown' : !!opts.showdown; // OT Showdown: overtime only
   const isHost = !online || opts.isHost;
   const me = opts.me, opp = opts.opp;
   const mySide = isHost ? 'A' : 'B';
@@ -52,7 +53,7 @@ export function startMatch(root, opts) {
         <div class="watching hidden">ADMIN WATCHING</div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${showdown ? 'OT SHOWDOWN · ' : ''}${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           <button class="btn small quit">QUIT</button>
@@ -111,7 +112,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level });
+    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown });
     snap = game.snapshot();
   }
 
@@ -301,18 +302,25 @@ export function startMatch(root, opts) {
         }
         return;
       }
+      case 'ot_intro':
+        return setOverlay('ot-intro', `<div class="panel ot-panel"><h2>${s.sd ? 'OT SHOWDOWN' : 'OVERTIME!'}</h2>
+          ${s.sd ? '' : `<p>TIED ${s.s.A} - ${s.s.B} AFTER REGULATION</p>`}
+          <p class="hi">BOTH TEAMS GET THE BALL AT LEAST ONCE</p>
+          <p class="small">AFTER THAT, THE NEXT SCORE WINS. A SAFETY ENDS IT RIGHT AWAY.</p>
+          <p class="dim small">2-MINUTE PERIODS · 2 TIMEOUTS EACH · NO TIES: IT KEEPS GOING UNTIL SOMEONE WINS</p>
+          <p class="dim small">NEW COIN TOSS COMING UP...</p></div>`);
       case 'toss_call':
         if (s.toss.caller === mySide) {
-          return setOverlay('call-me', `<div class="panel"><h2>COIN TOSS</h2><p>CALL IT!</p>
+          return setOverlay('call-me', `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2><p>CALL IT!</p>
             <div class="row"><button class="btn" data-v="heads">HEADS</button><button class="btn" data-v="tails">TAILS</button></div></div>`,
           (el) => intentBtn(el, 'button', { type: 'call' }));
         }
-        return setOverlay('call-wait', `<div class="panel"><h2>COIN TOSS</h2><p>${name(s.toss.caller)} IS CALLING HEADS OR TAILS...</p></div>`);
+        return setOverlay('call-wait', `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2><p>${name(s.toss.caller)} IS CALLING HEADS OR TAILS...</p></div>`);
       case 'toss_result': {
         const flipping = s.pt < 1.4;
         const key = flipping ? 'flip' : 'flipped';
         const face = flipping ? '' : s.toss.result.toUpperCase();
-        return setOverlay(key, `<div class="panel"><h2>COIN TOSS</h2>
+        return setOverlay(key, `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2>
           <div class="coin ${flipping ? 'spin' : ''}">${flipping ? '?' : face[0]}</div>
           <p>${name(s.toss.caller)} CALLED ${s.toss.call.toUpperCase()}</p>
           ${flipping ? '<p>&nbsp;</p>' : `<p class="hi">IT'S ${face}! ${s.toss.winner === mySide ? 'YOU WIN' : name(s.toss.winner) + ' WINS'} THE TOSS</p>`}</div>`);

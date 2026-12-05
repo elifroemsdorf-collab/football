@@ -265,6 +265,9 @@ label.inline input.n { width: 170px; }
 /* ---------- challenge a friend ---------- */
 .play-row { display: flex; align-items: stretch; justify-content: center; gap: 14px; flex-wrap: wrap; }
 .challenge-btn { font-size: 10px; line-height: 1.6; padding: 10px 16px; }
+.ot-btn { font-size: 10px; line-height: 1.6; padding: 10px 16px; background: #b3261e; border-color: #ff8a65; color: #fff; }
+.ot-btn:hover { background: #d03a2f; }
+.ot-badge { display: inline-block; margin-bottom: 14px; padding: 6px 12px; border: 2px solid #ff8a65; color: #ffccbc; font-size: 12px; letter-spacing: 2px; }
 .ch-rewards { border: 2px solid #4a3d00; background: rgba(255,225,77,0.06); padding: 10px 12px; line-height: 1.8; display: flex; flex-direction: column; gap: 6px; }
 .ch-rewards b { font-weight: normal; color: var(--hi); }
 .ch-online-list { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }

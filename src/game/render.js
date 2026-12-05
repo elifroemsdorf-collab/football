@@ -1008,7 +1008,7 @@ export class Renderer {
     }
     const mm = Math.floor(s.c / 60), ss = Math.floor(s.c % 60);
     const clock = `${mm}:${String(ss).padStart(2, '0')}`;
-    this.text(`${s.h === 1 ? '1ST' : '2ND'} HALF  ${clock}`, W / 2, 24, 12, s.rc && s.ph !== 'live' ? '#ffb74d' : '#fff');
+    this.text(`${s.h === 1 ? '1ST HALF' : s.h === 2 ? '2ND HALF' : s.sd && s.h === 3 ? 'OT SHOWDOWN' : s.h === 3 ? 'OVERTIME' : `${s.h - 2}OT`}  ${clock}`, W / 2, 24, 12, s.rc && s.ph !== 'live' ? '#ffb74d' : '#fff');
     if (s.ph === 'kick' && s.kk) {
       this.text(s.kk.kind === 'pat' ? 'EXTRA POINT ATTEMPT' : `FIELD GOAL ATTEMPT · ${s.kk.dist} YDS`, W / 2, 48, 10, '#ffe14d');
     } else if (s.ko && s.ph === 'live') {

@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'overtime-showdown',
+    title: 'OVERTIME + OT SHOWDOWN',
+    items: [
+      'TIED AFTER REGULATION? OVERTIME! NEW COIN TOSS, AND BOTH TEAMS GET THE BALL AT LEAST ONCE, EVEN IF THE FIRST TEAM SCORES A TOUCHDOWN. AFTER THAT THE NEXT SCORE WINS.',
+      'OVERTIME PERIODS ARE 2 MINUTES. NO TIES: IT KEEPS GOING (2OT, 3OT...) UNTIL SOMEONE WINS.',
+      'NEW MODE: OT SHOWDOWN (NEXT TO PLAY). HEAD TO HEAD IN JUST OVERTIME. RANKED, WITH THE SAME REWARDS AS PLAY.',
+      'INTERCEPTIONS: IF A DEFENDER GETS TO THE BALL FIRST AND IS IN FRONT OF THE RECEIVER, HE PICKS IT OFF. DON\'T THROW INTO COVERAGE!',
+    ],
+  },
+  {
     id: 'heroes-thunder-merc',
     title: '2 NEW HERO SKINS',
     items: [

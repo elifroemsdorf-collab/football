@@ -1,7 +1,7 @@
 // Authoritative football simulation. Runs on the host (or locally vs AI).
 // Field coordinates are in yards. The offense always attacks to the right:
 // offense goal line at x=10, opponent goal line at x=110, y from 0 to 53.33.
-import { HALF_SECONDS, PLAY_CLOCK, TIMEOUTS } from '../constants.js';
+import { HALF_SECONDS, PLAY_CLOCK, TIMEOUTS, OT_SECONDS, OT_TIMEOUTS } from '../constants.js';
 
 export const FIELD_W = 120;
 export const FIELD_H = 53.33;
@@ -81,8 +81,10 @@ export const AI_LEVELS = {
   hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12 },
 };
 
+export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
+
 export class Game {
-  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null }) {
+  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false }) {
     this.teams = teams; // { A: {name, color}, B: {name, color} }
     this.aiSide = aiSide;
     this.lv = AI_LEVELS[aiLevel] || AI_LEVELS.medium;
@@ -132,6 +134,13 @@ export class Game {
     this.ko = false;        // a kickoff (kick + return) is being played
     this.ctrlKick = -1;     // kicking team player the human controls on a kickoff
     this.koT = 0;
+    // Overtime (half 3 = OT, 4 = 2OT, ...). NFL playoff rules: both teams get the ball once,
+    // then the next score wins. otDone = that team's first OT possession is over.
+    this.showdown = !!showdown; // OT Showdown mode: the whole game is overtime
+    this.otDone = { A: false, B: false };
+    this.otHas = null;          // team that has the ball on a real possession (not a kickoff)
+    this.otSafety = false;
+    if (this.showdown) { this.half = 3; this.clock = OT_SECONDS; this.timeouts = { A: OT_TIMEOUTS, B: OT_TIMEOUTS }; }
   }
 
   // Wind along the field in the current offense's direction of attack
@@ -168,10 +177,15 @@ export class Game {
     switch (this.phase) {
       case 'weather':
         // The weather wheel spins (drawn by the game screen), then the coin toss
+        if (this.phaseT > WHEEL_TIME && this.showdown) { this.startOvertime(); break; }
         if (this.phaseT > WHEEL_TIME) {
           this.setPhase('toss_call');
           this.banner(this.wx.name, this.weather === 'clear' ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME', 2.2);
         }
+        break;
+      case 'ot_intro':
+        // "OVERTIME" card, then a new coin toss
+        if (this.phaseT > 4) this.setPhase('toss_call');
         break;
       case 'toss_call': {
         const calls = [...inp[this.caller].intents];
@@ -537,6 +551,17 @@ export class Game {
     for (let i = 7; i < 14; i++) { const d = inReach(i); if (d < armLen(i) && d < dd) { dd = d; def = i; } }
     if (rec < 0 && def < 0) return false;
 
+    // A defender who gets there first catches it: he can reach the ball, he's at least as close
+    // to it as the nearest receiver, and he's in front of that receiver (between him and the
+    // throw), so the ball reaches him first. Linemen batting it at the line don't count.
+    if (def >= 0 && b.ft >= 0.4) {
+      const F = P[def];
+      let near = -1, nd = Infinity;
+      for (const i of [1, 2, 3]) { const d = Math.hypot(P[i].x - b.x, P[i].y - b.y); if (d < nd) { nd = d; near = i; } }
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const ahead = near < 0 || ((P[near].x - F.x) * b.vx + (P[near].y - F.y) * b.vy) / sp > 0.8;
+      if (nd > 4 || (dd <= nd - 0.3 && ahead)) { this.startReturn(def); return true; }
+    }
     // Nearest defender close enough to fight for it
     let fight = -1, fd = Infinity;
     for (let i = 7; i < 14; i++) { const d = inReach(i, 0.5); if (d < 2 && d < fd) { fd = d; fight = i; } }
@@ -557,11 +582,9 @@ export class Game {
       // Picks happen when the throw gives the defender a chance: he's undercutting the route
       // (between the QB and the receiver), the ball hangs in the air, or the QB threw under pressure
       const F = P[fight];
-      let pick = 0.04;
-      if (F.x < R.x - 0.3) pick += 0.05;
-      if (b.T > 1.6) pick += 0.03;
-      if (b.rushed) pick += 0.04;
-      if (F.jump > 0) pick += 0.06;
+      let pick = 0.02;               // from behind he can only get lucky
+      if (b.T > 1.6) pick += 0.02;
+      if (F.jump > 0) pick += 0.03;
       if (Math.random() < pick) { this.startReturn(fight); return true; }
       this.breakUp(rec, fight);
       return false;
@@ -1302,13 +1325,20 @@ export class Game {
       const p = P[r];
       const est = 0.25 + dist(qb, p) / 23;
       const fx = p.x + p.vx * est, fy = p.y + p.vy * est;
-      let open = 99;
-      for (let j = 7; j < 14; j++) open = Math.min(open, Math.hypot(P[j].x - fx, P[j].y - fy));
-      const s = Math.min(open, 6) * 2 + (fx - this.lineX) * 0.12;
-      if (s > bestScore) { bestScore = s; best = { fx, fy, open }; }
+      let open = 99, lane = false;
+      const lx = fx - qb.x, ly = fy - qb.y, l2 = lx * lx + ly * ly || 1;
+      for (let j = 7; j < 14; j++) {
+        const D = P[j];
+        open = Math.min(open, Math.hypot(D.x - fx, D.y - fy));
+        // A defender sitting in the throwing lane, in front of the receiver, would pick it off
+        const u = ((D.x - qb.x) * lx + (D.y - qb.y) * ly) / l2;
+        if (u > 0.3 && u < 1.02 && j > 8 && Math.abs((D.x - qb.x) * ly - (D.y - qb.y) * lx) / Math.sqrt(l2) < 1.3 + u * 1.2) lane = true;
+      }
+      const s = Math.min(open, 6) * 2 + (fx - this.lineX) * 0.12 - (lane ? 12 : 0);
+      if (s > bestScore) { bestScore = s; best = { fx, fy, open: lane ? 0 : open }; }
     }
     if (!best) return;
-    if (best.open < 1.6 && t < 3.4 && !pressured) return;
+    if (best.open < 1.6 && t < 4.2 && !pressured) return;
     const power = clamp((best.fx - qb.x - 4) / MAX_THROW, 0.06, 1);
     const miss = (0.6 + Math.abs(best.fx - qb.x) * 0.05) * this.lv.miss;
     this.throwBall(clamp(power + rand(-miss, miss) / MAX_THROW, 0.06, 1), best.fy - qb.y + rand(-miss, miss));
@@ -1320,6 +1350,11 @@ export class Game {
     if (this.toGo <= 2 && this.los >= 40) return 'go';
     const losing = this.score[this.offense] < this.score[this.defense];
     if (losing && this.half === 2 && this.clock < 40) return 'go';
+    if (this.half >= 3) {
+      // In overtime a punt while behind loses the game; a field goal only helps if it ties or wins
+      const diff = this.score[this.offense] - this.score[this.defense];
+      if (diff < -3 || (diff < 0 && fgDist > 48)) return 'go';
+    }
     if (fgDist <= 54 && Math.random() < 0.5) return 'fg';
     return 'punt';
   }
@@ -1408,7 +1443,7 @@ export class Game {
   }
 
   aiTimeout(side) {
-    if (!this.runClock || this.half !== 2 || this.clock > 60 || this.timeouts[side] <= 0) return;
+    if (!this.runClock || this.half < 2 || this.clock > 60 || this.timeouts[side] <= 0) return;
     if (this.score[side] <= this.score[this.other(side)]) this.callTimeout(side);
   }
 
@@ -1417,12 +1452,73 @@ export class Game {
     if (this.half === 1) {
       this.setPhase('halftime');
       this.banner('HALFTIME', `${this.score.A} - ${this.score.B}`, 3.5);
+    } else if (this.half === 2 && this.score.A === this.score.B) {
+      this.startOvertime();
+    } else if (this.half >= 3) {
+      this.nextOtPeriod();
     } else {
-      this.setPhase('final');
-      this.over = true;
-      const { A, B } = this.score;
-      this.banner('FINAL', `${A} - ${B}`, 999);
+      this.finish();
     }
+  }
+
+  finish() {
+    this.runClock = false;
+    this.next = null;
+    this.setPhase('final');
+    this.over = true;
+    const { A, B } = this.score;
+    const w = A > B ? 'A' : B > A ? 'B' : null;
+    this.banner('FINAL', this.half >= 3 && w ? `${this.teams[w].name.toUpperCase()} WINS IN ${otName(this.half)} · ${A} - ${B}` : `${A} - ${B}`, 999);
+  }
+
+  // Tied after regulation (or an OT Showdown starts): overtime with a new coin toss
+  startOvertime() {
+    this.half = 3;
+    this.clock = OT_SECONDS;
+    this.runClock = false;
+    this.timeouts = { A: OT_TIMEOUTS, B: OT_TIMEOUTS };
+    this.otDone = { A: false, B: false };
+    this.otHas = null;
+    this.otSafety = false;
+    this.next = null;
+    this.toss = { call: null, result: null, winner: null };
+    if (!this.showdown) this.caller = this.other(this.caller); // the other team calls this toss
+    this.setPhase('ot_intro');
+    this.banner(this.showdown ? 'OT SHOWDOWN' : 'OVERTIME!', 'BOTH TEAMS GET THE BALL · THEN NEXT SCORE WINS', 4);
+  }
+
+  // An overtime period ran out with no winner: keep playing (playoff rules)
+  nextOtPeriod() {
+    const was = otName(this.half);
+    this.half += 1;
+    this.clock = OT_SECONDS;
+    this.runClock = false;
+    if ((this.half - 3) % 2 === 0) this.timeouts = { A: OT_TIMEOUTS, B: OT_TIMEOUTS };
+    this.banner(`END OF ${was}`, `ON TO ${otName(this.half)} · NO TIES IN OVERTIME`, 2.2);
+  }
+
+  // Overtime: is the game over? Called between plays (see afterPlay).
+  // Both teams get one possession; after that whoever is ahead wins. Exceptions, like the NFL:
+  // a safety ends it right away, and a touchdown ends it if the scoring team is now ahead
+  // and the other team already had the ball (otherwise they still kick or go for 2 first).
+  otCheck() {
+    const n = this.next;
+    const lead = this.score.A !== this.score.B;
+    const safety = this.otSafety;
+    this.otSafety = false;
+    if (n && n.kind === 'pat') {
+      const s = n.team;
+      if (this.otHas && this.otHas !== s) this.otDone[this.otHas] = true; // pick six: they lost it
+      this.otDone[s] = true;
+      this.otHas = null;
+      return this.otDone.A && this.otDone.B && this.score[s] > this.score[this.other(s)];
+    }
+    if (n && n.kind === 'possession') {
+      if (n.kickoff) { this.otDone[n.kickoff] = true; this.otHas = null; } // they scored
+      else if (this.otHas && n.team !== this.otHas) { this.otDone[this.otHas] = true; this.otHas = null; }
+    }
+    if (safety && lead) return true;
+    return this.otDone.A && this.otDone.B && lead;
   }
 
   // ---------------------------------------------------------------- play results
@@ -1484,6 +1580,7 @@ export class Game {
       case 'oob': {
         if (r.x <= 10) {
           this.score[D] += 2;
+          this.otSafety = this.half >= 3;
           this.banner('SAFETY!', `${this.teams[D].name.toUpperCase()} +2`, 2.4);
           this.deadHold = 2.4;
           this.next = { kind: 'possession', team: D, los: 25 };
@@ -1526,6 +1623,7 @@ export class Game {
   aiConvert(side) {
     // Go for 2 late in the game when 2 points matter (down 2, 5 or 10; up 1 or 5), otherwise kick
     const diff = this.score[side] - this.score[this.other(side)];
+    if (this.half >= 3) return diff === -2 ? 'two' : 'kick'; // overtime: tie it up with the kick, or go for 2 if 2 are needed
     if (this.half === 2 && this.clock < 120 && [-2, -5, -10, 1, 5].includes(diff)) return 'two';
     return Math.random() < 0.08 ? 'two' : 'kick';
   }
@@ -1707,6 +1805,8 @@ export class Game {
   }
 
   afterPlay() {
+    if (this.half >= 3 && this.otCheck()) return this.finish();
+    if (this.half >= 3 && this.clock <= 0 && !(this.next && this.next.kind === 'pat')) this.nextOtPeriod();
     if (this.next && this.next.kind === 'pat') {
       // The try (extra point or 2-point play) happens even if time has run out
       this.convTeam = this.next.team;
@@ -1714,7 +1814,7 @@ export class Game {
       this.ctrlDef = -1;
       return this.setPhase('convert');
     }
-    if (this.next && this.next.kind === 'possession' && this.next.kickoff && this.half === 2 && this.clock > 0) {
+    if (this.next && this.next.kind === 'possession' && this.next.kickoff && this.half >= 2 && this.clock > 0) {
       // 2nd half, after a score: the scoring team picks a kickoff or an onside kick
       this.kickTeam = this.next.kickoff;
       this.next = null;
@@ -1730,6 +1830,7 @@ export class Game {
     }
     if (this.next && this.next.kind === 'possession') {
       this.offense = this.next.team;
+      this.otHas = this.offense;
       this.startPossession(this.next.los);
       this.ctrlDef = -1;
       this.runClock = false;
@@ -1777,6 +1878,7 @@ export class Game {
       wx: this.weather,
       wd: this.wind ? r2(this.windX()) : 0,
       lv: this.aiSide ? this.aiLevel : null,
+      sd: this.showdown ? 1 : 0,
       ct: this.phase === 'convert' ? this.convTeam : this.phase === 'kickoff' ? this.kickTeam : null, // who is choosing
       lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
       aim: this.aim,

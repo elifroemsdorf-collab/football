@@ -223,6 +223,7 @@ async function menuScreen() {
       <nav class="menu-buttons">
         <div class="play-row">
           <button class="btn big" data-go="play">PLAY</button>
+          <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT<br>SHOWDOWN</button>
           ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE<br>A FRIEND</button>' : ''}
         </div>
         <div class="row">
@@ -265,6 +266,7 @@ async function menuScreen() {
   const chBtn = app.querySelector('[data-go=challenge]');
   if (chBtn) chBtn.onclick = () => challengeScreen();
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : aiPickScreen());
+  app.querySelector('[data-go=showdown]').onclick = () => (configured ? queueScreen('ot') : aiPickScreen('ot'));
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
@@ -934,7 +936,7 @@ function adminLive(body) {
       const mins = Math.max(0, Math.floor((Date.now() - new Date(m.started).getTime()) / 60000));
       return `<div class="live-game">
         <div><div class="vs">${esc(m.p1_name)} ${m.p1_score} - ${m.p2_score} ${esc(m.p2_name)}</div>
-        <div class="meta">${m.kind === 'challenge' ? 'DUEL' : 'RANKED'} · STARTED ${mins ? mins + ' MIN AGO' : 'JUST NOW'}</div></div>
+        <div class="meta">${m.kind === 'challenge' ? 'DUEL' : m.kind === 'showdown' ? 'OT SHOWDOWN' : 'RANKED'} · STARTED ${mins ? mins + ' MIN AGO' : 'JUST NOW'}</div></div>
         <button class="btn small watch" data-i="${i}">WATCH</button></div>`;
     }).join('')}</div>`;
     body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(data[+b.dataset.i]); }));
@@ -1101,16 +1103,18 @@ async function adminSuggestions(list) {
 }
 
 // ------------------------------------------------------------------ queue + games
-function queueScreen() {
+function queueScreen(mode = 'full') {
+  const ot = mode === 'ot';
   const started = Date.now();
   let stopped = false;
   let poll = null, tick = null, declined = false;
   setScreen(`
     <div class="screen center black">
       <div class="queue">
+        ${ot ? '<div class="ot-badge">OT SHOWDOWN</div>' : ''}
         <div class="dots">FINDING OPPONENT</div>
         <div class="elapsed">0:00</div>
-        <p class="dim small">WAITING FOR ANOTHER PLAYER TO PRESS PLAY</p>
+        <p class="dim small">${ot ? 'WAITING FOR ANOTHER PLAYER TO PRESS OT SHOWDOWN' : 'WAITING FOR ANOTHER PLAYER TO PRESS PLAY'}</p>
         <div class="ai-offer hidden">
           <p class="small">NO ONE YET. DO YOU WANT TO PLAY THE COMPUTER?</p>
           <div class="row"><button class="btn ai">YES</button><button class="btn ghost keep">KEEP WAITING</button></div>
@@ -1138,16 +1142,19 @@ function queueScreen() {
 
   const check = async () => {
     if (stopped) return;
-    const { data, error } = await sb.rpc('find_match');
+    const { data, error } = await sb.rpc('find_match', { qmode: mode });
     if (stopped) return;
-    if (error) { app.querySelector('.err').textContent = error.message.toUpperCase(); return; }
+    if (error) {
+      app.querySelector('.err').textContent = /find_match/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON OT SHOWDOWN.' : error.message.toUpperCase();
+      return;
+    }
     if (data) { stop(); await joinMatch(data); }
   };
   check();
   poll = setInterval(check, 1500);
 
   app.querySelector('.cancel').onclick = () => { stop(); leave(); menuScreen(); };
-  app.querySelector('.ai').onclick = () => { stop(); leave(); aiPickScreen(); };
+  app.querySelector('.ai').onclick = () => { stop(); leave(); aiPickScreen(mode); };
   app.querySelector('.keep').onclick = () => { declined = true; app.querySelector('.ai-offer').classList.add('hidden'); };
 }
 
@@ -1175,12 +1182,13 @@ async function joinMatch(matchId) {
 
 // Pick how hard the computer is. Rewards: easy none, medium 5 gold + a pass win (no rank),
 // hard = everything an online win gives (and an online loss takes).
-function aiPickScreen() {
+function aiPickScreen(mode = 'full') {
   const online = configured;
+  const ot = mode === 'ot';
   setScreen(`
     <div class="screen center">
       <div class="card ai-pick">
-        <h2>PLAY THE COMPUTER</h2>
+        <h2>${ot ? 'OT SHOWDOWN VS THE COMPUTER' : 'PLAY THE COMPUTER'}</h2>
         <p class="dim small">PICK A DIFFICULTY</p>
         <div class="ai-levels">
           <button class="ai-level easy" data-lv="easy">
@@ -1199,7 +1207,7 @@ function aiPickScreen() {
             <span class="ai-reward">SAME AS AN ONLINE GAME: WIN = RANK + 10 GOLD + PASS WIN<br><span class="warn">LOSE OR QUIT = RANK DROPS</span></span>
           </button>
         </div>
-        <p class="dim tiny">${online ? 'MEDIUM AND HARD ONLY PAY FOR GAMES THAT LAST AT LEAST 4 MINUTES.' : 'OFFLINE MODE: MEDIUM AND HARD GIVE NO REWARDS.'}</p>
+        <p class="dim tiny">${online ? `MEDIUM AND HARD ONLY PAY FOR GAMES THAT LAST AT LEAST ${ot ? '1 MINUTE' : '4 MINUTES'}.` : 'OFFLINE MODE: MEDIUM AND HARD GIVE NO REWARDS.'}</p>
         <p class="err"></p>
         <div class="row"><button class="btn ghost back">BACK</button></div>
       </div>
@@ -1211,7 +1219,7 @@ function aiPickScreen() {
     app.querySelectorAll('.ai-level').forEach((x) => { x.disabled = true; });
     let gid = null;
     if (online && lv !== 'easy') {
-      const { data, error } = await sb.rpc('start_ai_game', { level: lv });
+      const { data, error } = await sb.rpc('start_ai_game', { level: lv, mode });
       if (error) {
         app.querySelectorAll('.ai-level').forEach((x) => { x.disabled = false; });
         app.querySelector('.err').textContent = /start_ai_game/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON AI REWARDS.' : error.message.toUpperCase();
@@ -1219,11 +1227,11 @@ function aiPickScreen() {
       }
       gid = data;
     }
-    playAI(lv, gid);
+    playAI(lv, gid, mode);
   }));
 }
 
-async function playAI(level = 'easy', gid = null) {
+async function playAI(level = 'easy', gid = null, mode = 'full') {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
@@ -1233,6 +1241,7 @@ async function playAI(level = 'easy', gid = null) {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'ai',
+    showdown: mode === 'ot',
     aiLevel: level,
     aiGid: gid,
     sb,

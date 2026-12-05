@@ -112,6 +112,8 @@ export function helmetHex(team) {
 
 export const HALF_SECONDS = 180; // each half: 3 minutes; the clock keeps running after in-bounds tackles
 export const PLAY_CLOCK = 15;    // seconds to snap before delay of game
+export const OT_SECONDS = 120;  // each overtime period: 2 minutes (playoff rules: keep playing until someone wins)
+export const OT_TIMEOUTS = 2;    // per team, refreshed every two overtime periods
 export const TIMEOUTS = 3;       // per team, per half
 
 // Gold / silver / bronze for the top 3 ranks

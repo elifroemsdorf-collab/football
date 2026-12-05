@@ -158,6 +158,10 @@ create table if not exists public.match_queue (
   joined_at  timestamptz not null default now(),
   last_seen  timestamptz not null default now()
 );
+-- 'full' = a whole game (PLAY), 'ot' = OT Showdown. Players only get paired with the same mode.
+alter table public.match_queue add column if not exists mode text not null default 'full';
+alter table public.match_queue drop constraint if exists match_queue_mode_valid;
+alter table public.match_queue add constraint match_queue_mode_valid check (mode in ('full','ot'));
 alter table public.match_queue enable row level security;
 revoke all on public.match_queue from anon, authenticated;  -- only reachable through functions
 
@@ -179,10 +183,10 @@ create table if not exists public.matches (
   finished_at  timestamptz
 );
 alter table public.matches add column if not exists rank_lost numeric;
--- 'ranked' = found through PLAY, 'challenge' = a friend duel
+-- 'ranked' = found through PLAY, 'challenge' = a friend duel, 'showdown' = OT Showdown (ranked, overtime only)
 alter table public.matches add column if not exists kind text not null default 'ranked';
 alter table public.matches drop constraint if exists matches_kind_valid;
-alter table public.matches add constraint matches_kind_valid check (kind in ('ranked','challenge'));
+alter table public.matches add constraint matches_kind_valid check (kind in ('ranked','challenge','showdown'));
 -- false when a challenge win gave no rank/gold (daily limit against the same player)
 alter table public.matches add column if not exists rewarded boolean not null default true;
 alter table public.matches enable row level security;
@@ -240,10 +244,14 @@ $$;
 revoke execute on function public._result(uuid) from public, anon, authenticated;
 
 -- Called repeatedly while a player waits in the queue. Returns a match id once paired.
-create or replace function public.find_match()
+-- qmode 'full' = PLAY (a whole game), 'ot' = OT Showdown.
+drop function if exists public.find_match();
+create or replace function public.find_match(qmode text default 'full')
 returns uuid language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); other uuid; mid uuid;
+declare me uuid := auth.uid(); other uuid; mid uuid; mkind text;
 begin
+  if qmode is null or qmode not in ('full', 'ot') then raise exception 'BAD MODE'; end if;
+  mkind := case when qmode = 'ot' then 'showdown' else 'ranked' end;
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   perform pg_advisory_xact_lock(424242);
@@ -251,7 +259,7 @@ begin
 
   -- Did someone already pair with me?
   select id into mid from matches
-   where status = 'active' and kind = 'ranked' and created_at > now() - interval '60 seconds'
+   where status = 'active' and kind = mkind and created_at > now() - interval '60 seconds'
      and ((p1 = me and not p1_joined) or (p2 = me and not p2_joined))
    order by created_at desc limit 1;
   if mid is not null then
@@ -262,15 +270,17 @@ begin
   end if;
 
   delete from match_queue where last_seen < now() - interval '10 seconds';
-  insert into match_queue (user_id) values (me)
-    on conflict (user_id) do update set last_seen = now();
+  insert into match_queue (user_id, mode) values (me, qmode)
+    on conflict (user_id) do update set last_seen = now(),
+      joined_at = case when match_queue.mode = excluded.mode then match_queue.joined_at else now() end,
+      mode = excluded.mode;
 
   select user_id into other from match_queue
-   where user_id <> me order by joined_at limit 1;
+   where user_id <> me and mode = qmode order by joined_at limit 1;
   if other is null then return null; end if;
 
   -- The player who waited longest is p1: the host who calls the coin toss.
-  insert into matches (p1, p2, p1_joined, p2_joined) values (other, me, false, true)
+  insert into matches (p1, p2, p1_joined, p2_joined, kind) values (other, me, false, true, mkind)
     returning id into mid;
   delete from match_queue where user_id in (me, other);
   return mid;
@@ -640,13 +650,13 @@ grant execute on function public.admin_rename(uuid, text) to authenticated;
 grant execute on function public.admin_set_banned(uuid, boolean, int) to authenticated;
 grant execute on function public.admin_warn(uuid, int) to authenticated;
 
-revoke execute on function public.find_match() from public, anon;
+revoke execute on function public.find_match(text) from public, anon;
 revoke execute on function public.leave_queue() from public, anon;
 revoke execute on function public.match_heartbeat(uuid, int, int) from public, anon;
 revoke execute on function public.finish_match(uuid, int, int) from public, anon;
 revoke execute on function public.concede_match(uuid) from public, anon;
 revoke execute on function public.claim_forfeit(uuid) from public, anon;
-grant execute on function public.find_match() to authenticated;
+grant execute on function public.find_match(text) to authenticated;
 grant execute on function public.leave_queue() to authenticated;
 grant execute on function public.match_heartbeat(uuid, int, int) to authenticated;
 grant execute on function public.finish_match(uuid, int, int) to authenticated;
@@ -997,6 +1007,9 @@ create table if not exists public.ai_games (
   created_at   timestamptz not null default now(),
   finished_at  timestamptz
 );
+alter table public.ai_games add column if not exists mode text not null default 'full';
+alter table public.ai_games drop constraint if exists ai_games_mode_valid;
+alter table public.ai_games add constraint ai_games_mode_valid check (mode in ('full','ot'));
 alter table public.ai_games enable row level security;
 revoke all on public.ai_games from anon, authenticated;  -- only the functions below touch it
 
@@ -1010,7 +1023,7 @@ begin
     mine := greatest(0, least(coalesce(mine, 0), 300));
     theirs := greatest(0, least(coalesce(theirs, 0), 300));
     if quit then res := 'quit';
-    elsif now() - g.created_at < interval '4 minutes' then res := 'short';
+    elsif now() - g.created_at < (case when g.mode = 'ot' then interval '1 minute' else interval '4 minutes' end) then res := 'short';
     elsif mine > theirs then res := 'win';
     elsif mine < theirs then res := 'loss';
     else res := 'tie';
@@ -1043,18 +1056,21 @@ begin
 end $$;
 revoke execute on function public._ai_finish(uuid, int, int, boolean) from public, anon, authenticated;
 
--- Start a medium/hard game. Any hard game you walked out of before counts as a loss now.
-create or replace function public.start_ai_game(level text) returns uuid
+-- Start a medium/hard game ('full' game or 'ot' = OT Showdown). Any hard game you walked out of
+-- before counts as a loss now.
+drop function if exists public.start_ai_game(text);
+create or replace function public.start_ai_game(level text, mode text default 'full') returns uuid
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); old uuid; gid uuid;
 begin
   if me is null then raise exception 'not allowed'; end if;
   if level not in ('medium', 'hard') then raise exception 'BAD LEVEL'; end if;
+  if mode is null or mode not in ('full', 'ot') then raise exception 'BAD MODE'; end if;
   if level = 'hard' and _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   for old in select id from ai_games where user_id = me and status = 'active' loop
     perform _ai_finish(old, 0, 0, true);
   end loop;
-  insert into ai_games (user_id, level) values (me, level) returning id into gid;
+  insert into ai_games (user_id, level, mode) values (me, level, mode) returning id into gid;
   return gid;
 end $$;
 -- Game over: rewards (if it lasted long enough)
@@ -1065,9 +1081,9 @@ begin return _ai_finish(gid, mine, theirs, false); end $$;
 create or replace function public.concede_ai_game(gid uuid) returns json
 language plpgsql security definer set search_path = public as $$
 begin return _ai_finish(gid, 0, 0, true); end $$;
-revoke execute on function public.start_ai_game(text) from public, anon;
+revoke execute on function public.start_ai_game(text, text) from public, anon;
 revoke execute on function public.finish_ai_game(uuid, int, int) from public, anon;
 revoke execute on function public.concede_ai_game(uuid) from public, anon;
-grant execute on function public.start_ai_game(text) to authenticated;
+grant execute on function public.start_ai_game(text, text) to authenticated;
 grant execute on function public.finish_ai_game(uuid, int, int) to authenticated;
 grant execute on function public.concede_ai_game(uuid) to authenticated;
