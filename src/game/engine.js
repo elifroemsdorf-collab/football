@@ -60,6 +60,7 @@ const TWO_PT_LOS = 97;      // 2-point tries are one play from the 3-yard line
 const KO_SPOT = 35;         // kickoffs are from the kicking team's 35
 const KICK_WIND = 0.35;     // kickoffs feel the wind less than passes (they're in the air longer)
 export const WHEEL_TIME = 5.2; // seconds the weather wheel spins before the coin toss
+export const WX_VOTE_TIME = 8;  // seconds both players get to vote on switching the weather to clear
 
 // Weather (picked by the wheel at the start of every game). spd = everyone's speed,
 // fum = fumble chance, miss = how far throws miss, green = width of the kick bar's green zone.
@@ -177,12 +178,30 @@ export class Game {
     switch (this.phase) {
       case 'weather':
         // The weather wheel spins (drawn by the game screen), then the coin toss
-        if (this.phaseT > WHEEL_TIME && this.showdown) { this.startOvertime(); break; }
         if (this.phaseT > WHEEL_TIME) {
-          this.setPhase('toss_call');
-          this.banner(this.wx.name, this.weather === 'clear' ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME', 2.2);
+          if (this.weather === 'clear') { this.afterWeather(); break; }
+          // Not clear: both players can vote to switch it to clear
+          this.wxVote = { A: null, B: null };
+          this.setPhase('wx_vote');
         }
         break;
+      case 'wx_vote': {
+        for (const side of ['A', 'B']) {
+          for (const it of inp[side].intents) if (it.type === 'wxvote' && this.wxVote[side] === null) this.wxVote[side] = it.v === 'yes';
+          if (this.isAI(side) && this.wxVote[side] === null && this.phaseT > 1.5) this.wxVote[side] = Math.random() < 0.5; // the computer agrees half the time
+        }
+        const { A, B } = this.wxVote;
+        if (A && B) {
+          const was = this.wx.name;
+          this.weather = 'clear';
+          this.wx = WEATHER.clear;
+          this.wind = null;
+          this.afterWeather(`BOTH PLAYERS AGREED · NO MORE ${was}`);
+        } else if (A === false || B === false || this.phaseT > WX_VOTE_TIME) {
+          this.afterWeather(A === false || B === false ? 'NOT BOTH PLAYERS AGREED' : 'NOT BOTH PLAYERS VOTED');
+        }
+        break;
+      }
       case 'ot_intro':
         // "OVERTIME" card, then a new coin toss
         if (this.phaseT > 4) this.setPhase('toss_call');
@@ -256,7 +275,9 @@ export class Game {
           p.x += p.vx * dt; p.y += p.vy * dt;
         }
         if (this.ball.st === 'bounce') this.ballPhysics(dt); // incomplete pass bouncing away
-        if (this.phaseT > (this.deadHold || 1.8)) this.afterPlay();
+        // Out of time: no waiting for the pause after the play, the half ends now
+        // (afterPlay still runs the overtime check and an untimed try after a touchdown)
+        if (this.phaseT > (this.deadHold || 1.8) || this.clock <= 0) this.afterPlay();
         break;
       case 'fourth': {
         let choice = null;
@@ -1461,6 +1482,14 @@ export class Game {
     }
   }
 
+  // After the weather wheel (and the vote): coin toss, or overtime right away in OT Showdown
+  afterWeather(why = null) {
+    this.wxVote = null;
+    if (this.showdown) { this.startOvertime(); if (why) this.banner(this.wx.name, why, 2.2); return; }
+    this.setPhase('toss_call');
+    this.banner(this.wx.name, why || (this.weather === 'clear' ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME'), 2.2);
+  }
+
   finish() {
     this.runClock = false;
     this.next = null;
@@ -1876,6 +1905,7 @@ export class Game {
       ko: this.ko ? 1 : 0,   // kickoff in progress
       kc: this.ko ? this.ctrlKick : -1, // kicking team player the human steers
       wx: this.weather,
+      wv: this.phase === 'wx_vote' ? { A: this.wxVote.A !== null, B: this.wxVote.B !== null } : null,
       wd: this.wind ? r2(this.windX()) : 0,
       lv: this.aiSide ? this.aiLevel : null,
       sd: this.showdown ? 1 : 0,

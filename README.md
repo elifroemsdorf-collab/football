@@ -79,6 +79,10 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **2x rank weekends:** from **Friday 4 PM to Sunday midnight (US Central)**, every rank change and gold reward is doubled: the winner gains double rank and double gold, and the loser loses double rank (still never below 1). It covers ranked games, OT Showdown, duels and Medium/Hard games against the computer. The menu shows a **2X RANK WEEKEND!** banner while it's on. The rule is `_boost()` in `supabase/schema.sql` (`doubleWeekend()` in `src/constants.js` only drives the banner).
 
+**Weather vote:** if the wheel lands on anything but CLEAR, both players get **8 seconds** to vote on switching it to clear. It only changes if **both** vote YES; one NO (or not voting) keeps the weather. Against the computer, it agrees half the time.
+
+**End of a half:** when the game clock hits **0:00** and no play is running, the half (or game) ends right away. A play that's still going when time runs out is finished first, and a touchdown on the last play still gets its extra point or 2-point try.
+
 **Second warnings:** with 20, 15, 10 and 5 seconds left in each half (and each overtime period), a red **"20 SECOND WARNING"** shakes under the clock and the scoreboard shakes.
 
 **Leaderboard skins:** the top 3 get a skin, but **only while they hold that spot**. #1 gets a **gold crown** on top of whatever skin they wear (all their players wear it; switch it on or off in the INVENTORY, on by default). #2 gets an **all-silver** skin and #3 an **all-bronze** skin (jersey, helmet and pants, with a shine that sweeps across): pick the shiny swatch under JERSEY in the inventory. When a player drops out of that spot the skin comes off by itself and their normal colors come back; it returns when they get the spot back. Spots are checked from the live leaderboard when a game starts and on the menu's sideline. Only the on/off choices are saved (`crown_on`, `medal_skin`).

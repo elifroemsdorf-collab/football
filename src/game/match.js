@@ -1,5 +1,5 @@
 // Runs one game: local vs AI, or online (host simulates, guest mirrors).
-import { Game, WEATHER, WEATHER_ORDER, WHEEL_TIME } from './engine.js';
+import { Game, WEATHER, WEATHER_ORDER, WHEEL_TIME, WX_VOTE_TIME } from './engine.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
@@ -302,6 +302,23 @@ export function startMatch(root, opts) {
         }
         return;
       }
+      case 'wx_vote': {
+        // Both players must agree to switch the weather to clear
+        const them = mySide === 'A' ? 'B' : 'A';
+        setOverlay('wxvote', `<div class="panel wx-vote"><h2>${WEATHER[s.wx].name}</h2>
+          <p class="small">${esc(WEATHER_INFO[s.wx] || '')}</p>
+          <p class="hi">CHANGE IT TO ${WEATHER.clear.name}?</p>
+          <p class="dim small">BOTH PLAYERS HAVE TO SAY YES. ONE NO (OR NO VOTE) KEEPS THE WEATHER.</p>
+          <div class="row"><button class="btn" data-v="yes">YES, MAKE IT ${WEATHER.clear.name}</button><button class="btn alt" data-v="no">NO, KEEP ${WEATHER[s.wx].name}</button></div>
+          <p class="small wx-status">&nbsp;</p></div>`,
+        (el) => intentBtn(el, 'button', { type: 'wxvote' }));
+        const st = overlay.querySelector('.wx-status');
+        if (st && s.wv) {
+          const left = Math.max(0, Math.ceil(WX_VOTE_TIME - (s.pt || 0)));
+          st.textContent = `YOU: ${s.wv[mySide] ? 'VOTED' : 'NOT YET'} · ${s.t[them].name.toUpperCase()}: ${s.wv[them] ? 'VOTED' : 'NOT YET'} · ${left}s`;
+        }
+        return;
+      }
       case 'ot_intro':
         return setOverlay('ot-intro', `<div class="panel ot-panel"><h2>${s.sd ? 'OT SHOWDOWN' : 'OVERTIME!'}</h2>
           ${s.sd ? '' : `<p>TIED ${s.s.A} - ${s.s.B} AFTER REGULATION</p>`}
@@ -470,7 +487,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
