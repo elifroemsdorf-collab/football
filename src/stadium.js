@@ -280,6 +280,26 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, 2); ctx.fillRect(x + 2, top, 2, 2);
           ctx.fillStyle = '#e2c25a'; ctx.fillRect(x - 2, y - hgt - 2, 4, 2);                 // hair
           ctx.fillStyle = '#eef2f6'; ctx.fillRect(x - 4, y - hgt - 7, 1, 3); ctx.fillRect(x + 3, y - hgt - 7, 1, 3); // wings
+        } else if (hero.key === 'xs_candy') {
+          ctx.fillStyle = hero.alt; for (let k = 0; k < h2; k += 3) ctx.fillRect(x - 4, top + k, 8, 1);
+          ctx.fillRect(x - 2, y - hgt - 4, 4, 1);
+        } else if (hero.key === 'xs_ginger') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 1); ctx.fillRect(x - 4, top + h2 - 1, 8, 1);
+        } else if (hero.key === 'xs_elf') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 2);
+          ctx.fillStyle = '#111'; ctx.fillRect(x - 4, top + h2 - 3, 8, 1);
+          ctx.fillStyle = hero.main; ctx.fillRect(x - 1, y - hgt - 9, 2, 3);
+          ctx.fillStyle = '#f2cc2f'; ctx.fillRect(x - 1, y - hgt - 10, 2, 1);
+        } else if (hero.key === 'xs_snowman') {
+          ctx.fillStyle = '#c62828'; ctx.fillRect(x - 4, top, 8, 2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 3, y - hgt - 10, 6, 4); ctx.fillRect(x - 4, y - hgt - 6, 8, 1);
+        } else if (hero.key === 'xs_reindeer') {
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, y - hgt - 10, 1, 4); ctx.fillRect(x + 3, y - hgt - 10, 1, 4);
+          ctx.fillRect(x - 5, y - hgt - 10, 2, 1); ctx.fillRect(x + 3, y - hgt - 10, 2, 1);
+        } else if (hero.key === 'xs_nutcracker') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 1, h2); ctx.fillRect(x + 3, top, 1, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 3, y - hgt - 11, 6, 6);
+          ctx.fillStyle = '#c62828'; ctx.fillRect(x - 1, y - hgt - 12, 2, 1);
         } else if (hero.key === 'santa') {
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top + h2 - 1, 8, 1);                 // fur hem
           ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, top + h2 - 4, 8, 1);                // belt

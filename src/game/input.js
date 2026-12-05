@@ -70,6 +70,8 @@ export class Input {
       this.push({ type: 'timeout' });
     } else if (k === 'r' && isDown && !e.repeat) {
       this.push({ type: 'newplay' });
+    } else if (k === 'g' && isDown && !e.repeat) {
+      this.push({ type: 'fgnow' }); // kick a field goal now (any down, in range)
     } else if (k === 'f' && isDown && !e.repeat) {
       this.push({ type: 'kneel' }); // QB kneel before the snap, or a touchback in your own end zone
     } else if (k === ' ' && isDown) {

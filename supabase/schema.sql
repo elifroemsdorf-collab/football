@@ -721,6 +721,15 @@ create or replace function public._hero_skins() returns text[] language sql immu
   select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc']
 $$;
 
+-- Christmas crate items (shop crates, until the pass ends). Order inside each list:
+-- 3 common, 2 rare, 1 legendary (see open_crate()).
+create or replace function public._xmas_crate_skins() returns text[] language sql immutable as $$
+  select array['xs_candy','xs_ginger','xs_elf','xs_snowman','xs_reindeer','xs_nutcracker']
+$$;
+create or replace function public._xmas_crate_balls() returns text[] language sql immutable as $$
+  select array['ball_snow','ball_ginger','ball_present','ball_ornament','ball_star','ball_lights']
+$$;
+
 -- Super hero footballs (30 gold each, or 70 with the matching hero skin as a pack)
 create or replace function public._hero_balls() returns text[] language sql immutable as $$
   select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc']
@@ -729,7 +738,8 @@ $$;
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch','santa')
-  or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins()));
+  or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
+  or jersey_color = any (public._xmas_crate_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -764,7 +774,7 @@ alter table public.profiles add column if not exists neon_ball text;            
 alter table public.profiles add column if not exists ball_skin text;                       -- null = normal ball, 'neon', 'sword'
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -776,7 +786,8 @@ create or replace function public._check_skins() returns trigger language plpgsq
 declare owns_it boolean;
 begin
   if new.jersey_color is distinct from old.jersey_color
-     and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa'))
+     and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
+          or new.jersey_color = any (_xmas_crate_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -785,13 +796,15 @@ begin
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
   -- Grinch and hero costumes come with their own helmet/mask
-  if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) then new.helmet_color := null; end if;
+  if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins()) then
+    new.helmet_color := null;   -- full costumes come with their own head
+  end if;
   if new.ball_skin is distinct from old.ball_skin then
     if new.ball_skin = 'neon' and new.neon_ball is null then raise exception 'PICK YOUR NEON BALL COLOR FIRST'; end if;
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'])
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls())
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1195,6 +1208,7 @@ grant execute on function public.open_present(int) to authenticated;
 create or replace function public._all_items() returns text[] language sql immutable as $$
   select _neon_skins() || _hero_skins() || _hero_balls()
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
+      || _xmas_crate_skins() || _xmas_crate_balls()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -1210,3 +1224,53 @@ end $$;
 revoke execute on function public._all_items() from anon;
 revoke execute on function public.admin_give_item(uuid, text) from public, anon;
 grant execute on function public.admin_give_item(uuid, text) to authenticated;
+
+
+-- ============================================================
+-- Christmas crates (shop, until the Christmas pass ends): CHRISTMAS SKIN CRATE (40 gold) and
+-- CHRISTMAS BALL CRATE (25 gold). Each opens one random item: common 60% (3 items),
+-- rare 30% (2 items), legendary 10% (1 item). Getting one you already own gives back half the price.
+create table if not exists public.crate_opens (
+  id        bigserial primary key,
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  crate     text not null check (crate in ('skin', 'ball')),
+  item      text not null,
+  rarity    text not null,
+  refund    int not null default 0,
+  opened_at timestamptz not null default now()
+);
+alter table public.crate_opens enable row level security;
+drop policy if exists "players see their crates" on public.crate_opens;
+create policy "players see their crates" on public.crate_opens
+  for select to authenticated using (auth.uid() = user_id);
+revoke all on public.crate_opens from anon, authenticated;
+grant select on public.crate_opens to authenticated;
+
+create or replace function public.open_crate(crate text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); price int; have int; items text[]; roll double precision := random();
+        rarity text; pick text; refund int := 0; left_gold int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
+  if now() >= _xmas_pass_end() then raise exception 'THE CHRISTMAS CRATES ARE GONE UNTIL NEXT YEAR'; end if;
+  if crate = 'skin' then price := 40; items := _xmas_crate_skins();
+  elsif crate = 'ball' then price := 25; items := _xmas_crate_balls();
+  else raise exception 'NO SUCH CRATE'; end if;
+  select gold into have from profiles where id = me for update;
+  if have < price then raise exception 'NOT ENOUGH GOLD: YOU NEED % MORE', price - have; end if;
+  if roll < 0.6 then rarity := 'common'; pick := items[1 + floor(random() * 3)::int];
+  elsif roll < 0.9 then rarity := 'rare'; pick := items[4 + floor(random() * 2)::int];
+  else rarity := 'legendary'; pick := items[6];
+  end if;
+  if exists (select 1 from owned_items where user_id = me and item = pick) then
+    refund := round(price / 2.0);   -- duplicate: half the price back
+  else
+    insert into owned_items (user_id, item, source) values (me, pick, 'crate');
+  end if;
+  update profiles set gold = gold - price + refund where id = me returning gold into left_gold;
+  insert into crate_opens (user_id, crate, item, rarity, refund) values (me, crate, pick, rarity, refund);
+  return json_build_object('item', pick, 'rarity', rarity, 'refund', refund, 'gold', left_gold, 'duplicate', refund > 0);
+end $$;
+revoke execute on function public.open_crate(text) from public, anon;
+grant execute on function public.open_crate(text) to authenticated;

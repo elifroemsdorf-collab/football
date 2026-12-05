@@ -70,6 +70,13 @@ export const HERO = {
   hero_thunder: { name: 'THUNDER GOD', hex: '#3d4a5c', helmet: '#c8d0d8', main: '#3d4a5c', alt: '#c8d0d8', trim: '#b01e1e', eye: '#9fe8ff', pants: '#2b2f3a' },
   hero_merc: { name: 'MERC', hex: '#b3121f', helmet: '#b3121f', main: '#b3121f', alt: '#1a1a1a', trim: '#1a1a1a', eye: '#ffffff', pants: '#8e0e18' },
   // Exclusive: only from a Christmas present (1 in 50) or the admin. Not sold in the shop.
+  // Christmas Skin Crate (see CRATES below): full costumes, only from the crate
+  xs_candy: { name: 'CANDY CANE', hex: '#f3eef0', helmet: '#f3eef0', main: '#f3eef0', alt: '#d81e2c', trim: '#111111', eye: '#111111', pants: '#d81e2c', crate: true },
+  xs_ginger: { name: 'GINGERBREAD', hex: '#b5703a', helmet: '#b5703a', main: '#b5703a', alt: '#ffffff', trim: '#7a4520', eye: '#1a1a1a', pants: '#8a5228', crate: true },
+  xs_elf: { name: 'ELF', hex: '#1f8a3b', helmet: '#1f8a3b', main: '#1f8a3b', alt: '#c62828', trim: '#e0b030', eye: '#1a1a1a', pants: '#c62828', crate: true },
+  xs_snowman: { name: 'SNOWMAN', hex: '#eef3f8', helmet: '#eef3f8', main: '#eef3f8', alt: '#ff8a1e', trim: '#1a1a1a', eye: '#1a1a1a', pants: '#dfe6ee', crate: true },
+  xs_reindeer: { name: 'REINDEER', hex: '#7b4a27', helmet: '#7b4a27', main: '#7b4a27', alt: '#d8b48a', trim: '#c9a06a', eye: '#1a1a1a', pants: '#5e3519', crate: true },
+  xs_nutcracker: { name: 'NUTCRACKER', hex: '#c3262a', helmet: '#c3262a', main: '#c3262a', alt: '#f2c21b', trim: '#111111', eye: '#1a1a1a', pants: '#1d3e9e', crate: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
@@ -96,6 +103,26 @@ export const HERO_BALL_PRICE = 30;
 export const HERO_PACK_PRICE = 70;
 export const heroBallOf = (hero) => HERO_BALL_ORDER.find((k) => HERO_BALLS[k].hero === hero);
 
+// ---- Christmas crates (shop, until the pass ends; open_crate() in schema.sql rolls them)
+// Common 60% (3 items), rare 30% (2), legendary 10% (1). A duplicate gives back half the price.
+export const XMAS_BALLS = {
+  snow: { name: 'SNOWBALL' },
+  ginger: { name: 'GINGERBREAD BALL' },
+  present: { name: 'PRESENT BALL' },
+  ornament: { name: 'ORNAMENT BALL' },
+  star: { name: 'STAR BALL' },
+  lights: { name: 'TWINKLE LIGHTS BALL', trail: true },
+};
+export const RARITY = { common: { name: 'COMMON', color: '#cfd8dc', odds: '60%' }, rare: { name: 'RARE', color: '#40c4ff', odds: '30%' }, legendary: { name: 'LEGENDARY', color: '#ffb300', odds: '10%' } };
+const tiers = ['common', 'common', 'common', 'rare', 'rare', 'legendary'];
+export const CRATES = {
+  skin: { name: 'CHRISTMAS SKIN CRATE', price: 40, items: ['xs_candy', 'xs_ginger', 'xs_elf', 'xs_snowman', 'xs_reindeer', 'xs_nutcracker'].map((id, i) => ({ id, rarity: tiers[i] })) },
+  ball: { name: 'CHRISTMAS BALL CRATE', price: 25, items: ['snow', 'ginger', 'present', 'ornament', 'star', 'lights'].map((k, i) => ({ id: 'ball_' + k, rarity: tiers[i] })) },
+};
+export const crateItemName = (id) => (HERO[id] ? HERO[id].name : XMAS_BALLS[id.replace(/^ball_/, '')] ? XMAS_BALLS[id.replace(/^ball_/, '')].name : id);
+export const XMAS_SKIN_ORDER = CRATES.skin.items.map((i) => i.id);
+export const XMAS_BALL_ORDER = Object.keys(XMAS_BALLS);
+
 // 2x rank weekends: Friday 4 PM to Sunday midnight, US Central (same rule as _boost() in schema.sql).
 // Rank won, rank lost and gold are all doubled.
 export function doubleWeekend(d = new Date()) {
@@ -121,6 +148,7 @@ export function ballSkinOf(p) {
   if (p.ball_skin === 'sword') return { k: 'sword', l: Math.max(0, Math.min(6, p.sword_level | 0)) };
   if (HERO_BALLS[p.ball_skin]) return { k: p.ball_skin };
   if (p.ball_skin === 'xmas') return { k: 'xmas' }; // candy-cane Christmas ball (from a present)
+  if (XMAS_BALLS[p.ball_skin]) return { k: p.ball_skin }; // Christmas Ball Crate
   return null;
 }
 // The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.

@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -270,7 +270,7 @@ export class Renderer {
   keyHelp(s, me) {
     const off = me === s.o;
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
-    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' + (s.cv ? '' : '  ·  F = KNEEL') : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
+    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' + (s.cv ? '' : '  ·  F = KNEEL' + (s.fg ? '  ·  G = FIELD GOAL' : '')) : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
     if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
@@ -830,6 +830,76 @@ export class Renderer {
       px(-3, -22, 6, 2, '#c9a640');                                 // beard
       const ex = f > 0 ? sx - 1 : sx - 3;
       ctx.fillStyle = '#20304a'; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
+    } else if (h.key === 'xs_candy') {
+      // White suit with red candy-cane stripes, striped head with a black visor
+      for (const y of [-18, -15, -12, -9]) px(-6, y, 12, 1.5, h.alt);
+      for (const y of [-17, -14]) { px(-9, y - armOff, 3, 1.5, h.alt); px(6, y + armOff, 3, 1.5, h.alt); }
+      px(-5, -29, 10, 10, '#b9aeb4'); px(-4, -28, 8, 8, h.main);
+      px(-4, -27, 8, 1.5, h.alt); px(-4, -23, 8, 1.5, h.alt);
+      px(f > 0 ? -1 : -4, -25, 5, 2, h.trim);                       // visor
+    } else if (h.key === 'xs_ginger') {
+      // Gingerbread: icing trim, gumdrop buttons, a round cookie head with a smile
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 12, 1, h.alt); px(-6, -9, 12, 1, h.alt);           // icing
+      px(-1, -17, 2, 2, '#e53935'); px(-1, -13, 2, 2, '#2e7d32');     // gumdrops
+      px(-9, -12 - armOff, 3, 1, h.alt); px(6, -12 + armOff, 3, 1, h.alt);
+      px(-5, -29, 10, 10, h.trim); px(-4, -28, 8, 8, h.main);
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 26, 1.5, 1.5); ctx.fillRect(ex + 3, sy - 26, 1.5, 1.5);
+      px(-2, -22, 4, 1, h.alt); px(-3, -23, 1, 1, h.alt); px(2, -23, 1, 1, h.alt); // icing smile
+    } else if (h.key === 'xs_elf') {
+      // Elf: green tunic, red collar, black belt with a gold buckle, pointy hat with a bell
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 12, 2, h.alt); px(-4, -17, 2, 1, h.alt); px(2, -17, 2, 1, h.alt); // collar points
+      px(-6, -12, 12, 2, '#111'); px(-1, -12, 2, 2, h.trim);
+      px(-5, -29, 10, 10, '#145c27');
+      px(-4, -26, 8, 6, '#f1c27d');                                 // face
+      px(-6, -25, 1, 2, '#f1c27d'); px(5, -25, 1, 2, '#f1c27d');     // pointy ears
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
+      px(-4, -30, 8, 4, h.main); px(-5, -27, 10, 1, h.alt);           // hat + red band
+      px(f > 0 ? -7 : 4, -32, 3, 2, h.main);                         // floppy tip
+      px(f > 0 ? -9 : 7, -33, 2, 2, '#f2cc2f');                      // bell
+    } else if (h.key === 'xs_snowman') {
+      // Snowman: coal buttons, red scarf, twig arms, carrot nose and a top hat
+      px(-6, -14, 12, 2, h.main);
+      px(-1, -17, 2, 2, h.trim); px(-1, -13, 2, 2, h.trim); px(-1, -10, 2, 1.5, h.trim);
+      px(-6, -19, 12, 2, '#c62828'); px(f > 0 ? -5 : 3, -17, 2, 4, '#c62828'); // scarf
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-10, -17 - armOff, 4, 1, '#6b4a22'); px(6, -17 + armOff, 4, 1, '#6b4a22'); // twigs
+      px(-5, -29, 10, 10, '#b8c4d0'); px(-4, -28, 8, 8, h.main);
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.trim; ctx.fillRect(ex, sy - 26, 1.5, 1.5); ctx.fillRect(ex + 3, sy - 26, 1.5, 1.5);
+      px(f > 0 ? 1 : -5, -24, 4, 1.5, h.alt);                       // carrot
+      px(-4, -34, 8, 5, h.trim); px(-6, -29.5, 12, 1.5, h.trim); px(-4, -30.5, 8, 1, '#c62828'); // top hat
+    } else if (h.key === 'xs_reindeer') {
+      // Reindeer: tan belly, antlers, ears and a glowing red nose
+      px(-6, -14, 12, 2, h.main);
+      px(-3, -18, 6, 9, h.alt);
+      px(-5, -29, 10, 10, '#4e2c12'); px(-4, -28, 8, 8, h.main);
+      px(-3, -23, 6, 3, h.alt);                                     // muzzle
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 26, 1, 1.5); ctx.fillRect(ex + 3, sy - 26, 1, 1.5);
+      ctx.save(); ctx.shadowColor = '#ff5252'; ctx.shadowBlur = 6;
+      px(f > 0 ? 1 : -3, -24, 2, 2, '#e53935'); ctx.restore();     // red nose
+      px(-6, -27, 1, 2, h.main); px(5, -27, 1, 2, h.main);           // ears
+      px(-4, -33, 1, 4, h.trim); px(-6, -33, 2, 1, h.trim); px(-5, -31, 1, 1, h.trim); // antlers
+      px(3, -33, 1, 4, h.trim); px(4, -33, 2, 1, h.trim); px(4, -31, 1, 1, h.trim);
+    } else if (h.key === 'xs_nutcracker') {
+      // Nutcracker soldier: red jacket with gold trim, blue pants, white beard and a tall black hat
+      px(-6, -14, 12, 2, h.main);
+      px(-6, -19, 1, 11, h.alt); px(5, -19, 1, 11, h.alt);
+      px(-1, -18, 2, 1, h.alt); px(-1, -16, 2, 1, h.alt); px(-1, -14, 2, 1, h.alt); // gold buttons
+      px(-6, -10, 12, 1.5, '#ffffff');                              // white belt
+      px(-9, -19 - armOff, 3, 2, h.alt); px(6, -19 + armOff, 3, 2, h.alt);    // epaulettes
+      px(-5, -29, 10, 10, '#8a6a4a');
+      px(-4, -26, 8, 6, '#f1c27d');
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 1, 1); ctx.fillRect(ex + 3, sy - 25, 1, 1);
+      px(-3, -23, 6, 1, '#f5f5f5'); px(-4, -21, 8, 2, '#f5f5f5');    // mustache + beard
+      px(-2, -22, 4, 1, '#ffffff');                                  // big teeth
+      px(-4, -35, 8, 9, h.trim); px(-4, -28, 8, 1, h.alt);           // tall hat + gold band
+      px(-1, -37, 2, 2, '#c62828');                                  // red plume
     } else if (h.key === 'santa') {
       // Red suit with white fur, a black belt, a white beard and a floppy hat with a pompom
       px(-6, -14, 12, 2, h.trim); px(-1, -14, 2, 2, '#e0b030');     // belt + gold buckle
@@ -923,6 +993,7 @@ export class Renderer {
     if (skin && skin.k === 'neon' && NEON[skin.c]) return this.football(sx, sy, spin, NEON[skin.c].hex, NEON[skin.c].glow);
     if (skin && HERO_BALLS[skin.k]) return this.heroBall(skin.k, sx, sy, spin, flying);
     if (skin && skin.k === 'xmas') return this.xmasBall(sx, sy, spin);
+    if (skin && XMAS_BALLS[skin.k]) return this.crateBall(skin.k, sx, sy, spin, flying);
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
@@ -1027,11 +1098,64 @@ export class Renderer {
     ctx.restore();
   }
 
+  // Christmas Ball Crate balls
+  crateBall(k, sx, sy, spin, flying) {
+    const ctx = this.x, time = this.time || 0;
+    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const oval = (c, rx = 6, ry = 3.5) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (k === 'snow') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      ctx.shadowColor = '#bfe6ff'; ctx.shadowBlur = 6;
+      oval('#f5f9ff'); ctx.shadowBlur = 0;
+      r(-3, 0.5, 6, 1.5, '#cfe3f5'); r(-4, -2, 2, 1, '#ffffff');
+      r(1, -1.5, 1, 1, '#d6ecff'); r(-1, 1, 1, 1, '#d6ecff');
+    } else if (k === 'ginger') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      oval('#b5703a');
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); for (let i = 0; i <= 6; i++) { const x = -4.5 + i * 1.5, y = i % 2 ? 1 : -1; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); // icing zigzag
+      r(-4.5, -3, 1, 1, '#e53935'); r(3.5, 2, 1, 1, '#2e7d32');
+    } else if (k === 'present') {
+      ctx.rotate(flying ? Math.sin(spin) * 0.6 : 0);
+      r(-5, -4, 10, 8, '#c62828'); r(-5, -4, 10, 1, '#e53935');
+      r(-0.8, -4, 1.6, 8, '#f2cc2f'); r(-5, -0.8, 10, 1.6, '#f2cc2f');   // ribbon
+      r(-3, -6, 2.5, 2, '#f2cc2f'); r(0.5, -6, 2.5, 2, '#f2cc2f');        // bow
+    } else if (k === 'ornament') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      ctx.fillStyle = '#1f8a3b'; ctx.beginPath(); ctx.arc(0, 0.5, 4.5, 0, Math.PI * 2); ctx.fill();
+      r(-4, 0, 8, 1, '#f2cc2f');                                         // gold band
+      r(-1.5, -5.5, 3, 2, '#b08a10'); r(-0.5, -6.5, 1, 1, '#f2cc2f');     // cap
+      r(-2.5, -2.5, 1.5, 1.5, 'rgba(255,255,255,0.8)');                  // shine
+    } else if (k === 'star') {
+      ctx.rotate(flying ? time * 10 : 0);
+      ctx.shadowColor = '#ffe14d'; ctx.shadowBlur = 8 + 3 * Math.sin(time * 6);
+      ctx.fillStyle = '#ffd34d';
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? 2.4 : 6; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; r(-1, -1.5, 2, 1, '#fff6c0');
+    } else if (k === 'lights') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      oval('#1b4d2a');
+      ctx.strokeStyle = '#0d2b16'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(0, -3, 6, 0); ctx.stroke();
+      const cols = ['#ff5252', '#ffe14d', '#69f0ae', '#40c4ff', '#e040fb'];
+      [-4, -1.5, 1.5, 4].forEach((x, i) => {
+        const on = Math.sin(time * 8 + i * 1.7) > -0.3;
+        ctx.shadowColor = cols[i]; ctx.shadowBlur = on ? 5 : 0;
+        ctx.fillStyle = on ? cols[i] : '#444'; ctx.fillRect(x - 0.7, -1.6 + Math.abs(x) * 0.25, 1.4, 1.6);
+      });
+    }
+    ctx.restore();
+  }
+
   // Web / Iron footballs: remember where the ball has been since the snap (field coords, so the
   // trail stays put while the camera moves). Cleared when the play ends.
   updateTrail(on) {
     const k = this.ballSkin && this.ballSkin.k;
-    if (!on || (k !== 'web' && k !== 'iron')) { this.trail = null; return; }
+    if (!on || (k !== 'web' && k !== 'iron' && k !== 'lights')) { this.trail = null; return; }
     const b = this.dball;
     if (!b || b.st === 'none') return;
     let x, y, h;
@@ -1061,7 +1185,19 @@ export class Renderer {
     const [ox, oy] = pts[0];
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    if (tr.k === 'web') {
+    if (tr.k === 'lights') {
+      // a string of Christmas lights from the QB to the ball, blinking
+      ctx.strokeStyle = '#174a24'; ctx.lineWidth = 1.4; path(); ctx.stroke();
+      const cols = ['#ff5252', '#ffe14d', '#69f0ae', '#40c4ff', '#e040fb'];
+      for (let i = 0; i < pts.length; i += 3) {
+        const [x, y] = pts[i], c = cols[(i / 3) % cols.length];
+        const on = Math.sin(time * 6 + i * 0.9) > -0.2;
+        ctx.shadowColor = c; ctx.shadowBlur = on ? 7 : 0;
+        ctx.fillStyle = on ? c : '#3a3a3a';
+        ctx.beginPath(); ctx.arc(x, y + 2, 2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    } else if (tr.k === 'web') {
       ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.2; path(); ctx.stroke();
       ctx.strokeStyle = 'rgba(215,225,255,0.55)'; ctx.lineWidth = 1; path(1.6); ctx.stroke();
       // little cross threads along the line

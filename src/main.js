@@ -1,6 +1,6 @@
 import './style.css';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, doubleWeekend } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -591,6 +591,78 @@ async function loadSales(box) {
   box.querySelector('.refresh').onclick = () => loadSales(box);
 }
 
+// Christmas crate box: a wrapped crate with a ribbon, a bow and a bouncing lid
+function drawCrate(c, kind, t) {
+  const g = c.getContext('2d'), s = c.width / 48;
+  g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, s, 0, 0);
+  const body = kind === 'skin' ? '#c62828' : '#1b7a3a', dark = kind === 'skin' ? '#8e1b1b' : '#0f5226', rib = '#ffd54f';
+  const lift = Math.max(0, Math.sin(t * 3)) * 2;
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(8, 37, 32, 3);
+  g.fillStyle = dark; g.fillRect(9, 17, 30, 21);
+  g.fillStyle = body; g.fillRect(10, 18, 28, 19);
+  for (let x = 12; x < 38; x += 6) { g.fillStyle = dark; g.fillRect(x, 18, 1, 19); }      // planks
+  g.fillStyle = rib; g.fillRect(22, 18, 4, 19);                                        // ribbon
+  g.fillStyle = dark; g.fillRect(7, 12 - lift, 34, 6);                                 // lid
+  g.fillStyle = body; g.fillRect(8, 13 - lift, 32, 4);
+  g.fillStyle = rib; g.fillRect(22, 12 - lift, 4, 6);
+  g.fillStyle = rib; g.fillRect(16, 7 - lift, 6, 5); g.fillRect(26, 7 - lift, 6, 5);  // bow
+  g.fillStyle = '#ffb300'; g.fillRect(22, 8 - lift, 4, 4);
+  const tw = 0.5 + 0.5 * Math.sin(t * 6);                                              // sparkle
+  g.fillStyle = `rgba(255,255,255,${tw})`; g.fillRect(40, 8, 1, 5); g.fillRect(38, 10, 5, 1);
+  g.fillStyle = `rgba(255,255,255,${1 - tw})`; g.fillRect(6, 22, 1, 3); g.fillRect(5, 23, 3, 1);
+}
+
+// Draws one crate item (a skin on a player, or a ball) into a canvas
+function drawCrateItem(c, id, t) {
+  const g = c.getContext('2d');
+  const p = Object.assign(Object.create(Renderer.prototype), { x: g, time: t, toScreen: (x, y) => ({ sx: x, sy: y }) });
+  g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  if (HERO[id]) {
+    const s = c.height / 50; g.setTransform(s, 0, 0, s, (c.width - 40 * s) / 2, 7 * s); // room for tall hats
+    p.drawPlayer(20, 40, JERSEY_COLORS[id], Math.sin(t * 0.8) > 0 ? 1 : -1, true, t, 0, 0, 0, 0, 1, null);
+  } else {
+    const s = c.width / 20; g.setTransform(s, 0, 0, s, 0, 0);
+    p.ballSkin = { k: id.replace(/^ball_/, '') };
+    p.ballArt(10, c.height / s / 2, t * 4, true, true);
+  }
+}
+
+// Opening animation: names spin past and slow down, then the prize shows up
+function crateReveal(kind, res, done) {
+  const crate = CRATES[kind];
+  const ov = document.createElement('div');
+  ov.className = 'crate-open';
+  ov.innerHTML = `<div class="crate-box-reveal">
+      <h3>${crate.name}</h3>
+      <div class="crate-roll"><span class="roll-name"></span></div>
+      <canvas class="crate-prize hidden" width="160" height="160"></canvas>
+      <p class="crate-result"></p>
+      <button class="btn alt crate-done hidden">NICE!</button>
+    </div>`;
+  document.body.appendChild(ov);
+  const nameEl = ov.querySelector('.roll-name'), cv = ov.querySelector('.crate-prize');
+  const resEl = ov.querySelector('.crate-result'), btn = ov.querySelector('.crate-done');
+  const show = (it) => { nameEl.textContent = crateItemName(it.id); nameEl.style.color = RARITY[it.rarity].color; };
+  let i = Math.floor(Math.random() * 6), delay = 50, timer = null, anim = null;
+  const spin = () => {
+    show(crate.items[i++ % 6]);
+    delay *= 1.13;
+    if (delay < 420) { timer = setTimeout(spin, delay); return; }
+    const it = crate.items.find((x) => x.id === res.item) || { id: res.item, rarity: res.rarity };
+    show(it);
+    ov.querySelector('.crate-roll').classList.add('done', 'r-' + res.rarity);
+    cv.classList.remove('hidden');
+    anim = setInterval(() => drawCrateItem(cv, res.item, performance.now() / 1000), 60);
+    resEl.innerHTML = `<b style="color:${RARITY[res.rarity].color}">${RARITY[res.rarity].name}</b><br>` + (res.duplicate
+      ? `YOU ALREADY HAVE IT, SO YOU GET ${res.refund} GOLD BACK.`
+      : "IT'S IN YOUR INVENTORY!");
+    btn.classList.remove('hidden');
+    btn.focus();
+  };
+  spin();
+  btn.onclick = () => { clearTimeout(timer); clearInterval(anim); ov.remove(); done(); };
+}
+
 async function shopScreen() {
   const owned = await loadOwned();
   const missing = NEON_ORDER.filter((n) => !owned.has(n));
@@ -600,6 +672,25 @@ async function shopScreen() {
     <div class="screen center">
       <div class="card shop">
         <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        ${passActive() ? `<section class="crates-sec">
+          <h3 class="crates-title">CHRISTMAS CRATES</h3>
+          <p class="dim tiny crates-sub">ONLY UNTIL JAN 10 · COMMON 60% · RARE 30% · LEGENDARY 10% · ALREADY HAVE IT? HALF THE GOLD BACK</p>
+          <div class="crate-grid">
+            ${['skin', 'ball'].map((kind) => { const cr = CRATES[kind], have = cr.items.filter((it) => owned.has(it.id)).length; return `
+              <div class="crate">
+                <canvas class="crate-art" data-crate="${kind}" width="144" height="126" aria-label="${cr.name}"></canvas>
+                <h4>${cr.name}</h4>
+                <ul class="crate-items">
+                  ${cr.items.map((it) => `<li class="r-${it.rarity} ${owned.has(it.id) ? 'got' : ''}">
+                    <canvas class="ci-pv" data-ci="${it.id}" width="32" height="32"></canvas>
+                    <span class="ci-name">${crateItemName(it.id)}${owned.has(it.id) ? ' ✓' : ''}</span>
+                    <span class="ci-r">${RARITY[it.rarity].name}</span></li>`).join('')}
+                </ul>
+                <p class="dim tiny">YOU OWN ${have}/6${kind === 'ball' ? ' · TWINKLE LIGHTS LEAVES A TRAIL OF BLINKING LIGHTS' : ''}</p>
+                <button class="btn alt open-crate" data-crate="${kind}" ${gold < cr.price ? 'disabled' : ''}><i class="coin"></i> ${cr.price} · OPEN</button>
+              </div>`; }).join('')}
+          </div>
+        </section>` : ''}
         <section class="pack">
           <div class="pack-art">${NEON_ORDER.map((n) => neonSwatch(n)).join('')}</div>
           <div class="pack-info">
@@ -701,13 +792,34 @@ async function shopScreen() {
       p.ballArt(b.x, b.y, t * 12, f < 1, true);
     });
   };
-  drawHeroes();
-  const heroTimer = setInterval(() => { if (heroCvs[0] && heroCvs[0].isConnected) drawHeroes(); else clearInterval(heroTimer); }, 80);
+  const crateCvs = [...app.querySelectorAll('.crate-art')], ciCvs = [...app.querySelectorAll('.ci-pv')];
+  const drawCrates = () => {
+    const t = performance.now() / 1000;
+    crateCvs.forEach((c) => drawCrate(c, c.dataset.crate, t));
+    ciCvs.forEach((c) => drawCrateItem(c, c.dataset.ci, t));
+  };
+  drawHeroes(); drawCrates();
+  const heroTimer = setInterval(() => { if (heroCvs[0] && heroCvs[0].isConnected) { drawHeroes(); drawCrates(); } else clearInterval(heroTimer); }, 80);
   current = () => clearInterval(heroTimer);
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.inv')?.addEventListener('click', inventoryScreen);
   const sales = app.querySelector('.sales');
   if (sales) sales.addEventListener('toggle', () => { if (sales.open) loadSales(sales.querySelector('.sales-list')); });
+  app.querySelectorAll('.open-crate').forEach((b) => b.addEventListener('click', async () => {
+    if (!configured) { err.textContent = 'OPENING CRATES NEEDS ONLINE MODE'; return; }
+    const kind = b.dataset.crate, cr = CRATES[kind];
+    if (!confirm(`Open a ${cr.name} for ${cr.price} gold?`)) return;
+    app.querySelectorAll('.open-crate').forEach((x) => { x.disabled = true; });
+    const { data, error } = await sb.rpc('open_crate', { crate: kind });
+    if (error) {
+      shopScreen().then(() => {
+        app.querySelector('.err').textContent = /open_crate/.test(error.message) ? "CRATES AREN'T SET UP YET. RE-RUN supabase/schema.sql." : error.message.toUpperCase();
+      });
+      return;
+    }
+    profile = { ...profile, gold: data.gold };
+    crateReveal(kind, data, () => shopScreen());
+  }));
   app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', async () => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
@@ -746,7 +858,9 @@ async function inventoryScreen() {
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
-  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall;
+  const myXSkins = XMAS_SKIN_ORDER.filter((n) => owned.has(n));          // from the Christmas skin crate
+  const myXBalls = XMAS_BALL_ORDER.filter((k) => owned.has('ball_' + k)); // from the Christmas ball crate
+  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall || myXBalls.length > 0;
   const passItems = ['ball_neon', 'cape_xmas', 'ball_sword', 'grinch'].filter((i) => owned.has(i));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
@@ -772,9 +886,10 @@ async function inventoryScreen() {
               ${COLOR_ORDER.map((c) => sw('j', c, JERSEY_COLORS[c], `${c} jersey`)).join('')}
             </div>
             ${neonRow('j')}
-            ${hasGrinch || metalKey || myHeroes.length || hasSanta ? `<div class="swatches wide">
+            ${hasGrinch || metalKey || myHeroes.length || hasSanta || myXSkins.length ? `<div class="swatches wide">
               ${hasSanta ? `<button class="sw hero-sw" data-k="j" data-c="santa" title="Santa skin (exclusive)" aria-label="Santa skin" style="background:linear-gradient(135deg, ${HERO.santa.main} 55%, ${HERO.santa.alt} 55%)"></button>` : ''}
               ${hasGrinch ? `<button class="sw grinch-sw" data-k="j" data-c="grinch" title="Grinch skin" aria-label="Grinch skin" style="background:${GRINCH_HEX}"><i></i></button>` : ''}
+              ${myXSkins.map((n) => `<button class="sw hero-sw" data-k="j" data-c="${n}" title="${HERO[n].name} skin" aria-label="${HERO[n].name} skin" style="background:linear-gradient(135deg, ${HERO[n].main} 55%, ${HERO[n].alt} 55%)"></button>`).join('')}
               ${myHeroes.map((n) => `<button class="sw hero-sw" data-k="j" data-c="${n}" title="${HERO[n].name} skin" aria-label="${HERO[n].name} skin" style="background:linear-gradient(135deg, ${HERO[n].main} 55%, ${HERO[n].alt} 55%)"></button>`).join('')}
               ${metalKey ? `<button class="sw metal-sw ${metalKey}" data-metal="1" title="${METAL[metalKey].name} skin (#${medal})" aria-label="${METAL[metalKey].name} skin"></button>` : ''}
             </div>` : ''}
@@ -787,7 +902,7 @@ async function inventoryScreen() {
               ${neonRow('h')}
             </div>
             <p class="dim tiny grinch-note hidden">THE GRINCH SKIN'S COLORS CAN'T BE CHANGED.</p>
-            <p class="dim tiny hero-note hidden">HERO SKINS COME WITH THEIR OWN MASK, SO THE HELMET CAN'T BE CHANGED.</p>
+            <p class="dim tiny hero-note hidden">HERO AND CHRISTMAS COSTUMES COME WITH THEIR OWN HEAD, SO THE HELMET CAN'T BE CHANGED.</p>
             <p class="dim tiny metal-note hidden">THE ${metalKey ? METAL[metalKey].name : ''} SKIN IS ALL ${metalKey ? METAL[metalKey].name : ''}: JERSEY, HELMET AND PANTS.</p>
           </div>
         </div>
@@ -809,6 +924,7 @@ async function inventoryScreen() {
             ${hasSword ? `<button class="ball-opt" data-b="sword">${ballPv('sword')}${SWORD_LEVELS[swordLvl].name} SWORD</button>` : ''}
             ${myBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${HERO_BALLS[k].name}</button>`).join('')}
             ${hasXmasBall ? `<button class="ball-opt" data-b="xmas">${ballPv('xmas')}CHRISTMAS BALL</button>` : ''}
+            ${myXBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${XMAS_BALLS[k].name}</button>`).join('')}
           </div>
           ${hasNeonBall && !profile.neon_ball ? `
             <div class="pick-neon">
@@ -847,6 +963,8 @@ async function inventoryScreen() {
               ${myBalls.map((k) => `<span class="inv-item">${heroSwatch(HERO_BALLS[k].hero)}${HERO_BALLS[k].name}</span>`).join('')}
               ${hasSanta ? `<span class="inv-item">${heroSwatch('santa')}SANTA SKIN <span class="hi">EXCLUSIVE</span></span>` : ''}
               ${hasXmasBall ? '<span class="inv-item">CHRISTMAS BALL <span class="hi">EXCLUSIVE</span></span>' : ''}
+              ${myXSkins.map((n) => `<span class="inv-item">${heroSwatch(n)}${HERO[n].name}</span>`).join('')}
+              ${myXBalls.map((k) => `<span class="inv-item">${XMAS_BALLS[k].name}</span>`).join('')}
             </div>`
           : '<div class="inv-empty dim small">NO ITEMS YET. BUY NEON SKINS IN THE SHOP OR WIN CHRISTMAS PASS REWARDS AND THEY SHOW UP HERE.</div>'}
         <p class="err"></p>
@@ -959,6 +1077,8 @@ const GIVE_ITEMS = () => [
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
   ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),
+  ...XMAS_SKIN_ORDER.map((n) => [n, `${HERO[n].name} SKIN (CRATE)`]),
+  ...XMAS_BALL_ORDER.map((k) => ['ball_' + k, `${XMAS_BALLS[k].name} (CRATE)`]),
 ];
 
 // ------------------------------------------------------------------ suggestions
@@ -1351,7 +1471,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
-  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc' || mine === 'santa') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')));
+  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc' || mine === 'santa') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')) && !((mine === 'xs_candy' || mine === 'xs_snowman') && c === 'white') && !(mine === 'xs_elf' && c === 'green') && !(mine === 'xs_nutcracker' && c === 'red') && !((mine === 'xs_ginger' || mine === 'xs_reindeer') && c === 'orange'));
   const cpuColor = options[Math.floor(Math.random() * options.length)];
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');

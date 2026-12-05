@@ -246,6 +246,7 @@ export class Game {
           else if (it.type === 'snap') this.snap('pass');
           else if (it.type === 'newplay') this.newPlay();
           else if (it.type === 'kneel' && !this.conv) this.kneel();
+          else if (it.type === 'fgnow' && !this.conv && this.canFG()) this.fourthChoice('fg'); // kick it on any down
         }
         if (this.phase === 'presnap' && this.isAI(O)) {
           // Ahead late with the clock able to run out: let the play clock drain, then kneel

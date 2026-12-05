@@ -612,3 +612,33 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .stage .kneel-btn { position: absolute; top: calc(14% + 34px); right: 1.5%; z-index: 3; background: rgba(0,0,0,0.78); border-color: #69f0ae; color: #69f0ae; }
 .stage .kneel-btn:hover { background: #69f0ae; color: #000; }
 .game-wrap.touch .stage .kneel-btn { font-size: 7px; padding: 7px 9px; top: calc(14% + 28px); }
+
+/* FIELD GOAL button: right above the game chat (bottom left when there's no chat) */
+.stage .fg-btn { position: absolute; left: 8px; bottom: 8px; z-index: 5; background: rgba(0,0,0,0.8); border-color: #ffd54f; color: #ffd54f; }
+.stage .fg-btn:hover { background: #ffd54f; color: #000; }
+.game-wrap.touch .stage .fg-btn { font-size: 7px; padding: 7px 9px; }
+
+/* Christmas crates (top of the shop) */
+.crates-sec { margin-bottom: 14px; padding: 10px; border: 2px solid #ffd54f; background: linear-gradient(180deg, rgba(198,40,40,0.22), rgba(27,122,58,0.18)); }
+.crates-title { margin: 0 0 4px; text-align: center; color: #fff; text-shadow: 2px 2px 0 #c62828, 4px 4px 0 #1b7a3a; letter-spacing: 2px; }
+.crates-sub { text-align: center; margin: 0 0 8px; }
+.crate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.crate { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; background: rgba(0,0,0,0.35); border: 2px solid rgba(255,255,255,0.15); }
+.crate h4 { margin: 0; font-size: 10px; color: #ffd54f; text-align: center; }
+.crate-art { width: 96px; height: 84px; image-rendering: pixelated; }
+.crate-items { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 3px; }
+.crate-items li { display: flex; align-items: center; gap: 6px; font-size: 7px; padding: 2px 4px; background: rgba(0,0,0,0.3); border-left: 3px solid var(--rc); }
+.crate-items li.got { opacity: 0.6; }
+.crate-items .ci-pv { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.crate-items .ci-name { flex: 1; }
+.crate-items .ci-r { color: var(--rc); }
+.r-common { --rc: #cfd8dc; } .r-rare { --rc: #40c4ff; } .r-legendary { --rc: #ffb300; }
+.crate-open { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(0,0,0,0.78); }
+.crate-box-reveal { width: min(340px, calc(100vw - 24px)); padding: 16px; text-align: center; background: #111; border: 3px solid #ffd54f; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.crate-box-reveal h3 { margin: 0; color: #ffd54f; font-size: 11px; }
+.crate-roll { width: 100%; padding: 12px 4px; border: 2px dashed rgba(255,255,255,0.3); font-size: 11px; }
+.crate-roll.done { border-style: solid; border-color: var(--rc); box-shadow: 0 0 14px var(--rc); animation: crate-pop 0.35s ease-out; }
+.crate-prize { width: 120px; height: 120px; image-rendering: pixelated; }
+.crate-result { margin: 0; font-size: 9px; line-height: 1.7; }
+.crate-result .coin { width: 12px; height: 12px; display: inline-block; vertical-align: middle; }
+@keyframes crate-pop { 0% { transform: scale(0.8); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }

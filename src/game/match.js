@@ -49,6 +49,7 @@ export function startMatch(root, opts) {
         <canvas></canvas>
         <button type="button" class="btn small newplay hidden">NEW PLAY${touch ? '' : ' (R)'}</button>
         <button type="button" class="btn small kneel-btn hidden">KNEEL${touch ? '' : ' (F)'}</button>
+        <button type="button" class="btn small fg-btn hidden">FIELD GOAL${touch ? '' : ' (G)'}</button>
         <div class="overlay hidden"></div>
         <div class="netstatus hidden"></div>
         <div class="watching hidden">ADMIN WATCHING</div>
@@ -114,6 +115,24 @@ export function startMatch(root, opts) {
     knLabel = mode;
     knBtn.classList.toggle('hidden', !mode);
     knBtn.textContent = (mode === 'tb' ? 'KNEEL · TOUCHBACK' : 'KNEEL · RUN THE CLOCK') + (touch ? '' : ' (F)');
+  }
+  // FIELD GOAL: before the snap, on any down, when the kick is in range. Sits right above the game chat.
+  const fgBtn = root.querySelector('.fg-btn');
+  const stageEl = root.querySelector('.stage');
+  fgBtn.addEventListener('click', () => { input.push({ type: 'fgnow' }); fgBtn.blur(); });
+  fgBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  let fgLabel = '';
+  function updateFgBtn(s) {
+    const show = !!s && !ended && s.ph === 'presnap' && s.o === mySide && !!s.fg && !s.cv;
+    const label = show ? `${Math.round(100 - s.los + 17)}` : '';
+    if (label !== fgLabel) {
+      fgLabel = label;
+      fgBtn.classList.toggle('hidden', !show);
+      if (show) fgBtn.textContent = `FIELD GOAL · ${label} YD${touch ? '' : ' (G)'}`;
+    }
+    if (!show) return;
+    const chatEl = stageEl.querySelector('.chat');
+    fgBtn.style.bottom = chatEl ? `${stageEl.clientHeight - chatEl.offsetTop + 6}px` : '';
   }
   const touchUI = touch ? mountTouchControls(root.querySelector('.game-wrap'), input, () => snap, () => mySide) : null;
   let toLabel = '';
@@ -537,6 +556,7 @@ export function startMatch(root, opts) {
     updateTimeoutBtn(snap);
     updateNewPlayBtn(snap);
     updateKneelBtn(snap);
+    updateFgBtn(snap);
     if (touchUI) touchUI.update();
     if (snap && snap.over) endGame(snap);
     requestAnimationFrame(frame);
