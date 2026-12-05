@@ -270,15 +270,17 @@ export class Renderer {
   keyHelp(s, me) {
     const off = me === s.o;
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
-    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
+    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' + (s.cv ? '' : '  ·  F = KNEEL') : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
     if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  Q = SWITCH  ·  WASD = CHASE THE RETURNER  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
+        if (s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
       }
+      if (s.ret && me !== s.o && s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
       if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  WASD = RUN TO THE LOOSE BALL TO PICK IT UP  ·  SHIFT = SPRINT' + (off ? '' : '  ·  Q = SWITCH');

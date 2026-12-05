@@ -83,6 +83,8 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **Admin: give items:** each player row in the admin panel has an **ITEM** list with every item in the game (exclusives like Santa included, or **EVERYTHING**) and a **GIVE** button. It works on any player, yourself included (`admin_give_item()`).
 
+**Kneel (F, or the KNEEL button):** before the snap, the quarterback takes the snap and kneels: the ball is down 1 yard behind the line and the clock keeps running, so you can run out the clock when you're ahead. Not allowed on a 2-point try. After catching a kickoff or intercepting a pass in your own end zone, F gives you a **touchback** (kickoffs: your 25, interceptions: your 20). The computer kneels too when it's ahead in the 2nd half and kneeling on its remaining downs would run out the clock. **R** is still NEW PLAY.
+
 **Weather vote:** if the wheel lands on anything but CLEAR, both players get **8 seconds** to vote on switching it to clear. It only changes if **both** vote YES; one NO (or not voting) keeps the weather. Against the computer, it agrees half the time.
 
 **End of a half:** when the game clock hits **0:00** and no play is running, the half (or game) ends right away. A play that's still going when time runs out is finished first, and a touchdown on the last play still gets its extra point or 2-point try.

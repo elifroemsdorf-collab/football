@@ -245,9 +245,12 @@ export class Game {
           else if (it.type === 'aimStart') { this.snap('pass'); this.aim = { power: 0, dy: 0 }; }
           else if (it.type === 'snap') this.snap('pass');
           else if (it.type === 'newplay') this.newPlay();
+          else if (it.type === 'kneel' && !this.conv) this.kneel();
         }
         if (this.phase === 'presnap' && this.isAI(O)) {
-          if (this.phaseT > 1.4) this.snap(Math.random() < 0.42 ? 'run' : 'pass');
+          // Ahead late with the clock able to run out: let the play clock drain, then kneel
+          if (this.aiShouldKneel()) { if (this.playClock < 1.2) this.kneel(); }
+          else if (this.phaseT > 1.4) this.snap(Math.random() < 0.42 ? 'run' : 'pass');
         }
         if (this.phase === 'presnap' && this.playClock <= 0) {
           this.los = Math.max(1, this.los - 5);
@@ -408,7 +411,26 @@ export class Game {
     return pts.map(([f, c]) => [Math.min(p.x + f, 119), clamp(p.y + c * inSign, 1.5, FIELD_H - 1.5)]);
   }
 
+  // Kneel (F): the QB takes the snap and goes down right away. Loses a yard, but the clock keeps running.
+  kneel() {
+    this.snap('pass');
+    this.kneelT = 1.2;
+    this.banner('QB KNEEL', 'RUNNING OUT THE CLOCK', 1.2);
+  }
+
+  // Computer: kneel when it's ahead in the 2nd half and kneeling on every down left runs out the clock.
+  // Each kneel that isn't the last burns about 17 seconds (kneel + pause + play clock); each timeout
+  // the other team still has gives that time back.
+  aiShouldKneel() {
+    if (this.half !== 2 || this.conv) return false;
+    const O = this.offense, D = this.defense;
+    if (this.score[O] <= this.score[D]) return false;
+    const kneelsLeft = 5 - this.down;
+    return this.clock <= (kneelsLeft - 1 - this.timeouts[D]) * 17 + 2.5;
+  }
+
   snap(type) {
+    this.kneelT = 0;
     this.setPhase('live');
     this.playType = type;
     this.liveT = 0;
@@ -434,6 +456,13 @@ export class Game {
     const dHuman = !this.isAI(D);
     if (!this.conv) this.clock = Math.max(0, this.clock - dt); // tries are untimed
     this.liveT += dt;
+    if (this.kneelT > 0) {
+      // QB kneel: everyone eases up, then the ball is down a yard behind the line
+      this.kneelT -= dt;
+      for (const p of this.players) { p.vx *= 0.8; p.vy *= 0.8; p.x += p.vx * dt; p.y += p.vy * dt; }
+      if (this.kneelT <= 0) { this.kneelT = 0; return this.endPlay({ type: 'tackle', x: this.lineX - 1, kneel: true }); }
+      return;
+    }
     this.sprinting = { A: false, B: false };
 
     if (oHuman) for (const it of oIn.intents) this.offenseIntent(it);
@@ -824,6 +853,11 @@ export class Game {
 
   updateReturn(dt, inp) {
     if (this.ko && this.ball.st !== 'held') return this.updateKickFlight(dt, inp);
+    // Kneel (F) in your own end zone after catching a kickoff or a pick: touchback
+    if (!this.isAI(this.defense) && this.ball.st === 'held' && this.ball.c >= 7) {
+      const C = this.players[this.ball.c];
+      for (const it of inp[this.defense].intents) if (it.type === 'kneel' && C.x >= 110) return this.endPlay({ type: 'retdown', x: C.x });
+    }
     const O = this.offense, D = this.defense;
     const P = this.players, b = this.ball;
     const dIn = inp[D];

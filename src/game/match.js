@@ -48,6 +48,7 @@ export function startMatch(root, opts) {
       <div class="stage">
         <canvas></canvas>
         <button type="button" class="btn small newplay hidden">NEW PLAY${touch ? '' : ' (R)'}</button>
+        <button type="button" class="btn small kneel-btn hidden">KNEEL${touch ? '' : ' (F)'}</button>
         <div class="overlay hidden"></div>
         <div class="netstatus hidden"></div>
         <div class="watching hidden">ADMIN WATCHING</div>
@@ -97,6 +98,22 @@ export function startMatch(root, opts) {
     npBtn.classList.toggle('hidden', !show);
     npBtn.disabled = left <= 0;
     npBtn.textContent = `NEW PLAY${touch ? '' : ' (R)'} · ${left} LEFT`;
+  }
+  // KNEEL: before the snap (run out the clock), or in your own end zone on a return (touchback)
+  const knBtn = root.querySelector('.kneel-btn');
+  knBtn.addEventListener('click', () => { input.push({ type: 'kneel' }); knBtn.blur(); });
+  knBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  let knLabel = '';
+  function updateKneelBtn(s) {
+    let mode = '';
+    if (s && !ended) {
+      if (s.ph === 'presnap' && s.o === mySide && !s.cv) mode = 'kneel';
+      else if (s.ph === 'live' && s.ret && s.o !== mySide && s.b.st === 'held' && s.b.c >= 7 && s.p[s.b.c] && s.p[s.b.c][0] >= 110) mode = 'tb';
+    }
+    if (mode === knLabel) return;
+    knLabel = mode;
+    knBtn.classList.toggle('hidden', !mode);
+    knBtn.textContent = (mode === 'tb' ? 'KNEEL · TOUCHBACK' : 'KNEEL · RUN THE CLOCK') + (touch ? '' : ' (F)');
   }
   const touchUI = touch ? mountTouchControls(root.querySelector('.game-wrap'), input, () => snap, () => mySide) : null;
   let toLabel = '';
@@ -519,6 +536,7 @@ export function startMatch(root, opts) {
     updateOverlay(snap);
     updateTimeoutBtn(snap);
     updateNewPlayBtn(snap);
+    updateKneelBtn(snap);
     if (touchUI) touchUI.update();
     if (snap && snap.over) endGame(snap);
     requestAnimationFrame(frame);

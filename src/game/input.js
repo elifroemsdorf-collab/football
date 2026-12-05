@@ -70,6 +70,8 @@ export class Input {
       this.push({ type: 'timeout' });
     } else if (k === 'r' && isDown && !e.repeat) {
       this.push({ type: 'newplay' });
+    } else if (k === 'f' && isDown && !e.repeat) {
+      this.push({ type: 'kneel' }); // QB kneel before the snap, or a touchback in your own end zone
     } else if (k === ' ' && isDown) {
       e.preventDefault();
       if (!e.repeat) this.push({ type: 'snap' });

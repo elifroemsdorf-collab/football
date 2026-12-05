@@ -607,3 +607,8 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .gift-msg { margin: 0; font-size: 7px; color: #fff; min-height: 10px; }
 @keyframes giftShake { 0% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } 100% { transform: rotate(-12deg); } }
 .pact select.gi { font-family: inherit; font-size: 8px; max-width: 170px; }
+
+/* KNEEL button (under NEW PLAY) */
+.stage .kneel-btn { position: absolute; top: calc(14% + 34px); right: 1.5%; z-index: 3; background: rgba(0,0,0,0.78); border-color: #69f0ae; color: #69f0ae; }
+.stage .kneel-btn:hover { background: #69f0ae; color: #000; }
+.game-wrap.touch .stage .kneel-btn { font-size: 7px; padding: 7px 9px; top: calc(14% + 28px); }
