@@ -72,6 +72,15 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **Hero skins:** five full costumes in the shop for **50 gold** each: **WEB SLINGER** (red and blue with a web pattern), **IRON TITAN** (red and gold armor with a glowing chest light), **CLAW** (yellow and blue with metal claws), **THUNDER GOD** (steel armor, red cape, winged helmet and a hammer that sparks) and **MERC** (red suit, black eye patches, two swords on his back). They are original designs. The helmet/mask comes with the suit and can't be changed. They're bought with `buy_item('hero_web' | 'hero_iron' | 'hero_claw' | 'hero_thunder' | 'hero_merc')` and the database checks you own one before you can wear it.
 
+**Super heroes shop section:** the hero skins, plus a **hero football** for each hero (**30 gold**, `buy_item('ball_web')` etc.) and a **hero pack** with the skin and its football (**70 gold**, `buy_item('pack_hero_web')` etc.; always 70, even if you already own one of the two). Footballs are picked in the inventory under BALL and everyone sees them while your team has the ball:
+- **WEB BALL:** a red ball with a web pattern. At the snap the quarterback spits out a web, and a web line follows the ball from him until the play ends.
+- **REPULSOR BALL:** red and gold with a glowing center. A glowing beam follows the ball from the quarterback until the play ends.
+- **CLAW BALL**, **THUNDER HAMMER**, **TWIN KATANAS:** the ball becomes three metal claws, a hammer or two crossed swords (no trail).
+
+**2x rank weekends:** from **Friday 4 PM to Sunday midnight (US Central)**, every rank change and gold reward is doubled: the winner gains double rank and double gold, and the loser loses double rank (still never below 1). It covers ranked games, OT Showdown, duels and Medium/Hard games against the computer. The menu shows a **2X RANK WEEKEND!** banner while it's on. The rule is `_boost()` in `supabase/schema.sql` (`doubleWeekend()` in `src/constants.js` only drives the banner).
+
+**Second warnings:** with 20, 15, 10 and 5 seconds left in each half (and each overtime period), a red **"20 SECOND WARNING"** shakes under the clock and the scoreboard shakes.
+
 **Leaderboard skins:** the top 3 get a skin, but **only while they hold that spot**. #1 gets a **gold crown** on top of whatever skin they wear (all their players wear it; switch it on or off in the INVENTORY, on by default). #2 gets an **all-silver** skin and #3 an **all-bronze** skin (jersey, helmet and pants, with a shine that sweeps across): pick the shiny swatch under JERSEY in the inventory. When a player drops out of that spot the skin comes off by itself and their normal colors come back; it returns when they get the spot back. Spots are checked from the live leaderboard when a game starts and on the menu's sideline. Only the on/off choices are saved (`crown_on`, `medal_skin`).
 
 **Coin toss:** the player who waited longest in the queue calls heads or tails. Whoever wins the toss picks offense or defense. The other team gets the ball to start the 2nd half.

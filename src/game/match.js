@@ -204,7 +204,7 @@ export function startMatch(root, opts) {
     const ids = [data.p1, data.p2];
     const { data: profs } = await sb.from('profiles').select('id, rank').in('id', ids);
     const rankOf = (id) => (profs || []).find((p) => p.id === id)?.rank;
-    return { winner: data.winner, amount: data.rank_moved || 0, lost: data.rank_lost ?? data.rank_moved ?? 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2) };
+    return { winner: data.winner, amount: data.rank_moved || 0, lost: data.rank_lost ?? data.rank_moved ?? 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2), gold: 10 * (data.boost || 1), boost: data.boost || 1 };
   }
 
   // ------------------------------------------------------------ quit
@@ -411,6 +411,7 @@ export function startMatch(root, opts) {
         else lines.push('NO RANK CHANGE');
         if (a.rank != null) { lines.push(`YOUR RANK: ${formatRank(a.rank)}`); me.rank = a.rank; }
       }
+      if (a && a.boost === 2 && (a.result === 'win' || (a.level === 'hard' && a.result === 'loss'))) lines.push('2X RANK WEEKEND!');
       if (opts.onReward && a && !a.error) opts.onReward(a);
     } else if (res) {
       const myId = me.id;
@@ -428,6 +429,7 @@ export function startMatch(root, opts) {
       else if (res.winner && res.winner !== myId) lines.push('RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
       else lines.push('NO RANK CHANGE');
       if (res.winner === myId && !res.capped) lines.push(`+${res.gold ?? 10} GOLD`);
+      if (res.boost === 2 && res.winner && !res.capped) lines.push('2X RANK WEEKEND!');
       if (myRank != null) lines.push(`YOUR RANK: ${formatRank(myRank)}`);
       me.rank = myRank ?? me.rank;
     } else {

@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -113,6 +113,7 @@ export class Renderer {
     this.drawField(offColor, defColor, s);
 
     const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick'].includes(s.ph);
+    if (!showPlay) this.trail = null;
     if (showPlay) {
       // Line of scrimmage and first-down line
       this.vline(s.lx, '#3fa9ff', 3);
@@ -206,6 +207,9 @@ export class Renderer {
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
 
+      // Web / Iron footballs: a web line or beam from the QB that follows the ball until the play ends
+      this.updateTrail(s.ph === 'live' && !s.ko && !s.kk);
+      this.drawTrail();
       this.drawBall(iAmOffense || s.ph === 'battle' || !!s.ko);
 
       // Aim: only the quarterback's player sees it; the defense has to read the throw
@@ -898,6 +902,7 @@ export class Renderer {
   ballArt(sx, sy, spin, flying, moving) {
     const skin = this.ballSkin;
     if (skin && skin.k === 'neon' && NEON[skin.c]) return this.football(sx, sy, spin, NEON[skin.c].hex, NEON[skin.c].glow);
+    if (skin && HERO_BALLS[skin.k]) return this.heroBall(skin.k, sx, sy, spin, flying);
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
@@ -909,6 +914,142 @@ export class Renderer {
       return;
     }
     this.football(sx, sy, spin);
+  }
+
+  // Super hero footballs. Weapons (claws, hammer, katanas) point along +x like the sword ball:
+  // they spin through the air and are held pointing up.
+  heroBall(k, sx, sy, spin, flying) {
+    const ctx = this.x, time = this.time || 0;
+    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const ball = (main) => { ctx.fillStyle = main; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill(); };
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (k === 'web' || k === 'iron') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      if (k === 'web') {
+        ball('#d0202e');
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 0.6;
+        for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3, Math.PI / 2]) {
+          ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 7, -Math.sin(a) * 4); ctx.lineTo(Math.cos(a) * 7, Math.sin(a) * 4); ctx.stroke();
+        }
+        for (const s of [0.4, 0.75]) { ctx.beginPath(); ctx.ellipse(0, 0, 6 * s, 3.5 * s, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
+      } else {
+        ball('#a51c1c');
+        ctx.save();
+        ctx.clip();
+        r(-6, -4, 2.2, 8, '#e0b030'); r(3.8, -4, 2.2, 8, '#e0b030');   // gold tips
+        ctx.restore();
+        ctx.shadowColor = '#8ff6ff'; ctx.shadowBlur = 8 + 3 * Math.sin(time * 8);
+        ctx.fillStyle = '#dfffff';
+        ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill();   // glowing reactor
+      }
+    } else {
+      ctx.rotate(flying ? time * 14 : -0.7);
+      if (k === 'claw') {
+        r(-9, -3, 6, 6, '#f2c21b');            // gloved fist
+        r(-9, -3, 1, 6, '#1d3e9e'); r(-5, -3, 1, 6, '#c99a10');
+        for (const y of [-2.2, -0.4, 1.4]) {   // three metal claws
+          r(-3, y, 12, 0.9, '#d8dde3');
+          r(-3, y + 0.9, 12, 0.3, '#8f979f');
+          r(9, y + 0.2, 1.5, 0.5, '#ffffff');
+        }
+      } else if (k === 'thunder') {
+        r(-10, -1, 12, 2, '#6b3e1f');           // leather-wrapped handle
+        for (let x = -9; x < 2; x += 2.5) r(x, -1, 0.8, 2, '#4a2a12');
+        r(-11.5, -0.5, 1.5, 1, '#3a2a1a');      // wrist strap
+        r(2, -5, 7, 10, '#5d6670');             // hammer head
+        r(2.5, -4.5, 6, 9, '#9aa3ad');
+        r(2.5, -4.5, 6, 1.5, '#c8d0d8');
+        r(4.5, -1.5, 2, 3, '#6d7680');          // rune
+        if (flying) { ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = 6; r(9, -5, 0.6, 10, '#bff4ff'); }
+      } else if (k === 'merc') {
+        for (const a of [0.32, -0.32]) {        // two crossed katanas
+          ctx.save();
+          ctx.rotate(a);
+          r(-9, -0.8, 5, 1.6, '#1a1a1a');       // handle with red wrap
+          r(-8, -0.8, 0.8, 1.6, '#b3121f'); r(-6, -0.8, 0.8, 1.6, '#b3121f');
+          r(-4, -2, 1, 4, '#222');              // guard
+          r(-3, -0.7, 12, 1.4, '#e6ebef');      // blade
+          r(-3, -0.7, 12, 0.4, '#ffffff');
+          r(9, -0.3, 1.5, 0.8, '#e6ebef');      // tip
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // Web / Iron footballs: remember where the ball has been since the snap (field coords, so the
+  // trail stays put while the camera moves). Cleared when the play ends.
+  updateTrail(on) {
+    const k = this.ballSkin && this.ballSkin.k;
+    if (!on || (k !== 'web' && k !== 'iron')) { this.trail = null; return; }
+    const b = this.dball;
+    if (!b || b.st === 'none') return;
+    let x, y, h;
+    if (b.st === 'held') {
+      const d = this.disp && this.disp[b.c];
+      if (!d) return;
+      x = d[0] + 6 / XS; y = d[1]; h = 1.4;    // where the ball sits in the carrier's hands
+    } else { x = b.x; y = b.y; h = b.h || 0; }
+    if (!this.trail || this.trail.k !== k) this.trail = { k, pts: [] };
+    const pts = this.trail.pts, l = pts[pts.length - 1];
+    this.trail.cur = { x, y, h };
+    if (!l || Math.hypot(x - l.x, y - l.y) > 0.25 || Math.abs(h - l.h) > 0.15) {
+      pts.push({ x, y, h });
+      if (pts.length > 600) pts.shift();
+    }
+  }
+
+  drawTrail() {
+    const tr = this.trail;
+    if (!tr || !tr.pts.length) return;
+    const ctx = this.x, time = this.time || 0;
+    const pts = [...tr.pts, tr.cur].map((p) => { const s = this.toScreen(p.x, p.y); return [s.sx, s.sy - p.h * 10]; });
+    const path = (wob = 0) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => { const o = wob ? Math.sin(i * 0.9) * wob : 0; if (i) ctx.lineTo(x, y + o); else ctx.moveTo(x, y + o); });
+    };
+    const [ox, oy] = pts[0];
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (tr.k === 'web') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.2; path(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(215,225,255,0.55)'; ctx.lineWidth = 1; path(1.6); ctx.stroke();
+      // little cross threads along the line
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 4; i < pts.length; i += 5) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = (-(y1 - y0) / L) * 3, ny = ((x1 - x0) / L) * 3;
+        ctx.beginPath(); ctx.moveTo(x1 - nx, y1 - ny); ctx.lineTo(x1 + nx, y1 + ny); ctx.stroke();
+      }
+      // the web the QB spat out at the snap
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1;
+      for (let a = 0; a < 8; a++) {
+        const an = (a * Math.PI) / 4;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(an) * 10, oy + Math.sin(an) * 6); ctx.stroke();
+      }
+      for (const rr of [3.5, 7]) {
+        ctx.beginPath();
+        for (let a = 0; a <= 8; a++) {
+          const an = (a * Math.PI) / 4, X = ox + Math.cos(an) * rr * 1.4, Y = oy + Math.sin(an) * rr * 0.8;
+          if (a) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.globalCompositeOperation = 'lighter';
+      const fl = 1 + 0.25 * Math.sin(time * 40);
+      ctx.strokeStyle = 'rgba(80,200,255,0.25)'; ctx.lineWidth = 10 * fl; path(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(143,246,255,0.7)'; ctx.lineWidth = 5 * fl; path(); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; path(); ctx.stroke();
+      ctx.fillStyle = 'rgba(143,246,255,0.55)';
+      ctx.beginPath(); ctx.arc(ox, oy, 5 * fl, 0, Math.PI * 2); ctx.fill();   // where the beam started
+    }
+    ctx.restore();
   }
 
   // Netherite sword: purple and orange embers trail behind it when thrown or carried on the run
@@ -977,7 +1118,26 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ HUD
+  // Last seconds of each half (and each overtime period): a red warning under the clock at
+  // 20, 15, 10 and 5 seconds left, and the scoreboard shakes when it appears.
   drawHUD(s, me) {
+    const ctx = this.x, now = this.time || 0;
+    if (this.warnH !== s.h) { this.warnH = s.h; this.warnC = s.c; }
+    for (const m of [20, 15, 10, 5]) if (this.warnC > m && s.c <= m && s.c > 0) this.warn = { m, t: now };
+    this.warnC = s.c;
+    const age = this.warn ? now - this.warn.t : Infinity;
+    const shake = age < 0.7 ? (0.7 - age) * 7 : 0;
+    ctx.save();
+    if (shake) ctx.translate(Math.sin(now * 70) * shake, Math.cos(now * 55) * shake * 0.6);
+    this.drawScoreboard(s, me);
+    if (age < 2.5) {
+      const j = 1.5 + shake;
+      this.text(`${this.warn.m} SECOND WARNING`, W / 2 + Math.sin(now * 60) * j, TOP + 26 + Math.cos(now * 47) * j, 16, '#ff3b3b', true);
+    }
+    ctx.restore();
+  }
+
+  drawScoreboard(s, me) {
     const ctx = this.x;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, TOP - 4);

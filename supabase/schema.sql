@@ -189,6 +189,18 @@ alter table public.matches drop constraint if exists matches_kind_valid;
 alter table public.matches add constraint matches_kind_valid check (kind in ('ranked','challenge','showdown'));
 -- false when a challenge win gave no rank/gold (daily limit against the same player)
 alter table public.matches add column if not exists rewarded boolean not null default true;
+alter table public.matches add column if not exists boost int not null default 1;  -- 2 = settled during a 2x weekend
+
+-- 2x rank weekends: from Friday 4 PM to Sunday midnight (US Central) every rank and gold
+-- reward is doubled, and so is the rank you lose.
+create or replace function public._boost(t timestamptz default now()) returns int language sql stable as $$
+  select case
+    when extract(isodow from t at time zone 'America/Chicago') in (6, 7) then 2
+    when extract(isodow from t at time zone 'America/Chicago') = 5
+     and extract(hour from t at time zone 'America/Chicago') >= 16 then 2
+    else 1 end
+$$;
+revoke execute on function public._boost(timestamptz) from public, anon, authenticated;
 alter table public.matches enable row level security;
 
 drop policy if exists "players see their matches" on public.matches;
@@ -206,7 +218,7 @@ grant select on public.matches to authenticated;
 -- player in 24 hours; after that the game still counts as a win/loss with no rank or gold.
 create or replace function public._settle(mid uuid, win uuid, lose uuid, margin int)
 returns numeric language plpgsql security definer set search_path = public as $$
-declare pct numeric; lrank integer; amt integer; lost integer; mkind text;
+declare pct numeric; lrank integer; amt integer; lost integer; mkind text; mult int := _boost();
 begin
   select kind into mkind from matches where id = mid;
   if mkind = 'challenge' and (
@@ -220,11 +232,11 @@ begin
   end if;
   pct := least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40);
   select rank into lrank from profiles where id = lose for update;
-  amt := greatest(1, round(lrank * pct))::integer;
+  amt := greatest(1, round(lrank * pct))::integer * mult;   -- 2x weekends double it
   lost := least(amt, greatest(lrank - 1, 0));
   update profiles set rank = rank - lost, losses = losses + 1 where id = lose;
-  update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 where id = win;
-  update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, finished_at = now() where id = mid;
+  update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 * mult where id = win;
+  update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, boost = mult, finished_at = now() where id = mid;
   perform _xmas_win(win);  -- Christmas pass tier + sword upgrade (defined at the end of this file)
   return amt;
 end $$;
@@ -237,7 +249,8 @@ returns json language sql security definer set search_path = public as $$
     'p1', m.p1, 'p2', m.p2, 'p1_score', m.p1_score, 'p2_score', m.p2_score,
     'p1_rank', (select rank from profiles where id = m.p1),
     'p2_rank', (select rank from profiles where id = m.p2),
-    'gold', case when m.winner is null or not m.rewarded then 0 else 10 end,
+    'gold', case when m.winner is null or not m.rewarded then 0 else 10 * coalesce(m.boost, 1) end,
+    'boost', coalesce(m.boost, 1),
     'kind', m.kind, 'capped', not m.rewarded)
   from matches m where m.id = mid;
 $$;
@@ -708,6 +721,11 @@ create or replace function public._hero_skins() returns text[] language sql immu
   select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc']
 $$;
 
+-- Super hero footballs (30 gold each, or 70 with the matching hero skin as a pack)
+create or replace function public._hero_balls() returns text[] language sql immutable as $$
+  select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc']
+$$;
+
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch')
@@ -746,7 +764,7 @@ alter table public.profiles add column if not exists neon_ball text;            
 alter table public.profiles add column if not exists ball_skin text;                       -- null = normal ball, 'neon', 'sword'
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -773,6 +791,10 @@ begin
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
+    if ('ball_' || new.ball_skin) = any (_hero_balls())
+       and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
+      raise exception 'YOU DON''T OWN THAT BALL';
+    end if;
   end if;
   if new.cape_on and not old.cape_on and not exists (select 1 from owned_items where user_id = new.id and item = 'cape_xmas') then
     raise exception 'YOU DON''T OWN THE CAPE';
@@ -783,10 +805,12 @@ drop trigger if exists check_skins on public.profiles;
 create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on on public.profiles
   for each row execute function public._check_skins();
 
--- Buy one neon skin (20 gold), the whole pack ('pack_neon', 100 gold) or a hero skin (50 gold). Returns your new gold.
+-- Buy one neon skin (20 gold), the whole pack ('pack_neon', 100 gold), a hero skin (50 gold),
+-- a hero football ('ball_web' etc., 30 gold) or a hero pack ('pack_hero_web' etc.: skin + football,
+-- always 70 gold). Returns your new gold.
 create or replace function public.buy_item(item_id text)
 returns int language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); price int; have int; left_gold int; missing int;
+declare me uuid := auth.uid(); price int; have int; left_gold int; missing int; hero text; hball text;
 begin
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
@@ -802,6 +826,16 @@ begin
   elsif item_id = any (_hero_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
+  elsif item_id = any (_hero_balls()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT BALL'; end if;
+    price := 30;
+  elsif item_id like 'pack\_hero\_%' and substr(item_id, 6) = any (_hero_skins()) then
+    hero := substr(item_id, 6);                -- pack_hero_web -> hero_web
+    hball := 'ball_' || substr(item_id, 11);   -- pack_hero_web -> ball_web
+    if (select count(*) from owned_items where user_id = me and item in (hero, hball)) = 2 then
+      raise exception 'YOU ALREADY OWN THAT WHOLE PACK';
+    end if;
+    price := 70;
   else
     raise exception 'THAT ITEM ISN''T FOR SALE';
   end if;
@@ -809,6 +843,8 @@ begin
   update profiles set gold = gold - price where id = me returning gold into left_gold;
   if item_id = 'pack_neon' then
     insert into owned_items (user_id, item, source) select me, s, 'pack' from unnest(_neon_skins()) s on conflict do nothing;
+  elsif hero is not null then
+    insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
   else
     insert into owned_items (user_id, item, source) values (me, item_id, 'single');
   end if;
@@ -838,7 +874,13 @@ begin
     select h.s,
            (select count(*) from owned_items o where o.item = h.s)::int,
            (select count(*) from owned_items o where o.item = h.s and o.source = 'single')::int,
-           0
+           (select count(*) from owned_items o where o.item = h.s and o.source = 'pack')::int
+      from unnest(_hero_skins() || _hero_balls()) as h(s)
+    union all
+    -- hero packs: everyone who got that hero's football from the pack
+    select 'pack_' || h.s,
+           (select count(*) from owned_items o where o.item = 'ball_' || substr(h.s, 6) and o.source = 'pack')::int, 0,
+           (select count(*) from owned_items o where o.item = 'ball_' || substr(h.s, 6) and o.source = 'pack')::int
       from unnest(_hero_skins()) as h(s);
 end $$;
 revoke execute on function public.shop_stats() from public, anon;
@@ -1015,7 +1057,7 @@ revoke all on public.ai_games from anon, authenticated;  -- only the functions b
 
 create or replace function public._ai_finish(gid uuid, mine int, theirs int, quit boolean)
 returns json language plpgsql security definer set search_path = public as $$
-declare g ai_games; r int; amt int := 0; gold_won int := 0; res text; tier int; margin int;
+declare g ai_games; r int; amt int := 0; gold_won int := 0; res text; tier int; margin int; mult int := _boost();
 begin
   select * into g from ai_games where id = gid for update;
   if g.id is null or g.user_id <> auth.uid() then raise exception 'not allowed'; end if;
@@ -1030,19 +1072,19 @@ begin
     end if;
     select rank into r from profiles where id = g.user_id for update;
     if res = 'win' and g.level = 'medium' then
-      gold_won := 5;
-      update profiles set gold = gold + 5 where id = g.user_id;
+      gold_won := 5 * mult;
+      update profiles set gold = gold + gold_won where id = g.user_id;
       tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
     elsif res = 'win' and g.level = 'hard' then
       -- same as beating an online player with your own rank (see _settle)
       margin := mine - theirs;
-      amt := greatest(1, round(r * least(0.10 + 0.05 * floor(margin / 7.0), 0.40)))::int;
-      gold_won := 10;
-      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 where id = g.user_id;
+      amt := greatest(1, round(r * least(0.10 + 0.05 * floor(margin / 7.0), 0.40)))::int * mult;
+      gold_won := 10 * mult;
+      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + gold_won where id = g.user_id;
       tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
     elsif g.level = 'hard' and res in ('loss', 'quit') then
       margin := case when res = 'quit' then 0 else theirs - mine end;
-      amt := least(greatest(1, round(r * least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40)))::int, greatest(r - 1, 0));
+      amt := least(greatest(1, round(r * least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40)))::int * mult, greatest(r - 1, 0));
       update profiles set rank = rank - amt, losses = losses + 1 where id = g.user_id;
       res := 'loss';
     end if;
@@ -1051,7 +1093,7 @@ begin
   else
     res := g.result; amt := g.rank_change; gold_won := g.gold;
   end if;
-  return json_build_object('result', res, 'level', g.level, 'rank_change', amt, 'gold', gold_won,
+  return json_build_object('result', res, 'level', g.level, 'rank_change', amt, 'gold', gold_won, 'boost', mult,
     'tier', tier, 'rank', (select rank from profiles where id = g.user_id));
 end $$;
 revoke execute on function public._ai_finish(uuid, int, int, boolean) from public, anon, authenticated;

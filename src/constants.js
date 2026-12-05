@@ -79,6 +79,29 @@ export const heroFor = (hex) => HERO_BY_HEX[hex] || null;
 // Display name for any skin key
 export const skinName = (k) => (HERO[k] ? HERO[k].name : skinLabel(k));
 
+// ---- Super hero footballs (shop, 30 gold each; 70 in a pack with the hero's skin).
+// Worn as profiles.ball_skin 'web' etc.; owned as 'ball_web' etc.
+// Web and Iron leave a trail from the quarterback until the play ends.
+export const HERO_BALLS = {
+  web: { name: 'WEB BALL', hero: 'hero_web', trail: 'WEB LINE' },
+  iron: { name: 'REPULSOR BALL', hero: 'hero_iron', trail: 'REPULSOR BEAM' },
+  claw: { name: 'CLAW BALL', hero: 'hero_claw' },
+  thunder: { name: 'THUNDER HAMMER', hero: 'hero_thunder' },
+  merc: { name: 'TWIN KATANAS', hero: 'hero_merc' },
+};
+export const HERO_BALL_ORDER = ['web', 'iron', 'claw', 'thunder', 'merc'];
+export const HERO_BALL_PRICE = 30;
+export const HERO_PACK_PRICE = 70;
+export const heroBallOf = (hero) => HERO_BALL_ORDER.find((k) => HERO_BALLS[k].hero === hero);
+
+// 2x rank weekends: Friday 4 PM to Sunday midnight, US Central (same rule as _boost() in schema.sql).
+// Rank won, rank lost and gold are all doubled.
+export function doubleWeekend(d = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
+    .formatToParts(d).map((p) => [p.type, p.value]));
+  return parts.weekday === 'Sat' || parts.weekday === 'Sun' || (parts.weekday === 'Fri' && Number(parts.hour) >= 16);
+}
+
 // Sword ball (tier 15): every win after getting it unlocks the next upgrade in the inventory.
 export const SWORD_LEVELS = [
   { name: 'WOODEN', blade: '#a8783e', light: '#c99a5c', dark: '#6b4a22' },
@@ -94,6 +117,7 @@ export function ballSkinOf(p) {
   if (!p) return null;
   if (p.ball_skin === 'neon' && NEON[p.neon_ball]) return { k: 'neon', c: p.neon_ball };
   if (p.ball_skin === 'sword') return { k: 'sword', l: Math.max(0, Math.min(6, p.sword_level | 0)) };
+  if (HERO_BALLS[p.ball_skin]) return { k: p.ball_skin };
   return null;
 }
 // The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.
