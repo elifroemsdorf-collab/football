@@ -1,11 +1,12 @@
 // Pixel art for the Christmas pass rewards: the cape, the sword ball and the Grinch's back.
 // Shared by the game renderer, the menu's sideline and the inventory/pass previews.
-import { SWORD_LEVELS, GRINCH_HEX } from './constants.js';
+import { SWORD_LEVELS, GRINCH_HEX, CAPES } from './constants.js';
 
 const CAPE = '#c62828', CAPE_DARK = '#8e1b1b', TRIM = '#f5f5f5', SKIN = '#f1c27d';
 
 // Cape seen from the side (in games): hangs from the shoulders and blows back in the wind.
-export function drawCapeSide(ctx, sx, sy, facing, moving, t) {
+export function drawCapeSide(ctx, sx, sy, facing, moving, t, kind = 'xmas') {
+  const C = kind !== 'xmas' && CAPES[kind];
   const back = -facing;
   let x = sx + back * 5, y = sy - 19;
   const lift = moving ? 0.95 : 0.45; // how far the wind lifts it toward horizontal
@@ -16,6 +17,12 @@ export function drawCapeSide(ctx, sx, sy, facing, moving, t) {
     x += Math.cos(ang) * 1.5 * back;
     y += Math.sin(ang) * 1.5;
     const tip = i >= N - 2;
+    if (C) {
+      ctx.fillStyle = tip ? C.trim : capeColor(kind, C, i, t);
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+      if (kind === 'galaxy' && !tip && Math.sin(t * 5 + i * 2.3) > 0.55) { ctx.fillStyle = C.spot; ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 1); }
+      continue;
+    }
     ctx.fillStyle = tip ? TRIM : i % 3 === 0 ? CAPE_DARK : CAPE;
     ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     if (i === 5) {
@@ -25,6 +32,16 @@ export function drawCapeSide(ctx, sx, sy, facing, moving, t) {
       ctx.fillStyle = TRIM; ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 1);
     }
   }
+}
+
+// Color of one piece of a style cape (side view), with its pattern
+function capeColor(kind, C, i, t) {
+  if (kind === 'lava') return i % 4 === 2 ? (Math.sin(t * 6 + i) > 0 ? C.spot : C.trim) : i % 3 === 0 ? C.dark : C.main;
+  if (kind === 'camo') return [C.main, C.dark, C.spot, C.main, C.trim][i % 5];
+  if (kind === 'zebra') return i % 2 ? C.spot : C.main;
+  if (kind === 'chrome') return i === Math.floor(t * 9) % 14 ? C.spot : i % 3 === 0 ? C.dark : C.main;
+  if (kind === 'ice') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;
+  return i % 3 === 0 ? C.dark : C.main;
 }
 
 // Santa Claus face, w pixels wide (w >= 5), top-left at (x, y)
@@ -41,8 +58,10 @@ export function drawSanta(ctx, x, y, w) {
 }
 
 // Cape seen from behind (menu sideline, inventory): Santa on the back, bottom edge waving.
-export function drawCapeBack(ctx, cx, top, w, len, t, phase = 0) {
+export function drawCapeBack(ctx, cx, top, w, len, t, phase = 0, kind = 'xmas') {
   const sway = Math.sin(t * 2.2 + phase) * 1.2;
+  const C = kind !== 'xmas' && CAPES[kind];
+  if (C) return drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway);
   for (let row = 0; row < len; row++) {
     const v = row / len;
     const half = Math.round(w / 2 + v * 1.5);
@@ -58,6 +77,45 @@ export function drawCapeBack(ctx, cx, top, w, len, t, phase = 0) {
   }
   const sw = Math.max(5, Math.floor(w * 0.55));
   drawSanta(ctx, cx - Math.floor(sw / 2) + Math.round(sway * 0.5), top + Math.max(2, Math.floor(len * 0.18)), sw);
+}
+
+// Style capes from behind: the pattern fills the cape, the bottom edge waves in the trim color
+function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
+  const rows = [];
+  for (let row = 0; row < len; row++) {
+    const v = row / len;
+    const half = Math.round(w / 2 + v * 1.5);
+    const dx = Math.round(sway * v);
+    rows.push([cx - half + dx, half * 2]);
+    ctx.fillStyle = row === 0 ? C.dark : kind === 'zebra' && row % 3 === 1 ? C.spot : C.main;
+    ctx.fillRect(cx - half + dx, top + row, half * 2, 1);
+  }
+  const dot = (row, f, c, s = 1) => { if (row < 1 || row >= len - 1) return; const [x0, wd] = rows[row]; ctx.fillStyle = c; ctx.fillRect(x0 + Math.floor(f * (wd - s)), top + row, s, s); };
+  if (kind === 'lava') {
+    // glowing cracks that pulse
+    const glow = Math.sin(t * 4 + phase) > 0 ? C.spot : C.trim;
+    for (let row = 2; row < len - 1; row += 2) { dot(row, ((row * 37) % 10) / 10, glow, 2); dot(row + 1, ((row * 37) % 10) / 10 + 0.08, C.trim); }
+  } else if (kind === 'ice') {
+    for (let row = 1; row < len - 1; row += 3) dot(row, ((row * 53) % 10) / 10, C.spot, 2);
+    for (let row = 0; row < len - 1; row++) dot(row, 0.15, 'rgba(255,255,255,0.7)');
+  } else if (kind === 'galaxy') {
+    for (let k = 0; k < 7; k++) {
+      const row = 1 + ((k * 7) % (len - 2)), f = ((k * 41) % 10) / 10;
+      dot(row, f, Math.sin(t * 5 + k * 2.1 + phase) > 0 ? C.spot : C.trim);
+    }
+    dot(Math.floor(len / 2), 0.4, 'rgba(199,125,255,0.55)', 3);
+  } else if (kind === 'camo') {
+    for (let row = 1; row < len - 1; row += 2) { dot(row, ((row * 29) % 10) / 10, row % 4 === 1 ? C.dark : C.spot, 3); dot(row, ((row * 61) % 10) / 10, C.trim, 2); }
+  } else if (kind === 'chrome') {
+    const r0 = Math.floor(((t * 0.8 + phase * 0.05) % 1.6) * len);
+    for (let k = 0; k < 3; k++) { const row = r0 - k; if (row >= 1 && row < len) { const [x0, wd] = rows[row]; ctx.fillStyle = C.spot; ctx.fillRect(x0 + Math.floor(wd * 0.15) + k, top + row, 2, 1); } }
+    for (let row = 1; row < len - 1; row++) dot(row, 0.9, C.dark);
+  }
+  for (let x = -Math.round(w / 2 + 1.5); x < Math.round(w / 2 + 1.5); x++) {
+    const wave = Math.round(Math.sin(t * 5 + x * 0.9 + phase) * 0.8);
+    ctx.fillStyle = C.trim;
+    ctx.fillRect(cx + x + Math.round(sway), top + len - 1 + wave, 1, 1);
+  }
 }
 
 // Sword ball, centered at (0,0), pointing along +x. Call inside a translated/rotated ctx.

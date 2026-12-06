@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, capeKind } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -103,7 +103,7 @@ export class Renderer {
     const def = s.o === 'A' ? 'B' : 'A';
     const defColor = JERSEY_COLORS[s.t[def].color];
     const offHelmet = helmetHex(s.t[s.o]), defHelmet = helmetHex(s.t[def]);
-    const offCape = !!s.t[s.o].cape, defCape = !!s.t[def].cape;
+    const offCape = capeKind(s.t[s.o].cape), defCape = capeKind(s.t[def].cape);
     const offCrown = !!s.t[s.o].crown, defCrown = !!s.t[def].crown; // #1 on the leaderboard
     // Everyone sees the ball skin of the team that has the ball (returns: the returning team's)
     this.ballSkin = (s.t[s.ret ? def : s.o] || {}).ball || null;
@@ -675,7 +675,7 @@ export class Renderer {
     const grinch = isGrinch(color);
     const metal = metalFor(color); // #2 silver / #3 bronze leaderboard skin
     const hero = heroFor(color);   // hero costume (shop)
-    if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3);
+    if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3, capeKind(this.cape));
     const pants = grinch ? '#2f6b17' : metal ? metal.dark : hero ? (hero.pants || hero.alt) : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
     ctx.fillStyle = pants;
@@ -740,6 +740,41 @@ export class Renderer {
       ctx.closePath(); ctx.fill();
     }
     ctx.restore();
+  }
+
+  // Style collection skins: the pattern covers the jersey, arms and helmet, with a facemask
+  styleDetails(sx, sy, f, h, armOff, px) {
+    const ctx = this.x, time = this.time || 0;
+    const k = h.key.slice(3);
+    // spots/stripes inside the body (12x11 at -6,-19), the arms and the helmet (8x8 at -4,-28)
+    const parts = [[-6, -19, 12, 11], [-9, -18 - armOff, 3, 7], [6, -18 + armOff, 3, 7], [-4, -28, 8, 8]];
+    const inPart = (x, y) => parts.some(([px0, py0, w, hh]) => x >= px0 && x < px0 + w && y >= py0 && y < py0 + hh);
+    const dots = (list, c, w = 1, hh = 1) => { for (const [x, y] of list) if (inPart(x, y)) px(x, y, w, hh, c); };
+    if (k === 'lava') {
+      const g = (i) => (Math.sin(time * 4 + i + sx * 0.05) > 0 ? h.trim : h.alt);
+      dots([[-5, -18], [-4, -17], [-3, -16], [-2, -16], [-1, -15], [0, -14], [1, -13], [2, -13], [3, -12], [4, -11]], g(0));
+      dots([[3, -18], [2, -17], [-4, -12], [-3, -11], [-2, -10]], g(1.7));
+      dots([[-8, -16 - armOff], [7, -14 + armOff], [-3, -27], [-2, -26], [1, -24], [2, -23]], g(3.1));
+    } else if (k === 'ice') {
+      dots([[-5, -18], [-4, -18], [-5, -17], [2, -16], [3, -16], [-2, -12], [-1, -12], [4, -10], [-8, -17 - armOff], [7, -16 + armOff], [-3, -27], [-2, -27], [-3, -26]], h.alt);
+      dots([[0, -18], [1, -17], [-3, -14], [3, -12], [2, -26]], h.trim);
+    } else if (k === 'galaxy') {
+      ctx.save(); ctx.globalAlpha = 0.55; px(-4, -17, 6, 4, h.alt); px(1, -12, 4, 3, h.trim); ctx.restore();
+      [[-5, -18], [3, -17], [-2, -15], [4, -13], [-4, -11], [1, -10], [-8, -15 - armOff], [7, -13 + armOff], [-3, -26], [2, -25]].forEach(([x, y], i) => {
+        if (inPart(x, y)) px(x, y, 1, 1, Math.sin(time * 5 + i * 2.3 + sx * 0.03) > 0 ? '#ffffff' : h.trim);
+      });
+    } else if (k === 'camo') {
+      dots([[-6, -19], [1, -16], [-3, -11], [6, -18 + armOff], [-4, -28]], h.alt, 3, 2);
+      dots([[-2, -17], [3, -12], [-9, -15 - armOff], [1, -25]], h.trim, 3, 2);
+      dots([[-5, -14], [2, -19], [-1, -27]], '#2c3320', 2, 2);
+    } else if (k === 'chrome') {
+      ctx.save(); ctx.globalAlpha = 0.6; px(-6, -19, 2, 9, h.alt); px(-4, -28, 2, 3, h.alt); px(-9, -18 - armOff, 1, 6, h.alt); ctx.restore();
+      this.metalShine(sx, sy, { light: h.alt }, armOff);
+    } else if (k === 'zebra') {
+      for (const [x, y, w] of [[-6, -18, 5], [1, -17, 5], [-6, -15, 4], [2, -14, 4], [-6, -11, 6], [3, -10, 3], [-9, -16 - armOff, 3], [6, -14 + armOff, 3], [-4, -27, 3], [2, -25, 2], [-4, -23, 4]]) px(x, y, w, 1, h.alt);
+    }
+    // facemask so it still reads as a football player
+    px(f > 0 ? 4 : -6, -25, 2, 5, k === 'chrome' ? '#fff3b0' : k === 'zebra' ? '#111' : '#9e9e9e');
   }
 
   // Hero costumes: drawn over the normal body + helmet
@@ -839,6 +874,8 @@ export class Renderer {
       px(-3, -22, 6, 2, '#c9a640');                                 // beard
       const ex = f > 0 ? sx - 1 : sx - 3;
       ctx.fillStyle = '#20304a'; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
+    } else if (h.style) {
+      this.styleDetails(sx, sy, f, h, armOff, px);
     } else if (h.key === 'xs_candy') {
       // White suit with red candy-cane stripes, striped head with a black visor
       for (const y of [-18, -15, -12, -9]) px(-6, y, 12, 1.5, h.alt);
@@ -1003,6 +1040,7 @@ export class Renderer {
     if (skin && HERO_BALLS[skin.k]) return this.heroBall(skin.k, sx, sy, spin, flying);
     if (skin && skin.k === 'xmas') return this.xmasBall(sx, sy, spin);
     if (skin && XMAS_BALLS[skin.k]) return this.crateBall(skin.k, sx, sy, spin, flying);
+    if (skin && STYLE_BALLS[skin.k]) return this.styleBall(skin.k, sx, sy, spin);
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
@@ -1104,6 +1142,46 @@ export class Renderer {
     const tw = 0.5 + 0.5 * Math.sin(time * 7);
     ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.6 * tw})`;          // twinkle
     ctx.fillRect(2.5, -3.5 - tw, 0.8, 1.6 + tw * 2); ctx.fillRect(2 - tw, -2.9, 1.6 + tw * 2, 0.8);
+    ctx.restore();
+  }
+
+  // Style collection balls: a football with the set's pattern
+  styleBall(k, sx, sy, spin) {
+    const ctx = this.x, time = this.time || 0;
+    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(spin) * 0.3);
+    const base = { lava: '#2a1812', ice: '#a9dcf2', galaxy: '#24124a', camo: '#5b6b3a', chrome: '#d4af38', zebra: '#f4f4f2' }[k];
+    if (k === 'lava') { ctx.shadowColor = '#ff7a1a'; ctx.shadowBlur = 4 + 2 * Math.sin(time * 5); }
+    if (k === 'ice') { ctx.shadowColor = '#bfe6ff'; ctx.shadowBlur = 5; }
+    ctx.fillStyle = base; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.save(); ctx.clip();
+    if (k === 'lava') {
+      const g = Math.sin(time * 5) > 0 ? '#ffd23f' : '#ff7a1a';
+      ctx.strokeStyle = g; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-5, -1); ctx.lineTo(-2, 1); ctx.lineTo(0, -1.5); ctx.lineTo(3, 1); ctx.lineTo(5, -0.5); ctx.stroke();
+      r(-3, -2.5, 1, 1, g); r(2, 2, 1, 1, g);
+    } else if (k === 'ice') {
+      r(-4, -2.5, 3, 1, '#ffffff'); r(-1, 1, 4, 0.8, '#e8f8ff'); r(3, -1.5, 1, 1, '#ffffff');
+    } else if (k === 'galaxy') {
+      ctx.fillStyle = 'rgba(142,68,255,0.6)'; ctx.beginPath(); ctx.ellipse(-1, 0.5, 3, 1.6, 0.4, 0, Math.PI * 2); ctx.fill();
+      [[-4, -1], [-1, -2], [2, 1], [4, -1], [0, 2]].forEach(([x, y], i) => r(x, y, 0.9, 0.9, Math.sin(time * 6 + i * 2) > 0 ? '#ffffff' : '#ff6ad5'));
+    } else if (k === 'camo') {
+      r(-5, -2, 3, 2, '#3a4524'); r(-1, 0, 3, 2, '#8a7a4a'); r(2, -3, 3, 2, '#3a4524'); r(-3, 1, 2, 2, '#2c3320'); r(3, 1, 2, 1.5, '#2c3320');
+    } else if (k === 'chrome') {
+      r(-5, -2.5, 10, 1, '#fff3b0');
+      const x0 = ((time * 7) % 16) - 8;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.moveTo(x0, -4); ctx.lineTo(x0 + 2, -4); ctx.lineTo(x0, 4); ctx.lineTo(x0 - 2, 4); ctx.closePath(); ctx.fill();
+    } else if (k === 'zebra') {
+      ctx.fillStyle = '#111';
+      for (const x of [-5, -2, 1, 4]) { ctx.beginPath(); ctx.moveTo(x, -4); ctx.lineTo(x + 1.4, -4); ctx.lineTo(x + 0.6, 4); ctx.lineTo(x - 0.8, 4); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.restore();
+    // laces
+    r(-2, -0.5, 4, 1, k === 'zebra' || k === 'ice' || k === 'chrome' ? '#5a4a3a' : '#ffffff');
+    for (const x of [-1.5, -0.25, 1]) r(x, -1.2, 0.5, 2.4, k === 'zebra' || k === 'ice' || k === 'chrome' ? '#5a4a3a' : '#ffffff');
     ctx.restore();
   }
 

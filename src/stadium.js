@@ -64,7 +64,7 @@ function drawSanta(ctx, x, y, dir, f) {
   ctx.restore();
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = false, crown = false } = {}) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false } = {}) {
   const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -254,7 +254,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
       heads.push([x, y - hgt - 6]);
       if (grinch) drawGrinchBack(ctx, x, y, hgt, out);
-      if (cape) { ctx.save(); ctx.shadowBlur = 0; drawCapeBack(ctx, x, y - hgt + 1, 10, hgt - 4, now, x); ctx.restore(); }
+      if (cape) { ctx.save(); ctx.shadowBlur = 0; drawCapeBack(ctx, x, y - hgt + 1, 10, hgt - 4, now, x, cape === true ? 'xmas' : cape); ctx.restore(); }
       if (grinch || cape) {
         if (!grinch) { ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, y - 3, 2, 3); ctx.fillRect(x + 1, y - 3, 2, 3); }
         if (!grinch) { ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4); }
@@ -280,6 +280,11 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, 2); ctx.fillRect(x + 2, top, 2, 2);
           ctx.fillStyle = '#e2c25a'; ctx.fillRect(x - 2, y - hgt - 2, 4, 2);                 // hair
           ctx.fillStyle = '#eef2f6'; ctx.fillRect(x - 4, y - hgt - 7, 1, 3); ctx.fillRect(x + 3, y - hgt - 7, 1, 3); // wings
+        } else if (hero.style) {
+          // style collection: a few pattern pixels on the back and helmet
+          const c = hero.key === 'sk_lava' ? (Math.sin(now * 4 + x) > 0 ? hero.trim : hero.alt) : hero.key === 'sk_camo' ? hero.alt : hero.key === 'sk_galaxy' ? (Math.sin(now * 5 + x) > 0 ? '#fff' : hero.trim) : hero.alt;
+          if (hero.key === 'sk_zebra') { ctx.fillStyle = hero.alt; for (let k = 1; k < h2; k += 3) ctx.fillRect(x - 4, top + k, 8, 1); ctx.fillRect(x - 2, y - hgt - 4, 4, 1); }
+          else { ctx.fillStyle = c; ctx.fillRect(x - 3, top + 1, 2, 2); ctx.fillRect(x + 1, top + 4, 2, 2); ctx.fillRect(x - 2, top + h2 - 3, 2, 1); ctx.fillRect(x, y - hgt - 4, 2, 1); }
         } else if (hero.key === 'xs_candy') {
           ctx.fillStyle = hero.alt; for (let k = 0; k < h2; k += 3) ctx.fillRect(x - 4, top + k, 8, 1);
           ctx.fillRect(x - 2, y - hgt - 4, 4, 1);

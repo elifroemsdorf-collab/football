@@ -77,6 +77,13 @@ export const HERO = {
   xs_snowman: { name: 'SNOWMAN', hex: '#eef3f8', helmet: '#eef3f8', main: '#eef3f8', alt: '#ff8a1e', trim: '#1a1a1a', eye: '#1a1a1a', pants: '#dfe6ee', crate: true },
   xs_reindeer: { name: 'REINDEER', hex: '#7b4a27', helmet: '#7b4a27', main: '#7b4a27', alt: '#d8b48a', trim: '#c9a06a', eye: '#1a1a1a', pants: '#5e3519', crate: true },
   xs_nutcracker: { name: 'NUTCRACKER', hex: '#c3262a', helmet: '#c3262a', main: '#c3262a', alt: '#f2c21b', trim: '#111111', eye: '#1a1a1a', pants: '#1d3e9e', crate: true },
+  // Style collection (shop, 40 gold each): full outfits with a pattern, helmet included
+  sk_lava: { name: 'LAVA', hex: '#2a1812', helmet: '#2a1812', main: '#2a1812', alt: '#ff7a1a', trim: '#ffd23f', eye: '#ffb300', pants: '#1c0f0b', style: true },
+  sk_ice: { name: 'ICE', hex: '#a9dcf2', helmet: '#a9dcf2', main: '#a9dcf2', alt: '#ffffff', trim: '#5fb3dd', eye: '#1b4e6e', pants: '#7fc3e6', style: true },
+  sk_galaxy: { name: 'GALAXY', hex: '#24124a', helmet: '#24124a', main: '#24124a', alt: '#8e44ff', trim: '#ff6ad5', eye: '#ffffff', pants: '#160b30', style: true },
+  sk_camo: { name: 'CAMO', hex: '#5b6b3a', helmet: '#5b6b3a', main: '#5b6b3a', alt: '#3a4524', trim: '#8a7a4a', eye: '#111111', pants: '#4a5730', style: true },
+  sk_chrome: { name: 'GOLD CHROME', hex: '#d4af38', helmet: '#d4af38', main: '#d4af38', alt: '#fff3b0', trim: '#9c7a17', eye: '#3a2a00', pants: '#b8941f', style: true },
+  sk_zebra: { name: 'ZEBRA', hex: '#f4f4f2', helmet: '#f4f4f2', main: '#f4f4f2', alt: '#111111', trim: '#111111', eye: '#111111', pants: '#dcdcdc', style: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
@@ -123,6 +130,29 @@ export const crateItemName = (id) => (HERO[id] ? HERO[id].name : XMAS_BALLS[id.r
 export const XMAS_SKIN_ORDER = CRATES.skin.items.map((i) => i.id);
 export const XMAS_BALL_ORDER = Object.keys(XMAS_BALLS);
 
+// ---- Style collection (shop; replaces the neon skins, which are no longer sold)
+// Skins 40, balls 20, capes 30, or a full set (skin + ball + cape) for 80. Same rules in buy_item().
+export const STYLE_ORDER = ['lava', 'ice', 'galaxy', 'camo', 'chrome', 'zebra'];
+export const STYLE_SKIN_PRICE = 40, STYLE_BALL_PRICE = 20, STYLE_CAPE_PRICE = 30, STYLE_SET_PRICE = 80;
+export const STYLE_BALLS = {
+  lava: { name: 'LAVA BALL' }, ice: { name: 'ICE BALL' }, galaxy: { name: 'GALAXY BALL' },
+  camo: { name: 'CAMO BALL' }, chrome: { name: 'GOLD CHROME BALL' }, zebra: { name: 'ZEBRA BALL' },
+};
+// Capes: pick one in the inventory (profiles.cape_skin; null = the Christmas cape)
+export const CAPES = {
+  xmas: { name: 'CHRISTMAS CAPE' },
+  lava: { name: 'LAVA CAPE', main: '#3a1f17', dark: '#22120c', trim: '#ff7a1a', spot: '#ffb300' },
+  ice: { name: 'ICE CAPE', main: '#8fd3f4', dark: '#5fb3dd', trim: '#ffffff', spot: '#e8f8ff' },
+  galaxy: { name: 'GALAXY CAPE', main: '#2b1660', dark: '#1a0c3d', trim: '#c77dff', spot: '#ffffff' },
+  camo: { name: 'CAMO CAPE', main: '#5b6b3a', dark: '#3e4a26', trim: '#2c3320', spot: '#8a7a4a' },
+  chrome: { name: 'GOLD CHROME CAPE', main: '#d4af37', dark: '#a8861f', trim: '#fff6c2', spot: '#fffbe0' },
+  zebra: { name: 'ZEBRA CAPE', main: '#f4f4f4', dark: '#d0d0d0', trim: '#111111', spot: '#111111' },
+};
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER];
+// A team's cape value: 0 = none, otherwise the cape key (old clients sent 1 = Christmas cape)
+export const capeKind = (c) => (!c ? null : typeof c === 'string' && CAPES[c] ? c : 'xmas');
+export const capeOf = (p) => (p && p.cape_on ? capeKind(p.cape_skin || 'xmas') : null);
+
 // 2x rank weekends: Friday 4 PM to Sunday midnight, US Central (same rule as _boost() in schema.sql).
 // Rank won, rank lost and gold are all doubled.
 export function doubleWeekend(d = new Date()) {
@@ -149,6 +179,7 @@ export function ballSkinOf(p) {
   if (HERO_BALLS[p.ball_skin]) return { k: p.ball_skin };
   if (p.ball_skin === 'xmas') return { k: 'xmas' }; // candy-cane Christmas ball (from a present)
   if (XMAS_BALLS[p.ball_skin]) return { k: p.ball_skin }; // Christmas Ball Crate
+  if (STYLE_BALLS[p.ball_skin]) return { k: p.ball_skin }; // style collection
   return null;
 }
 // The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.

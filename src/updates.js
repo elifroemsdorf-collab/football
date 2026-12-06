@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'style-collection',
+    title: 'STYLE COLLECTION',
+    items: [
+      'NEW IN THE SHOP: THE STYLE COLLECTION. LAVA, ICE, GALAXY, CAMO, GOLD CHROME AND ZEBRA.',
+      'SKINS 40 GOLD, BALLS 20, CAPES 30, OR A FULL SET (SKIN + BALL + CAPE) FOR 80.',
+      'CAPES: PICK WHICH CAPE YOU WEAR IN YOUR INVENTORY (THE CHRISTMAS CAPE TOO), OR NO CAPE.',
+      'THE NEON SKINS ARE NO LONGER SOLD. IF YOU BOUGHT THEM, YOU KEEP THEM.',
+    ],
+  },
+  {
     id: 'double-coverage-menu',
     title: 'DOUBLE COVERAGE + NEW MENU',
     items: [

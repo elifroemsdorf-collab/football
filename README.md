@@ -83,6 +83,8 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **Admin: give items:** each player row in the admin panel has an **ITEM** list with every item in the game (exclusives like Santa included, or **EVERYTHING**) and a **GIVE** button. It works on any player, yourself included (`admin_give_item()`).
 
+**Style collection (shop):** replaces the neon skins (no longer sold, but players who bought them keep them). Six styles: Lava, Ice, Galaxy, Camo, Gold Chrome and Zebra. Each has a skin (40 gold, a full outfit with its own helmet), a ball (20) and a cape (30), or buy the full set (skin + ball + cape) for 80, even if you already own part of it. Pick one cape in the inventory (Christmas cape included) or none; all your players wear it. Prices are enforced in `buy_item` in `supabase/schema.sql`.
+
 **Double coverage:** if 2 or more defenders are within 3 yards of the receiver when the ball gets there, the pass is knocked down 75% of the time, intercepted 15% and caught only 10% (same rule for players and the computer). Receivers in double coverage get a red DOUBLE COVERED tag while you're deciding where to throw.
 
 **Field goal (G, or the FIELD GOAL button above the game chat):** before any snap, on any down, you can kick a field goal when you're in range (57 yards or less). A miss gives the other team the ball, just like on 4th down.

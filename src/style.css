@@ -691,3 +691,19 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
   .menu-grid { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
   .player-card { padding: 6px 12px; gap: 4px 12px; }
 }
+
+/* ---------- style collection (shop) ---------- */
+.style-sec { margin-bottom: 14px; padding: 10px; border: 2px solid #ff7a1a;
+  background: linear-gradient(135deg, rgba(255,122,26,0.16), rgba(36,18,74,0.35) 45%, rgba(169,220,242,0.12)); }
+.style-title { margin: 0 0 4px; text-align: center; letter-spacing: 2px; color: #fff3b0; text-shadow: 2px 2px 0 #ff7a1a, 4px 4px 0 #24124a; }
+.style-sub { text-align: center; margin: 0 0 6px; }
+.style-sec .ci-pv.style-ball { width: 72px; height: 48px; image-rendering: pixelated; }
+.style-sec .ci-pv.style-ball.small { width: 36px; height: 24px; }
+.cape-shop { width: 72px; height: 72px; image-rendering: pixelated; }
+.cape-shop.small { width: 36px; height: 36px; }
+.pack-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* cape picker (inventory) */
+.cape-opts { display: flex; flex-wrap: wrap; gap: 10px; }
+.cape-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; font: inherit; font-size: 8px; color: #fff; background: #070707; border: 2px solid #2a2a2a; cursor: pointer; min-width: 92px; }
+.cape-opt.on { border-color: var(--hi); box-shadow: 0 0 0 2px var(--hi); }
+.cape-opt .cape-pv { width: 56px; height: 56px; border: 0; background: none; }
