@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'santa-flyby',
+    title: "SANTA'S BIG ENTRANCE",
+    items: [
+      'SANTA FLIES OVER THE MAIN MENU IN STYLE: A BIGGER RED-AND-GOLD SLEIGH, A SACK OF PRESENTS, AND SANTA WAVING AT THE CROWD.',
+      "FOUR GALLOPING REINDEER WITH ANTLERS, AND RUDOLPH'S NOSE GLOWS.",
+      'HE LEAVES A RAINBOW TRAIL OF MAGIC STARDUST AND TOSSES PRESENTS DOWN TO THE CROWD.',
+      'SOMETIMES HE FLIES PAST A BIG FULL MOON. WATCH FOR HIS SILHOUETTE!',
+    ],
+  },
+  {
     id: 'inventory-tabs',
     title: 'NEW INVENTORY',
     items: [

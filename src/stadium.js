@@ -26,42 +26,94 @@ export function holidaySeason(d = new Date()) {
 }
 
 // Santa and his sleigh (pixel art, facing right; dir = -1 mirrors it). x, y = back of the sleigh's runner.
-function drawSanta(ctx, x, y, dir, f) {
+// About 92 px long: the sleigh with its sack of presents, Santa waving, and four galloping reindeer with
+// Rudolph in front. sil = draw everything as a dark silhouette (used where he passes in front of the moon).
+const LEGS = [[1, 2, -1, -2], [1, 1, 0, -1], [0, -1, 1, 1], [0, 0, 0, 0]]; // gallop frames: front dx1,dx2 / back dx1,dx2
+function drawSanta(ctx, x, y, dir, f, sil = false) {
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   if (dir < 0) ctx.scale(-1, 1);
-  const px = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h); };
-  // reindeer (three, galloping), Rudolph in front
-  for (let k = 0; k < 3; k++) {
-    const rx = 22 + k * 10, up = (f + k) % 2;
-    px(rx, -6 - up, 7, 3, '#8d5524');              // body
-    px(rx + 6, -9 - up, 2, 3, '#8d5524');          // neck
-    px(rx + 7, -9 - up, 3, 2, '#8d5524');          // head
-    px(rx + 6, -12 - up, 1, 3, '#e0d2c0'); px(rx + 5, -12 - up, 1, 1, '#e0d2c0'); px(rx + 7, -11 - up, 1, 1, '#e0d2c0'); // antlers
-    px(rx - 1, -6 - up, 1, 1, '#f5f5f5');          // tail
-    if (up) { px(rx, -3 - up, 1, 2, '#5d3a17'); px(rx + 6, -3 - up, 1, 2, '#5d3a17'); px(rx - 1, -2 - up, 1, 1, '#5d3a17'); px(rx + 7, -2 - up, 1, 1, '#5d3a17'); }
-    else { px(rx + 1, -3, 1, 3, '#5d3a17'); px(rx + 5, -3, 1, 3, '#5d3a17'); }
-    if (k === 2) { ctx.save(); ctx.shadowColor = '#ff1744'; ctx.shadowBlur = 4; px(rx + 10, -9 - up, 1, 1, '#ff1744'); ctx.restore(); }
-    else px(rx + 10, -9 - up, 1, 1, '#3e2723');
+  const px = (a, b, w, h, c) => { ctx.fillStyle = sil ? '#080b18' : c; ctx.fillRect(a, b, w, h); };
+  const line = (x0, y0, x1, y1, c) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+    for (let i = 0; i <= n; i++) px(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1, c);
+  };
+  const RED = '#c62828', RED_HI = '#e53935', RED_LO = '#8e0000', GOLD = '#ffd54f', GOLD_LO = '#c99a1e';
+  const BROWN = '#8d5524', BROWN_LO = '#6d4019', LEG = '#5d3a17', HOOF = '#2b1a0e', ANTLER = '#e6d3b3';
+
+  // reindeer: four in a line, Rudolph leading
+  const deer = [];
+  for (let k = 0; k < 4; k++) {
+    const rx = 32 + k * 15, g = (f + k) % 4, b = g === 1 || g === 2 ? 1 : 0;
+    deer.push([rx, b]);
+    const leg = (x0, d1, d2, c) => { px(x0, -5 - b, 1, 2, c); px(x0 + d1, -3 - b, 1, 2, c); px(x0 + d2, -1 - b, 1, 1, HOOF); };
+    const far = LEGS[(g + 2) % 4], near = LEGS[g];
+    leg(rx + 9, far[0], far[1], '#4a2e12'); leg(rx + 2, far[2], far[3], '#4a2e12'); // far legs, a step out of time
+    px(rx, -9 - b, 10, 4, BROWN); px(rx, -9 - b, 10, 1, BROWN_LO); px(rx + 1, -6 - b, 8, 1, '#b07a45'); // body
+    px(rx - 1, -9 - b, 2, 2, '#f5f5f5');                                                             // tail
+    px(rx + 9, -12 - b, 3, 5, BROWN);                                                                 // neck
+    px(rx + 10, -14 - b, 4, 3, BROWN); px(rx + 14, -13 - b, 2, 2, '#a0683a');                          // head + snout
+    px(rx + 12, -14 - b, 1, 1, '#111'); px(rx + 10, -15 - b, 1, 1, BROWN_LO);                           // eye, ear
+    px(rx + 11, -17 - b, 1, 3, ANTLER); px(rx + 10, -19 - b, 1, 2, ANTLER); px(rx + 12, -19 - b, 1, 2, ANTLER);
+    px(rx + 9, -20 - b, 1, 1, ANTLER); px(rx + 13, -20 - b, 1, 1, ANTLER);                              // antlers
+    leg(rx + 8, near[0], near[1], LEG); leg(rx + 1, near[2], near[3], LEG);                            // near legs
+    px(rx + 4, -9 - b, 2, 4, RED); px(rx + 4, -5 - b, 1, 1, GOLD);                                    // harness + bell
+    px(rx + 9, -11 - b, 2, 1, RED); px(rx + 9, -10 - b, 1, 1, GOLD);                                  // collar + bell
+    if (k < 3) px(rx + 15, -13 - b, 1, 1, HOOF);                                                      // plain nose
   }
-  // reins
-  px(17, -5, 6, 1, '#ffd54f'); px(28, -5 - ((f + 1) % 2), 4, 1, '#ffd54f'); px(38, -5 - (f % 2), 4, 1, '#ffd54f');
-  // the sack of presents
-  px(0, -8, 6, 6, '#7a4a22'); px(2, -9, 2, 1, '#7a4a22'); px(1, -7, 1, 3, '#9a6634');
-  px(3, -10, 2, 2, '#43a047'); px(5, -9, 2, 2, '#1e88e5');
-  // sleigh
-  px(2, -4, 14, 5, '#c62828'); px(14, -7, 3, 4, '#c62828'); px(16, -8, 2, 2, '#c62828');
-  px(2, -4, 12, 1, '#ffd54f'); px(3, -1, 11, 1, '#8e0000');
-  px(1, 2, 17, 1, '#ffd54f'); px(17, 1, 2, 1, '#ffd54f'); px(4, 1, 1, 1, '#ffd54f'); px(13, 1, 1, 1, '#ffd54f');
-  // Santa
-  px(7, -9, 6, 5, '#d32f2f'); px(7, -5, 6, 1, '#f5f5f5');  // coat + fur trim
-  px(13, -8, 2, 2, '#d32f2f'); px(15, -8, 1, 2, '#2b2b2b'); // arm on the reins
-  px(8, -13, 4, 3, '#f1c27d');                              // face
-  px(8, -11, 4, 3, '#f5f5f5'); px(9, -9, 2, 1, '#f5f5f5');   // beard
-  px(11, -12, 1, 1, '#222');                                // eye
-  px(8, -15, 4, 2, '#d32f2f'); px(7, -14, 1, 1, '#d32f2f'); px(8, -13, 4, 1, '#f5f5f5'); // hat
-  px(6, -14, 1, 1, '#ffffff');                              // pom-pom
+  // traces between the team, and Santa's reins
+  px(25, -7, 7, 1, GOLD_LO);
+  for (let k = 0; k < 3; k++) { const [rx, b] = deer[k], [nx, nb] = deer[k + 1]; line(rx + 10, -8 - b, nx, -8 - nb, GOLD_LO); }
+  line(21, -13, deer[0][0] + 9, -11 - deer[0][1], GOLD);
+
+  // sleigh: high back, the sack of presents, red-and-gold body with a curled front
+  px(0, -13, 4, 4, RED); px(1, -14, 2, 1, RED); px(0, -13, 1, 4, RED_LO);   // back rest
+  px(1, -17, 8, 8, '#8d5a2b'); px(1, -17, 1, 8, '#6b4220'); px(3, -18, 4, 1, '#8d5a2b');
+  px(2, -20, 3, 3, '#43a047'); px(3, -20, 1, 3, GOLD);                      // presents peeking out of the sack
+  px(5, -21, 3, 4, '#1e88e5'); px(5, -20, 3, 1, '#f5f5f5');
+  px(7, -19, 2, 2, '#e53935'); px(4, -16, 4, 1, '#c9a227');                 // sack tie
+  px(0, -9, 22, 6, RED); px(1, -8, 19, 1, RED_HI); px(1, -3, 20, 1, RED_LO); // body
+  px(20, -11, 5, 8, RED); px(22, -13, 4, 2, RED); px(25, -12, 1, 2, RED_HI); px(24, -11, 1, 1, RED_LO); // front curl
+  px(0, -9, 22, 1, GOLD); px(22, -13, 3, 1, GOLD);                          // gold trim
+  px(5, -7, 4, 1, GOLD); px(5, -6, 1, 1, GOLD); px(8, -5, 1, 1, GOLD);     // gold scrollwork
+  px(13, -7, 4, 1, GOLD); px(13, -6, 1, 1, GOLD); px(16, -5, 1, 1, GOLD);
+  px(4, -2, 1, 2, GOLD); px(12, -2, 1, 2, GOLD); px(20, -2, 1, 2, GOLD);   // struts
+  px(-1, 0, 28, 1, GOLD); px(27, -1, 1, 1, GOLD); px(28, -3, 1, 2, GOLD); px(27, -4, 1, 1, GOLD); // runner
+
+  // Santa, waving at the crowd with one hand and holding the reins with the other
+  const wave = Math.floor(f / 2) % 2;
+  px(10, -15, 7, 6, '#d32f2f'); px(10, -15, 1, 6, '#b71c1c');               // coat
+  px(10, -11, 7, 1, '#212121'); px(13, -11, 2, 1, GOLD);                    // belt + buckle
+  px(16, -14, 3, 2, '#d32f2f'); px(19, -14, 2, 2, '#f5f5f5');               // arm on the reins
+  if (wave) { px(9, -18, 2, 4, '#d32f2f'); px(9, -21, 2, 3, '#f5f5f5'); }   // waving arm
+  else { px(8, -18, 2, 4, '#d32f2f'); px(7, -21, 2, 3, '#f5f5f5'); }
+  px(11, -20, 5, 4, '#f1c27d');                                             // face
+  px(11, -17, 6, 3, '#f5f5f5'); px(12, -14, 4, 1, '#f5f5f5');               // beard
+  px(14, -18, 3, 1, '#ffffff'); px(16, -19, 1, 1, '#e8a090');               // moustache, nose
+  px(15, -20, 1, 1, '#222'); px(13, -19, 1, 1, '#f08a80');                   // eye, rosy cheek
+  px(11, -23, 5, 2, '#d32f2f'); px(9, -24, 4, 1, '#d32f2f');                // hat, tip flopping back
+  px(10, -21, 7, 1, '#f5f5f5');                                             // fur brim
+  px(7, -24 + (f % 2), 2, 2, '#ffffff');                                    // pom-pom
+
+  // Rudolph's nose glows (even in silhouette)
+  const [rx, b] = deer[3], nx = rx + 16, ny = -13 - b, pulse = 0.5 + 0.5 * Math.sin(f * 0.9);
+  if (!sil) { // the silhouette pass only redraws the nose itself
+    const glow = ctx.createRadialGradient(nx, ny, 0, nx, ny, 6 + pulse * 2);
+    glow.addColorStop(0, `rgba(255,40,60,${0.55 + pulse * 0.3})`); glow.addColorStop(1, 'rgba(255,40,60,0)');
+    ctx.fillStyle = glow; ctx.fillRect(nx - 9, ny - 9, 18, 18);
+  }
+  ctx.fillStyle = '#ff1744'; ctx.fillRect(nx - 1, ny, 2, 2);
+  ctx.fillStyle = '#ff8a80'; ctx.fillRect(nx - 1, ny, 1, 1);
   ctx.restore();
+}
+
+// A wrapped present (5x4 box with a ribbon and bow)
+const GIFTS = [['#e53935', '#ffd54f'], ['#43a047', '#f5f5f5'], ['#1e88e5', '#ffd54f'], ['#8e24aa', '#f5f5f5'], ['#fdd835', '#e53935']];
+function drawGift(ctx, x, y, [box, ribbon]) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = box; ctx.fillRect(x, y, 5, 4);
+  ctx.fillStyle = ribbon; ctx.fillRect(x + 2, y, 1, 4); ctx.fillRect(x, y + 1, 5, 1);
+  ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillRect(x + 3, y - 1, 1, 1);
 }
 
 export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false } = {}) {
@@ -79,6 +131,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   const snowy = holidaySeason();
   // Santa flies across the sky every so often during the holidays (first one soon after you open the menu)
   let santa = null, santaNext = 90 + Math.floor(Math.random() * 90), trail = [];
+  let moon = null, gifts = [], pops = []; // some flights pass a big moon; presents he drops; confetti where they land
 
   // Horizon layout (virtual pixels)
   const SKY_END = 46, UPPER_TOP = 34, UPPER_END = 60, BAND_END = 65, LOWER_END = 92, WALL_END = 98;
@@ -165,6 +218,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     const sr = rng(77);
     ctx.fillStyle = '#9fb3ff';
     for (let i = 0; i < W / 12; i++) ctx.fillRect(Math.floor(sr() * W), Math.floor(sr() * 22), 1, 1);
+    if (moon && moon.a > 0) drawMoon();
 
     // Light towers with glowing banks of lights
     for (const fx of [0.12, 0.88]) {
@@ -178,9 +232,21 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
       for (let lx = -8; lx < 8; lx += 3) for (let ly = 3; ly < 10; ly += 3) ctx.fillRect(x + lx, ly, 2, 2);
     }
 
-    // Santa's sleigh and its trail of sparkles
-    for (const s of trail) { ctx.fillStyle = `rgba(${s.c},${s.a})`; ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1); }
-    if (santa) drawSanta(ctx, santa.x, santa.y + Math.sin(santa.t / 5) * 1.5, santa.dir, Math.floor(santa.t / 3));
+    // Santa's sleigh and its glowing rainbow trail of stardust
+    for (const s of trail) {
+      const x = Math.round(s.x), y = Math.round(s.y), tw = s.a * (0.65 + 0.35 * Math.sin(frame * 0.7 + s.h));
+      ctx.fillStyle = `hsla(${s.h},100%,65%,${tw * 0.3})`; ctx.fillRect(x - 1, y - 1, 3, 3);
+      ctx.fillStyle = `hsla(${s.h},100%,85%,${tw})`; ctx.fillRect(x, y, 1, 1);
+      if (s.star && tw > 0.5) { ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x, y - 2, 1, 5); }
+    }
+    if (santa) {
+      const sy = santa.y + Math.sin(santa.t / 5) * 1.5, sf = Math.floor(santa.t / 3);
+      drawSanta(ctx, santa.x, sy, santa.dir, sf);
+      if (moon && moon.a > 0.05) { // in front of the moon he's a dark silhouette
+        ctx.save(); ctx.beginPath(); ctx.arc(moon.x, moon.y, moon.r, 0, Math.PI * 2); ctx.clip();
+        ctx.globalAlpha = moon.a; drawSanta(ctx, santa.x, sy, santa.dir, sf, true); ctx.restore();
+      }
+    }
 
     // Stands: upper deck, team-colored facade band, lower deck
     ctx.fillStyle = '#1a1d27'; ctx.fillRect(0, UPPER_TOP, W, UPPER_END - UPPER_TOP);
@@ -201,6 +267,17 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     }
     // Camera flashes
     for (const f of flashes) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x - 1, f.y - 1, 3, 3); }
+    // Presents from Santa falling into the crowd, and a pop of confetti where each one is caught
+    for (const g of gifts) drawGift(ctx, g.x - 2, g.y - 2, g.c);
+    for (const p of pops) {
+      ctx.globalAlpha = Math.max(0, 1 - p.t / 16);
+      for (let i = 0; i < 8; i++) {
+        const ang = i * Math.PI / 4 + p.spin, d = 1 + p.t * 0.5;
+        ctx.fillStyle = GIFTS[i % GIFTS.length][i % 2];
+        ctx.fillRect(Math.round(p.x + Math.cos(ang) * d), Math.round(p.y + Math.sin(ang) * d - p.t * 0.15), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
 
     // Wall padding + sideline ad boards
     ctx.fillStyle = '#0d2a4a'; ctx.fillRect(0, LOWER_END, W, WALL_END - LOWER_END);
@@ -343,21 +420,58 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     if (snowy) drawFlakes();
   }
 
+  // A big glowing full moon, sitting just above the stadium roof
+  function drawMoon() {
+    const { x, y, r, a } = moon;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.8);
+    halo.addColorStop(0, 'rgba(255,240,190,0.4)'); halo.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = halo; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+    ctx.fillStyle = '#fff4d0'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(214,196,150,0.55)';
+    for (const [cx, cy, cr] of [[-5, -4, 3], [4, 2, 4], [-2, 7, 2], [6, -6, 1.5], [-8, 3, 1.5]]) { ctx.beginPath(); ctx.arc(x + cx, y + cy, cr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
   function moveSanta() {
-    trail = trail.map((s) => ({ ...s, a: s.a - 0.035, y: s.y + 0.15 })).filter((s) => s.a > 0);
+    trail = trail.map((s) => ({ ...s, a: s.a - 0.022, y: s.y + 0.12, x: s.x + s.vx })).filter((s) => s.a > 0);
+    gifts = gifts.filter((g) => {
+      g.vy += 0.05; g.vx *= 0.97; g.x += g.vx; g.y += g.vy;
+      if (g.y < g.land) return true;
+      pops.push({ x: g.x, y: g.y, t: 0, spin: Math.random() });
+      for (const p of crowd) if (Math.abs(p.x - g.x) < 7 && Math.abs(p.y - g.y) < 5) p.up = true; // the crowd jumps up to catch it
+      return false;
+    });
+    pops = pops.filter((p) => ++p.t < 16);
+    if (moon) {
+      moon.a = santa ? Math.min(1, moon.a + 0.03) : moon.a - 0.01;
+      if (moon.a <= 0) moon = null;
+    }
     if (!santa) {
       if (--santaNext <= 0) {
         const dir = Math.random() < 0.5 ? 1 : -1;
-        santa = { dir, x: dir > 0 ? -60 : W + 60, y: 12 + Math.floor(Math.random() * 10), t: 0 };
+        santa = { dir, x: dir > 0 ? -95 : W + 95, y: 22 + Math.floor(Math.random() * 6), t: 0, drop: 20 };
+        // about 2 flights in 5 pass in front of a big full moon
+        if (Math.random() < 0.4) moon = { x: Math.round(W * (0.3 + Math.random() * 0.4)), y: 17, r: 14, a: 0 };
       }
       return;
     }
     santa.t++;
     santa.x += santa.dir * 2.6;
-    // sparkles fall from behind the sleigh
-    const bx = santa.x - santa.dir * 1;
-    for (let k = 0; k < 2; k++) trail.push({ x: bx + (Math.random() - 0.5) * 3, y: santa.y - 2 + Math.random() * 4, a: 0.9, c: Math.random() < 0.5 ? '255,220,90' : '255,255,255' });
-    if ((santa.dir > 0 && santa.x > W + 70) || (santa.dir < 0 && santa.x < -70)) {
+    // magic stardust streams from behind the sleigh and from the reindeer's hooves
+    const hue = (santa.t * 9) % 360, d = santa.dir;
+    for (let k = 0; k < 3; k++) {
+      trail.push({ x: santa.x - d * (1 + Math.random() * 2), y: santa.y - 6 + Math.random() * 7, a: 0.95, h: (hue + Math.random() * 50) % 360, vx: -d * Math.random() * 0.3, star: Math.random() < 0.12 });
+    }
+    trail.push({ x: santa.x + d * (34 + Math.random() * 58), y: santa.y - 1, a: 0.6, h: (hue + 180) % 360, vx: -d * 0.2, star: false });
+    // every so often he tosses a present from the sack down to the crowd
+    const sackX = santa.x + d * 5;
+    if (--santa.drop <= 0 && sackX > 10 && sackX < W - 10) {
+      santa.drop = 18 + Math.floor(Math.random() * 24);
+      gifts.push({ x: sackX, y: santa.y - 18, vx: d * (0.6 + Math.random() * 0.8), vy: -0.6, c: GIFTS[Math.floor(Math.random() * GIFTS.length)], land: UPPER_TOP + 4 + Math.random() * (LOWER_END - UPPER_TOP - 8) });
+    }
+    if ((d > 0 && santa.x > W + 10) || (d < 0 && santa.x < -10)) {
       santa = null;
       santaNext = 520 + Math.floor(Math.random() * 480); // next flight in about 25-45 seconds
     }

@@ -64,7 +64,7 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **OT Showdown:** the red button next to PLAY. The whole game is overtime: weather wheel, coin toss, kickoff, then the overtime rules above from 0-0. It has its own queue (`find_match('ot')`), so you're only paired with someone else who pressed OT SHOWDOWN, and it's ranked exactly like PLAY (`matches.kind = 'showdown'`). After 10 seconds you can play the computer instead (`start_ai_game(level, 'ot')`); Medium/Hard showdowns against the computer pay after 1 minute instead of 4.
 
-**Santa:** during the holidays (Nov 25 to Jan 10, the same as the menu snow) Santa and his sleigh fly over the stadium on the main menu every 25-45 seconds.
+**Santa:** during the holidays (Nov 25 to Jan 10, the same as the menu snow) Santa and his sleigh fly over the stadium on the main menu every 25-45 seconds: a red-and-gold sleigh with a sack of presents, Santa waving, four galloping reindeer (Rudolph's nose glows), a rainbow stardust trail, and presents tossed down that the crowd jumps up to catch. About 2 flights in 5 pass in front of a big full moon, where he shows as a silhouette (`drawSanta` / `moveSanta` in `src/stadium.js`).
 
 **2-point tries:** after every touchdown the scoring team picks **KICK (+1)** or **GO FOR 2**. Going for 2 is one untimed play from the 3-yard line: reach the end zone for +2, anything else fails. If the defense takes it back the other way (interception or fumble return), the defense scores 2. The CPU goes for 2 late in the game when the score says it should.
 
