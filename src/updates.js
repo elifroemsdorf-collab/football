@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'inventory-tabs',
+    title: 'NEW INVENTORY',
+    items: [
+      'THE INVENTORY HAS TABS NOW: SKINS, HELMET, BALLS, CAPES AND UPGRADES.',
+      "COSTUME SKINS (HEROES, CHRISTMAS, STYLE, SANTA, GRINCH) SHOW THE CHARACTER'S FACE, SO THEY'RE EASY TO TELL APART.",
+      'THE UPGRADES TAB GOES AWAY ONCE YOUR SWORD IS FULLY UPGRADED (NETHERITE).',
+    ],
+  },
+  {
     id: 'style-collection',
     title: 'STYLE COLLECTION',
     items: [

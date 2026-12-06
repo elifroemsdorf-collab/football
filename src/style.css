@@ -707,3 +707,23 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .cape-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; font: inherit; font-size: 8px; color: #fff; background: #070707; border: 2px solid #2a2a2a; cursor: pointer; min-width: 92px; }
 .cape-opt.on { border-color: var(--hi); box-shadow: 0 0 0 2px var(--hi); }
 .cape-opt .cape-pv { width: 56px; height: 56px; border: 0; background: none; }
+
+/* ---------- inventory: preview + tabs ---------- */
+.inv-top { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
+.inv-wearing p { margin: 4px 0; }
+.inv-wearing .w-line { font-size: 9px; }
+.inv-wearing .w-line .dim { display: inline-block; width: 44px; }
+.inv-wearing b { font-weight: normal; color: var(--hi); }
+.inv-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 3px solid #2a2a2a; margin-bottom: 12px; }
+.inv-tab { position: relative; font: inherit; font-size: 9px; padding: 9px 12px; color: #bbb; background: #0b0b0b; border: 2px solid #2a2a2a; border-bottom: 0; cursor: pointer; }
+.inv-tab:hover { color: #fff; }
+.inv-tab.on { color: #000; background: var(--hi); border-color: var(--hi); }
+.inv-tab .new-dot { position: absolute; top: 3px; right: 3px; }
+.inv-panel { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.inv-panel .label { margin: 4px 0 0; }
+.costumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.costume { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 4px; font: inherit; font-size: 7px; line-height: 1.4; color: #ddd; text-align: center; background: #070707; border: 2px solid #2a2a2a; cursor: pointer; }
+.costume:hover { border-color: #555; }
+.costume.on { border-color: var(--hi); box-shadow: 0 0 0 2px var(--hi); color: #fff; }
+.costume .face-ic { width: 54px; height: 54px; image-rendering: pixelated; background: radial-gradient(circle at 50% 60%, #26324a, #0d1220 70%); }
+.inv-panel .lb-skin { margin-top: 4px; }
