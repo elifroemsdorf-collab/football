@@ -80,6 +80,17 @@ create unique index if not exists profiles_display_name_lower on public.profiles
 update public.profiles set is_admin = (lower(username) = public._admin_username())
  where is_admin is distinct from (lower(username) = public._admin_username());
 
+-- Lock it: every time a profile is created or changed, is_admin is set from the username.
+-- Nobody else can ever end up with the admin panel or the ADMIN tag.
+create or replace function public._lock_admin() returns trigger language plpgsql as $$
+begin
+  new.is_admin := lower(new.username) = public._admin_username();
+  return new;
+end $$;
+drop trigger if exists lock_admin on public.profiles;
+create trigger lock_admin before insert or update on public.profiles
+  for each row execute function public._lock_admin();
+
 alter table public.profiles enable row level security;
 
 drop policy if exists "profiles are readable by players" on public.profiles;
@@ -141,12 +152,12 @@ create policy "players send suggestions" on public.suggestions
 drop policy if exists "admin reads suggestions" on public.suggestions;
 create policy "admin reads suggestions" on public.suggestions
   for select to authenticated
-  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin));
+  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin and lower(username) = public._admin_username()));
 
 drop policy if exists "admin deletes suggestions" on public.suggestions;
 create policy "admin deletes suggestions" on public.suggestions
   for delete to authenticated
-  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin));
+  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin and lower(username) = public._admin_username()));
 
 revoke all on public.suggestions from anon, authenticated;
 grant select, insert, delete on public.suggestions to authenticated;
@@ -492,6 +503,9 @@ create policy "players read their chats" on public.chat_messages
 
 revoke all on public.chat_messages from anon, authenticated;
 grant select on public.chat_messages to authenticated;
+-- Only AcaciaBoat_'s messages keep the ADMIN tag (clears it from anyone else's old messages)
+update public.chat_messages m set is_admin = false
+ where m.is_admin and not exists (select 1 from public.profiles p where p.id = m.user_id and lower(p.username) = public._admin_username());
 
 -- Live updates: add the table to Supabase Realtime (skipped if already added)
 do $$
