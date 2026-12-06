@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'double-coverage-menu',
+    title: 'DOUBLE COVERAGE + NEW MENU',
+    items: [
+      'NO MORE JUST THROWING IT UP! A PASS TO A RECEIVER WITH 2 DEFENDERS WITHIN 3 YARDS IS KNOCKED DOWN 75% OF THE TIME AND INTERCEPTED 15%. ONLY 10% GET CAUGHT.',
+      'BEFORE YOU THROW, DOUBLE-COVERED RECEIVERS SHOW A RED "DOUBLE COVERED" TAG. FIND THE OPEN MAN!',
+      'THE MAIN MENU GOT A MAKEOVER.',
+    ],
+  },
+  {
     id: 'christmas-crates-field-goal',
     title: 'CHRISTMAS CRATES + FIELD GOALS',
     items: [

@@ -199,43 +199,43 @@ async function menuScreen() {
   const tier = rankTier(profile.rank);
   setScreen(`
     <div class="screen menu">
-      <div class="game-title">SUPERBOWL RIVALS</div>
       <div class="topline">
         ${configured ? `<div class="online-wrap">
           <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
           <div class="online-list hidden" role="dialog" aria-label="Players online"></div>
         </div>` : ''}
-        <span class="who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i>${esc(profile.display_name)}</span>
-        ${configured ? '' : `<span class="dim small">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
-        <span class="gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
+        ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <nav class="side-buttons" aria-label="Shop and inventory">
-        <button class="btn small side-btn" data-go="shop"><i class="coin"></i>SHOP</button>
-        <button class="btn small side-btn" data-go="inventory">INVENTORY</button>
-        <button class="btn small side-btn" data-go="updates">UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
-      </nav>
-      <div class="rank-wrap">
-        <div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div>
-        <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
+      <h1 class="game-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
+      <div class="menu-panel">
+        <div class="player-card">
+          <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
+          <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
+          <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
+          <div class="rank-wrap"><span class="pc-rank-label">RANK</span><div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div></div>
+        </div>
+        ${configured ? (doubleWeekend()
+          ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight (US Central)">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT (CENTRAL)</span></div>'
+          : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT (CENTRAL)</div>') : ''}
+        <nav class="menu-buttons" aria-label="Main menu">
+          <button class="btn big play-btn" data-go="play">PLAY</button>
+          <div class="play-row">
+            <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT SHOWDOWN</button>
+            ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE A FRIEND</button>' : ''}
+          </div>
+          <div class="menu-grid">
+            <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
+            <button class="btn small menu-tile t-inv" data-go="inventory">INVENTORY</button>
+            <button class="btn small menu-tile t-upd" data-go="updates">UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
+            <button class="btn small menu-tile" data-go="settings">SETTINGS</button>
+            <button class="btn small menu-tile" data-go="suggest">SUGGESTIONS</button>
+            ${isAdmin() ? '<button class="btn small menu-tile alt" data-go="admin">ADMIN</button>' : ''}
+          </div>
+          ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
+        </nav>
       </div>
-      ${configured ? (doubleWeekend()
-        ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight (US Central)">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT (CENTRAL)</span></div>'
-        : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT (CENTRAL)</div>') : ''}
       ${configured ? passPanelHtml(profile) : ''}
       ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
-      <nav class="menu-buttons">
-        <div class="play-row">
-          <button class="btn big" data-go="play">PLAY</button>
-          <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT<br>SHOWDOWN</button>
-          ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE<br>A FRIEND</button>' : ''}
-        </div>
-        <div class="row">
-          <button class="btn small" data-go="settings">SETTINGS</button>
-          <button class="btn small" data-go="suggest">SUGGESTIONS</button>
-          ${isAdmin() ? '<button class="btn small alt" data-go="admin">ADMIN</button>' : ''}
-          ${configured ? '<button class="btn small ghost" data-go="logout">LOG OUT</button>' : ''}
-        </div>
-      </nav>
     </div>`, 'black');
   // The sideline wears your look, including leaderboard skins (re-drawn if your spot changed)
   let stopStadium = () => {}, shownMedal = -1;
@@ -260,7 +260,7 @@ async function menuScreen() {
     onOpened: (r) => {
       if (r.total != null) {
         profile = { ...profile, gold: r.total };
-        const g = app.querySelector('.topline .gold');
+        const g = app.querySelector('.menu .pc-gold');
         if (g) g.innerHTML = `<i class="coin"></i>${Math.max(0, Math.floor(Number(r.total) || 0)).toLocaleString()}<span class="gold-label">GOLD</span>`;
       }
       if (r.prize === 'santa' || r.prize === 'ball_xmas') toast(`<div><b>${ITEM_INFO[r.prize].name}!</b><br>IT'S IN YOUR INVENTORY.</div>`);

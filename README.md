@@ -83,6 +83,8 @@ Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_
 
 **Admin: give items:** each player row in the admin panel has an **ITEM** list with every item in the game (exclusives like Santa included, or **EVERYTHING**) and a **GIVE** button. It works on any player, yourself included (`admin_give_item()`).
 
+**Double coverage:** if 2 or more defenders are within 3 yards of the receiver when the ball gets there, the pass is knocked down 75% of the time, intercepted 15% and caught only 10% (same rule for players and the computer). Receivers in double coverage get a red DOUBLE COVERED tag while you're deciding where to throw.
+
 **Field goal (G, or the FIELD GOAL button above the game chat):** before any snap, on any down, you can kick a field goal when you're in range (57 yards or less). A miss gives the other team the ball, just like on 4th down.
 
 **Christmas crates (shop, until Jan 10):** the CHRISTMAS SKIN CRATE (40 gold) and CHRISTMAS BALL CRATE (25 gold) sit at the top of the shop. Each opens one random item: common 60% (Candy Cane, Gingerbread, Elf / Snowball, Gingerbread Ball, Present Ball), rare 30% (Snowman, Reindeer / Ornament Ball, Star Ball), legendary 10% (Nutcracker / Twinkle Lights Ball, which leaves a blinking lights trail). Getting one you already own refunds half the price. The roll happens on the server (`open_crate` in `supabase/schema.sql`). Crate items aren't exclusives, and the admin GIVE list includes them.

@@ -23,7 +23,7 @@ export function mountChat(host, opts) {
   // On narrower screens the menu chat starts minimized so it doesn't cover the buttons
   // On phones/iPads the game chat also starts minimized so it doesn't cover the touch controls
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const startCollapsed = compact ? coarse : window.innerWidth < 1000;
+  const startCollapsed = compact ? coarse : window.innerWidth < 1240; // open, it would cover the menu panel
   const el = document.createElement('div');
   el.className = `chat ${compact ? 'compact' : ''} ${startCollapsed ? 'collapsed' : ''}`;
   el.innerHTML = `

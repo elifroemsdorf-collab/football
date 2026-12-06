@@ -177,6 +177,15 @@ export class Renderer {
         this.text('PASS', qb.sx, qb.sy - 36, 8, '#fff');
         this.text('RUN', rb.sx, rb.sy + 18, 8, '#64b5f6');
       }
+      if ((s.ph === 'presnap' || (s.ph === 'live' && this.dball.st === 'held' && this.dball.c === 0)) && iAmOffense && !s.ret && !s.ko) {
+        for (const r of [1, 2, 3]) {
+          const R = this.disp[r];
+          if (!R) continue;
+          let n = 0;
+          for (let i = 7; i < 14; i++) { const d = this.disp[i]; if (d && Math.hypot(d[0] - R[0], d[1] - R[1]) <= 3) n++; }
+          if (n >= 2) { const p = this.playerScreen(r); this.text('DOUBLE COVERED', p.sx, p.sy - 38, 7, '#ff5252'); }
+        }
+      }
       const carrierTeam = s.ret ? def : s.o;
       if (s.cd >= 0 && this.disp[s.cd] && me !== s.o && !s.ret) {
         const p = this.playerScreen(s.cd);

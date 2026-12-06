@@ -36,6 +36,8 @@ const RB_ACCEL = 6.5;     // where he also has quicker feet (past the line he ru
 // Ball physics (yards, seconds)
 const GRAVITY = 10.7;     // 9.8 m/s²
 const RELEASE_H = 2.0;    // the QB lets go of the ball about 6 ft up
+const DOUBLE_COVER = 3;     // 2+ defenders this close (yards) to the receiver = double coverage
+const DC_CATCH = 0.10, DC_PICK = 0.15; // double coverage: 10% caught, 15% picked off, 75% knocked down
 const CATCH_H = 1.4;      // passes are aimed to arrive about chest high
 const REACH = 2.6;        // highest a standing player can catch (~8 ft)
 const JUMP_REACH = 3.4;   // ...and a jumping one
@@ -613,6 +615,22 @@ export class Game {
       const ahead = near < 0 || ((P[near].x - F.x) * b.vx + (P[near].y - F.y) * b.vy) / sp > 0.8;
       if (nd > 4 || (dd <= nd - 0.3 && ahead)) { this.startReturn(def); return true; }
     }
+    // Double coverage: throwing it up between two defenders almost never works.
+    // Rolled once per pass: 10% caught, 15% intercepted, 75% knocked to the ground.
+    if (rec >= 0 && !b.dc) {
+      const R = P[rec];
+      const cov = [];
+      for (let i = 7; i < 14; i++) if (P[i].stun <= 0 && Math.hypot(P[i].x - R.x, P[i].y - R.y) <= DOUBLE_COVER) cov.push(i);
+      if (cov.length >= 2) {
+        b.dc = true;
+        const r = Math.random();
+        if (r < DC_CATCH) { this.completeCatch(rec, 'CAUGHT IN DOUBLE COVERAGE!'); return true; }
+        cov.sort((a, c) => Math.hypot(P[a].x - b.x, P[a].y - b.y) - Math.hypot(P[c].x - b.x, P[c].y - b.y));
+        if (r < DC_CATCH + DC_PICK) { this.startReturn(cov[0]); return true; }
+        this.knockDown(cov[0]);
+        return false;
+      }
+    }
     // Nearest defender close enough to fight for it
     let fight = -1, fd = Infinity;
     for (let i = 7; i < 14; i++) { const d = inReach(i, 0.5); if (d < 2 && d < fd) { fd = d; fight = i; } }
@@ -663,6 +681,19 @@ export class Game {
     b.vy = b.vy * rand(0.1, 0.3) + rand(-2, 2);
     this.aimPoint();
     this.banner('BROKEN UP', '', 0.7);
+  }
+
+  // Double coverage knockdown: the ball is slapped to the turf and nobody can catch it
+  knockDown(defender) {
+    const b = this.ball;
+    this.brokenUp = true;
+    for (let i = 0; i < this.players.length; i++) b.tried[i] = Infinity;
+    const D = this.players[defender];
+    b.vz = -Math.abs(b.vz) - 4;
+    b.vx = b.vx * 0.15 + (b.x - D.x) * 2;
+    b.vy = b.vy * 0.15 + (b.y - D.y) * 2;
+    this.aimPoint();
+    this.banner('KNOCKED DOWN!', 'DOUBLE COVERAGE', 1);
   }
 
   // Nobody caught it: incomplete. The ball bounces around while the whistle blows.
