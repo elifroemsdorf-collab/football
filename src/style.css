@@ -727,3 +727,17 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .costume.on { border-color: var(--hi); box-shadow: 0 0 0 2px var(--hi); color: #fff; }
 .costume .face-ic { width: 54px; height: 54px; image-rendering: pixelated; background: radial-gradient(circle at 50% 60%, #26324a, #0d1220 70%); }
 .inv-panel .lb-skin { margin-top: 4px; }
+
+/* Admin FLAGS tab + warn/ban reasons */
+.flag-count { font-style: normal; background: var(--err); color: #fff; padding: 2px 5px; margin-left: 4px; font-size: 8px; }
+.flags-head { justify-content: space-between; align-items: center; gap: 10px; flex-wrap: nowrap; margin-bottom: 8px; }
+.flags-head p { margin: 0; }
+.prow.flag.unseen { border-color: var(--hi); }
+.flag-kind { padding: 2px 6px; font-size: 8px; background: #555; color: #fff; }
+.flag.spam .flag-kind { background: #c77700; }
+.flag.words .flag-kind { background: var(--err); }
+.flag-msg { font-size: 10px; line-height: 1.6; word-break: break-word; }
+.flag-msg q { color: #ffd9a0; }
+.mod-note { font-size: 10px; line-height: 1.6; color: #ffd9a0; border-left: 3px solid #ffd9a0; padding-left: 8px; margin: 0; word-break: break-word; white-space: pre-wrap; }
+.ban-why { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.ban-why:empty { display: none; }

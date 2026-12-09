@@ -538,9 +538,31 @@ begin
   return t;
 end $$;
 
+-- ---------- Chat flags (admin panel FLAGS tab) ----------
+-- send_chat() flags a player for bad words (the real message is kept here, only the admin can
+-- read it) or for spam: 10+ messages in 30 seconds. A spam burst stays one flag that keeps
+-- counting while it goes on (msgs, first_at -> last_at), so "20 in 40 seconds" shows as one flag.
+-- Flags only tell the admin: nothing happens to the player automatically.
+create table if not exists public.chat_flags (
+  id         bigserial primary key,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  kind       text not null check (kind in ('spam', 'words')),
+  channel    text not null,
+  body       text not null,            -- words: what they really typed; spam: their latest message
+  msgs       int not null default 1,   -- spam: messages in the burst
+  first_at   timestamptz not null default now(),
+  last_at    timestamptz not null default now(),
+  seen       boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_flags_new on public.chat_flags (id desc);
+create index if not exists chat_flags_user on public.chat_flags (user_id, kind, last_at desc);
+alter table public.chat_flags enable row level security;
+revoke all on public.chat_flags from anon, authenticated; -- read through admin_flags() only
+
 create or replace function public.send_chat(ch text, msg text)
 returns void language plpgsql security definer set search_path = public as $$
-declare me profiles; left_min int;
+declare me profiles; left_min int; n int; first_msg timestamptz; fid bigint;
 begin
   select * into me from profiles where id = auth.uid();
   if me.id is null then raise exception 'not signed in'; end if;
@@ -561,6 +583,24 @@ begin
   end if;
   insert into chat_messages (channel, user_id, name, body, is_admin)
   values (ch, me.id, me.display_name, _clean_chat(msg), me.is_admin and lower(me.username) = _admin_username());
+  -- Flags for the admin (never for the admin's own messages)
+  if lower(me.username) <> _admin_username() then
+    if _clean_chat(msg) <> msg then
+      insert into chat_flags (user_id, kind, channel, body) values (me.id, 'words', ch, msg);
+    end if;
+    select count(*), min(created_at) into n, first_msg from chat_messages
+     where user_id = me.id and kind = 'chat' and created_at > now() - interval '30 seconds';
+    if n >= 10 then
+      update chat_flags set msgs = msgs + 1, last_at = now(), body = msg, channel = ch, seen = false
+       where id = (select f.id from chat_flags f where f.user_id = me.id and f.kind = 'spam'
+                     and f.last_at > now() - interval '30 seconds' order by f.id desc limit 1)
+       returning id into fid;
+      if fid is null then
+        insert into chat_flags (user_id, kind, channel, body, msgs, first_at) values (me.id, 'spam', ch, msg, n, first_msg);
+      end if;
+    end if;
+    if random() < 0.02 then delete from chat_flags where created_at < now() - interval '30 days'; end if;
+  end if;
   -- Keep the table small: forget messages older than a week now and then
   if random() < 0.02 then delete from chat_messages where created_at < now() - interval '7 days'; end if;
 end $$;
@@ -621,8 +661,35 @@ $$;
 revoke execute on function public._announce(text, uuid) from public, anon, authenticated;
 
 -- Ban: minutes = null (or 0) means permanent. ban = false lifts any ban.
+-- Why a player was warned or banned, and an optional message from the admin. Only that player
+-- (and the admin) can read it: the game shows "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING".
+create table if not exists public.mod_notices (
+  id         bigserial primary key,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  kind       text not null check (kind in ('warn', 'ban')),
+  minutes    int,                 -- null = permanent ban
+  reason     text check (char_length(reason) <= 60),
+  note       text check (char_length(note) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists mod_notices_user on public.mod_notices (user_id, id desc);
+alter table public.mod_notices enable row level security;
+drop policy if exists "players read their notices" on public.mod_notices;
+create policy "players read their notices" on public.mod_notices
+  for select to authenticated using (user_id = auth.uid() or public._is_admin());
+revoke all on public.mod_notices from anon, authenticated;
+grant select on public.mod_notices to authenticated;
+
+create or replace function public._mod_notice(uid uuid, k text, minutes int, reason text, note text)
+returns void language sql security definer set search_path = public as $$
+  insert into mod_notices (user_id, kind, minutes, reason, note)
+  values (uid, k, nullif(minutes, 0), nullif(left(btrim(coalesce(reason, '')), 60), ''), nullif(left(btrim(coalesce(note, '')), 300), ''));
+$$;
+revoke execute on function public._mod_notice(uuid, text, int, text, text) from public, anon, authenticated;
+
 drop function if exists public.admin_set_banned(uuid, boolean);
-create or replace function public.admin_set_banned(uid uuid, ban boolean, minutes int default null)
+drop function if exists public.admin_set_banned(uuid, boolean, int);
+create or replace function public.admin_set_banned(uid uuid, ban boolean, minutes int default null, reason text default null, note text default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare admin_name text; who text;
 begin
@@ -639,16 +706,19 @@ begin
   elsif coalesce(minutes, 0) = 0 then
     update profiles set banned = true, banned_until = null where id = uid;
     delete from match_queue where user_id = uid;
+    perform _mod_notice(uid, 'ban', null, reason, note);
     perform _announce(admin_name || ' has banned ' || who || ' permanently.', uid);
   else
     update profiles set banned = false, banned_until = now() + make_interval(mins => minutes) where id = uid;
     delete from match_queue where user_id = uid;
+    perform _mod_notice(uid, 'ban', minutes, reason, note);
     perform _announce(admin_name || ' has banned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
   end if;
 end $$;
 
 -- Warn: the player can't type in chat for that many minutes. minutes = 0 lifts the warn.
-create or replace function public.admin_warn(uid uuid, minutes int)
+drop function if exists public.admin_warn(uuid, int);
+create or replace function public.admin_warn(uid uuid, minutes int, reason text default null, note text default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare admin_name text; who text;
 begin
@@ -662,6 +732,7 @@ begin
     update profiles set muted_until = null where id = uid;
   else
     update profiles set muted_until = now() + make_interval(mins => minutes) where id = uid;
+    perform _mod_notice(uid, 'warn', minutes, reason, note);
     perform _announce(admin_name || ' has warned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
   end if;
 end $$;
@@ -669,13 +740,50 @@ end $$;
 revoke execute on function public._is_admin() from public, anon;
 revoke execute on function public.admin_set_rank(uuid, int) from public, anon;
 revoke execute on function public.admin_rename(uuid, text) from public, anon;
-revoke execute on function public.admin_set_banned(uuid, boolean, int) from public, anon;
-revoke execute on function public.admin_warn(uuid, int) from public, anon;
+revoke execute on function public.admin_set_banned(uuid, boolean, int, text, text) from public, anon;
+revoke execute on function public.admin_warn(uuid, int, text, text) from public, anon;
 grant execute on function public._is_admin() to authenticated;
 grant execute on function public.admin_set_rank(uuid, int) to authenticated;
 grant execute on function public.admin_rename(uuid, text) to authenticated;
-grant execute on function public.admin_set_banned(uuid, boolean, int) to authenticated;
-grant execute on function public.admin_warn(uuid, int) to authenticated;
+grant execute on function public.admin_set_banned(uuid, boolean, int, text, text) to authenticated;
+grant execute on function public.admin_warn(uuid, int, text, text) to authenticated;
+
+-- FLAGS tab: newest first, with the player's current warn/ban state
+create or replace function public.admin_flags()
+returns table (id bigint, user_id uuid, username text, display_name text, kind text, channel text, body text,
+               msgs int, secs int, created_at timestamptz, last_at timestamptz, seen boolean,
+               muted_until timestamptz, banned boolean, banned_until timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return query
+    select f.id, f.user_id, p.username, p.display_name, f.kind, f.channel, f.body, f.msgs,
+           greatest(1, ceil(extract(epoch from (f.last_at - f.first_at)))::int), f.created_at, f.last_at, f.seen,
+           p.muted_until, p.banned, p.banned_until
+      from chat_flags f join profiles p on p.id = f.user_id
+     order by f.last_at desc
+     limit 200;
+end $$;
+-- How many flags the admin hasn't looked at yet (ADMIN button and FLAGS tab)
+create or replace function public.admin_new_flags()
+returns int language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then return 0; end if;
+  return (select count(*) from chat_flags where not seen);
+end $$;
+-- Opening the FLAGS tab marks everything as seen
+create or replace function public.admin_flags_seen()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  update chat_flags set seen = true where not seen;
+end $$;
+revoke execute on function public.admin_flags() from public, anon;
+revoke execute on function public.admin_new_flags() from public, anon;
+revoke execute on function public.admin_flags_seen() from public, anon;
+grant execute on function public.admin_flags() to authenticated;
+grant execute on function public.admin_new_flags() to authenticated;
+grant execute on function public.admin_flags_seen() to authenticated;
 
 revoke execute on function public.find_match(text) from public, anon;
 revoke execute on function public.leave_queue() from public, anon;

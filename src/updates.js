@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'chat-flags',
+    title: 'CHAT FLAGS',
+    items: [
+      'SPAMMING (10+ MESSAGES IN 30 SECONDS) OR BAD WORDS IN CHAT NOW FLAG YOU FOR THE ADMIN TO SEE.',
+      'IF YOU GET WARNED OR BANNED, THE GAME TELLS YOU WHY, LIKE "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING", AND SHOWS ANY MESSAGE FROM THE ADMIN.',
+    ],
+  },
+  {
     id: 'bot-games-busy',
     title: 'BOT GAMES COUNT AS BUSY',
     items: [

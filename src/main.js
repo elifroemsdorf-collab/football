@@ -77,13 +77,58 @@ function route() {
   menuScreen();
 }
 
+// ------------------------------------------------------------------ warn / ban reasons
+// The admin picks a reason (and can add a message); the player sees "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING".
+const MOD_REASONS = ['SPAMMING', 'INAPPROPRIATE LANGUAGE', 'BEING MEAN', 'CHEATING', 'OTHER'];
+const modDur = (m) => (m % 1440 === 0 ? `${m / 1440} DAY${m === 1440 ? '' : 'S'}`
+  : m % 60 === 0 ? `${m / 60} HOUR${m === 60 ? '' : 'S'}` : `${m} MINUTE${m === 1 ? '' : 'S'}`);
+function noticeText(n) {
+  const dur = n.minutes ? `FOR ${modDur(n.minutes)}` : 'PERMANENTLY';
+  return `${n.kind === 'warn' ? 'MUTED' : 'BANNED'} ${dur}${n.reason ? ` BECAUSE OF ${String(n.reason).toUpperCase()}` : ''}.`;
+}
+async function latestNotice(kind) {
+  const { data } = await sb.from('mod_notices').select('*').eq('user_id', profile.id).eq('kind', kind).order('id', { ascending: false }).limit(1);
+  return data && data[0];
+}
+// Warned: a popup tells the player why (once per warn)
+async function showMuteNotice() {
+  if (!configured || !profile || !profile.muted_until || new Date(profile.muted_until).getTime() <= Date.now()) return;
+  const n = await latestNotice('warn');
+  if (!n || localStorage.getItem('seen-mod-notice') === String(n.id) || document.querySelector('.mod-pop')) return;
+  localStorage.setItem('seen-mod-notice', String(n.id));
+  const pop = document.createElement('div');
+  pop.className = 'duel-pop mod-pop';
+  pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true" aria-label="You were warned">
+    <h2 class="duel-title">YOU WERE WARNED</h2>
+    <p class="duel-text">${esc(noticeText(n))}</p>
+    ${n.note ? `<p class="dim small">MESSAGE FROM THE ADMIN:</p><p class="mod-note">${esc(n.note)}</p>` : ''}
+    <p class="dim small">YOU CAN'T CHAT UNTIL IT ENDS (${esc(timeLeftText(profile.muted_until))} LEFT).</p>
+    <button class="btn ok">OK</button></div>`;
+  pop.querySelector('.ok').onclick = () => pop.remove();
+  document.body.appendChild(pop);
+}
+// Admin: warn or ban with a reason and an optional message. Returns an error message, or null.
+async function modAction(kind, uid, minutes, reason, note) {
+  const args = { uid, minutes, reason: reason || null, note: (note || '').trim() || null };
+  const { error } = kind === 'warn' ? await sb.rpc('admin_warn', args) : await sb.rpc('admin_set_banned', { ...args, ban: true });
+  if (!error) return null;
+  return /admin_warn|admin_set_banned|function/i.test(error.message) && /reason|note|does not exist/i.test(error.message)
+    ? 'RE-RUN supabase/schema.sql TO ADD REASONS' : error.message.toUpperCase();
+}
+
 function bannedScreen() {
   const timed = !profile.banned && profile.banned_until;
   setScreen(`<div class="screen center"><div class="logo">SUPERBOWL<br>RIVALS</div><div class="card"><h2>ACCOUNT BANNED</h2>
     <p class="dim small">${timed ? 'YOU WERE BANNED BY THE ADMIN. YOU CAN PLAY AGAIN IN' : 'THIS ACCOUNT HAS BEEN BANNED BY THE ADMIN.'}</p>
     ${timed ? '<p class="hi ban-left"></p>' : ''}
+    <p class="ban-why"></p>
     <div class="row"><button class="btn ghost out">LOG OUT</button></div></div></div>`);
   app.querySelector('.out').onclick = logOut;
+  latestNotice('ban').then((n) => {
+    const why = app.querySelector('.ban-why');
+    if (!n || !why) return;
+    why.innerHTML = `<span class="duel-text">YOU WERE ${esc(noticeText(n))}</span>${n.note ? `<span class="dim small">MESSAGE FROM THE ADMIN:</span><span class="mod-note">${esc(n.note)}</span>` : ''}`;
+  }, () => {});
   if (!timed) return;
   const left = app.querySelector('.ban-left');
   const tick = async () => {
@@ -132,6 +177,7 @@ async function onChatNotice(m, chat, kick = true) {
   profile = data;
   if (kick && bannedNow(profile) && location.pathname !== '/admin') return bannedScreen(); // mid-game bans apply after the game
   chat && chat.refreshMute();
+  showMuteNotice();
 }
 
 // ------------------------------------------------------------------ auth
@@ -302,6 +348,8 @@ async function menuScreen() {
   const lo = app.querySelector('[data-go=logout]');
   if (lo) lo.onclick = logOut;
   if (configured) renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); });
+  if (configured) showMuteNotice();
+  if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.innerHTML = `ADMIN <i class="flag-count">${data}</i>`; }, () => {});
 }
 
 // ------------------------------------------------------------------ who's online (menu, top left)
@@ -1199,6 +1247,7 @@ async function adminScreen(tab = 'players') {
       <button class="btn small ${tab === 'players' ? 'alt' : 'ghost'}" data-tab="players">PLAYERS</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
+      <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">FLAGS</button>
     </div>
     <div class="admin-body"></div>
   </div>`);
@@ -1206,8 +1255,89 @@ async function adminScreen(tab = 'players') {
   app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => adminScreen(b.dataset.tab); });
   const body = app.querySelector('.admin-body');
   if (tab === 'players') return adminPlayers(body);
+  // New flags since the admin last opened FLAGS
+  const flagTab = app.querySelector('[data-tab=flags]');
+  if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `FLAGS <i class="flag-count">${data}</i>`; }, () => {});
   if (tab === 'live') return adminLive(body);
+  if (tab === 'flags') return adminFlags(body);
   return adminSuggestions(body);
+}
+
+// Players flagged by the chat: bad words (with what they really typed) or spam (10+ messages in 30 seconds).
+// Flags never do anything by themselves; WARN / BAN here sends the player the reason.
+async function adminFlags(body) {
+  body.innerHTML = '<p class="dim">LOADING...</p>';
+  const { data, error } = await sb.rpc('admin_flags');
+  if (!body.isConnected) return;
+  if (error) {
+    body.innerHTML = `<p class="err">${esc(/admin_flags/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE FLAGS' : error.message.toUpperCase())}</p>`;
+    return;
+  }
+  sb.rpc('admin_flags_seen').then(() => {}, () => {}); // opening the tab = seen
+  const head = `<div class="row flags-head"><p class="dim small">PLAYERS GET FLAGGED FOR BAD WORDS OR SPAM (10+ MESSAGES IN 30 SECONDS). FLAGS DON'T PUNISH ANYONE BY THEMSELVES.</p>
+    <button class="btn small ghost refresh">REFRESH</button></div><p class="err msg"></p>`;
+  if (!data.length) {
+    body.innerHTML = head + '<p class="dim">NO FLAGS YET.</p>';
+    body.querySelector('.refresh').onclick = () => adminFlags(body);
+    return;
+  }
+  const ago = (ts) => {
+    const s = Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 1000));
+    return s < 60 ? 'JUST NOW' : s < 3600 ? `${Math.floor(s / 60)} MIN AGO` : s < 86400 ? `${Math.floor(s / 3600)} HR AGO` : `${Math.floor(s / 86400)} DAY${s < 172800 ? '' : 'S'} AGO`;
+  };
+  const future = (ts) => ts && new Date(ts).getTime() > Date.now();
+  body.innerHTML = head + `<div class="flags">${data.map((f, i) => {
+    const spam = f.kind === 'spam';
+    const state = [
+      f.banned ? '<span class="err">BANNED FOREVER</span>' : future(f.banned_until) ? `<span class="err">BANNED · ${timeLeftText(f.banned_until)} LEFT</span>` : '',
+      future(f.muted_until) ? `<span class="warn-tag">WARNED · ${timeLeftText(f.muted_until)} LEFT</span>` : '',
+    ].join(' ');
+    return `<div class="prow flag ${spam ? 'spam' : 'words'} ${f.seen ? '' : 'unseen'}" data-i="${i}">
+      <div class="pinfo">
+        <div><span class="flag-kind">${spam ? 'SPAM' : 'BAD WORDS'}</span> <b>${esc(f.display_name)}</b> <span class="dim">@${esc(f.username)}</span>
+          ${f.seen ? '' : '<span class="new-tag">NEW</span>'} ${state}</div>
+        <div class="dim small">${ago(f.last_at)} · ${f.channel === 'global' ? 'GLOBAL CHAT' : 'GAME CHAT'}${spam ? ` · ${f.msgs} MESSAGES IN ${f.secs} SECOND${f.secs === 1 ? '' : 'S'}` : ''}</div>
+        <div class="flag-msg">${spam ? 'LAST MESSAGE: ' : 'SAID: '}<q>${esc(f.body)}</q></div>
+      </div>
+      <div class="pact">
+        <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
+        <label class="inline">MESSAGE <input class="note" maxlength="300" placeholder="OPTIONAL, SENT TO THE PLAYER"></label>
+        <button class="btn small ghost warn">WARN</button>
+        <button class="btn small ghost ban">BAN</button>
+      </div></div>`;
+  }).join('')}</div>`;
+  const msg = body.querySelector('.msg');
+  const say = (text, good = false) => { msg.className = good ? 'ok msg' : 'err msg'; msg.textContent = text; };
+  body.querySelector('.refresh').onclick = () => adminFlags(body);
+  body.querySelectorAll('.flag').forEach((row) => {
+    const f = data[+row.dataset.i];
+    const reason = f.kind === 'spam' ? 'SPAMMING' : 'INAPPROPRIATE LANGUAGE';
+    const name = f.display_name;
+    const readMins = () => {
+      const raw = row.querySelector('.mins').value.trim();
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isInteger(n) && n >= 1 && n <= 525600 ? n : NaN;
+    };
+    const note = () => row.querySelector('.note').value;
+    row.querySelector('.warn').onclick = async () => {
+      const m = readMins();
+      if (m === null || Number.isNaN(m)) return say('TYPE HOW MANY MINUTES TO WARN FOR (1 TO 525600)');
+      const e = await modAction('warn', f.user_id, m, reason, note());
+      if (e) return say(e);
+      say(`${name.toUpperCase()} WAS MUTED FOR ${modDur(m)} BECAUSE OF ${reason}.`, true);
+      setTimeout(() => adminFlags(body), 1200);
+    };
+    row.querySelector('.ban').onclick = async () => {
+      const m = readMins();
+      if (Number.isNaN(m)) return say('MINUTES MUST BE A WHOLE NUMBER FROM 1 TO 525600 (BLANK = PERMANENT)');
+      if (!confirm(`Ban ${name} ${m ? 'for ' + modDur(m).toLowerCase() : 'PERMANENTLY'} because of ${reason.toLowerCase()}?`)) return;
+      const e = await modAction('ban', f.user_id, m, reason, note());
+      if (e) return say(e);
+      say(`${name.toUpperCase()} WAS BANNED ${m ? 'FOR ' + modDur(m) : 'PERMANENTLY'} BECAUSE OF ${reason}.`, true);
+      setTimeout(() => adminFlags(body), 1200);
+    };
+  });
 }
 
 // Games being played right now (online games, then games vs the computer); WATCH opens a live view
@@ -1293,6 +1423,8 @@ function adminPlayers(body) {
           <button class="btn small give">GIVE</button>
           ${p.id === profile.id ? '' : `
           <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
+          <label class="inline">REASON <select class="why"><option value="">NONE</option>${MOD_REASONS.map((r) => `<option>${r}</option>`).join('')}</select></label>
+          <label class="inline">MESSAGE <input class="note" maxlength="300" placeholder="OPTIONAL, SENT TO THE PLAYER"></label>
           <button class="btn small ghost warn">WARN</button>
           ${isWarned ? '<button class="btn small unwarn">UNWARN</button>' : ''}
           <button class="btn small ghost ban">BAN</button>
@@ -1372,10 +1504,18 @@ function adminPlayers(body) {
         if (e) return say(e.message.toUpperCase());
         say(done, true); load();
       };
+      const why = () => row.querySelector('.why')?.value || '';
+      const because = () => (why() ? ` BECAUSE OF ${why()}` : '');
+      const note = () => row.querySelector('.note')?.value || '';
+      const modAct = async (kind, m, done) => {
+        const e = await modAction(kind, id, m, why(), note());
+        if (e) return say(e);
+        say(done, true); load();
+      };
       row.querySelector('.warn')?.addEventListener('click', () => {
         const m = readMins();
         if (m === null || Number.isNaN(m)) return say('TYPE HOW MANY MINUTES TO WARN FOR (1 TO 525600)');
-        act('admin_warn', { uid: id, minutes: m }, `${name.toUpperCase()} WARNED FOR ${durText(m)}. THEY CAN'T CHAT UNTIL IT ENDS.`);
+        modAct('warn', m, `${name.toUpperCase()} MUTED FOR ${durText(m)}${because()}. THEY CAN'T CHAT UNTIL IT ENDS.`);
       });
       row.querySelector('.unwarn')?.addEventListener('click', () => act('admin_warn', { uid: id, minutes: 0 }, `${name.toUpperCase()} CAN CHAT AGAIN`));
       row.querySelector('.ban')?.addEventListener('click', () => {
@@ -1383,7 +1523,7 @@ function adminPlayers(body) {
         if (Number.isNaN(m)) return say('MINUTES MUST BE A WHOLE NUMBER FROM 1 TO 525600 (BLANK = PERMANENT)');
         const how = m ? `for ${durText(m).toLowerCase()}` : 'PERMANENTLY';
         if (!confirm(`Ban ${name} ${how}? They won't be able to play, chat or send suggestions.`)) return;
-        act('admin_set_banned', { uid: id, ban: true, minutes: m }, `${name.toUpperCase()} BANNED ${m ? 'FOR ' + durText(m) : 'PERMANENTLY'}`);
+        modAct('ban', m, `${name.toUpperCase()} BANNED ${m ? 'FOR ' + durText(m) : 'PERMANENTLY'}${because()}`);
       });
       row.querySelector('.unban')?.addEventListener('click', () => act('admin_set_banned', { uid: id, ban: false, minutes: null }, `${name.toUpperCase()} UNBANNED`));
     });
