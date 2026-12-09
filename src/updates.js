@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'mobile-no-zoom',
+    title: 'PHONE FIXES',
+    items: [
+      'DOUBLE-TAPPING NO LONGER HIGHLIGHTS TEXT.',
+      'TAPPING BUTTONS FAST NO LONGER ZOOMS THE SCREEN IN (AND GETS YOU STUCK ZOOMED IN). TYPING IN CHAT DOESN\'T ZOOM IN EITHER.',
+    ],
+  },
+  {
     id: 'tutorial-voting',
     title: 'TUTORIAL + VOTING',
     items: [

@@ -447,6 +447,12 @@ label.inline input.n { width: 170px; }
 
 /* ---------- phones & iPads ---------- */
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+/* No text highlighting from double-taps / long-presses, and no double-tap zoom on any button */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+button, a, label, [data-go], .tile { touch-action: manipulation; }
+/* iPhones zoom into typing boxes with text under 16px; keep them at 16px on touch screens */
+@media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
 .game-root { touch-action: none; overscroll-behavior: none; }
 .game-wrap.touch { width: min(100%, calc((100dvh - 46px) * 16 / 9)); gap: 4px; }
 .game-wrap.touch .mode-tag { display: none; }
