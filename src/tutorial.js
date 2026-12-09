@@ -42,7 +42,8 @@ export function createCoach({ touch = false, onSkip, onMenuTour }) {
   ];
   const done = steps.map(() => false);
   let el = null, cur = -1, shownKey = '', nice = 0, finished = false, snapNow = null;
-  const calm = (s) => !s || !['live', 'kick', 'battle'].includes(s.ph);
+  // Cards wait for the weather wheel + vote to finish so they never hold those up
+  const calm = (s) => !s || !['live', 'kick', 'battle', 'weather', 'wx_vote'].includes(s.ph);
 
   function pick(s) {
     if (finished) return -1;
@@ -57,7 +58,8 @@ export function createCoach({ touch = false, onSkip, onMenuTour }) {
   const isPaused = () => {
     if (!el || finished || cur < 0) return false;
     const st = steps[cur];
-    return (st.info || st.final) && !nice;
+    // Only pause while a reading card is actually on screen (never during the wheel or a play)
+    return (st.info || st.final) && !nice && calm(snapNow);
   };
 
   function render() {
