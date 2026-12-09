@@ -1,6 +1,7 @@
 // Admin only: watch an online game live. Listens to the same realtime channel the
 // guest does (the host's state updates) and never sends any game input.
 // Every 2 seconds it says "spec" so both players see "ADMIN WATCHING".
+// Games vs the computer pass match.channel (the player's game only streams while the admin watches).
 import { Renderer } from './render.js';
 import { fullscreenButton } from '../fullscreen.js';
 import { isTouchDevice } from './touch.js';
@@ -33,7 +34,7 @@ export function watchMatch(root, { sb, match, onExit }) {
   let lastHeard = performance.now();
   const started = performance.now();
 
-  const channel = sb.channel(`match-${match.id}`, { config: { broadcast: { self: false } } });
+  const channel = sb.channel(match.channel || `match-${match.id}`, { config: { broadcast: { self: false } } });
   channel.on('broadcast', { event: 's' }, ({ payload }) => { lastHeard = performance.now(); snap = payload; });
   channel.on('broadcast', { event: 'result' }, () => finish('FINAL'));
   channel.on('broadcast', { event: 'quit' }, () => finish('A PLAYER LEFT THE GAME'));

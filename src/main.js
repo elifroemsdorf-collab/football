@@ -1210,26 +1210,27 @@ async function adminScreen(tab = 'players') {
   return adminSuggestions(body);
 }
 
-// Online games being played right now; WATCH opens a live view of one
+// Games being played right now (online games, then games vs the computer); WATCH opens a live view
 function adminLive(body) {
   body.innerHTML = '<p class="dim">LOADING...</p>';
+  const ago = (t) => { const mins = Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000)); return mins ? mins + ' MIN AGO' : 'JUST NOW'; };
   const load = async () => {
     if (!body.isConnected) return clearInterval(timer);
     const { data, error } = await sb.rpc('admin_live_matches');
     if (!body.isConnected) return;
-    if (error) {
-      body.innerHTML = `<p class="err">${esc(/admin_live_matches/.test(error.message) ? 'RE-RUN supabase/schema.sql TO WATCH LIVE GAMES' : error.message.toUpperCase())}</p>`;
-      return;
-    }
-    if (!data.length) { body.innerHTML = '<p class="dim">NO ONLINE GAMES RIGHT NOW. THIS LIST UPDATES BY ITSELF.</p>'; return; }
-    body.innerHTML = `<div class="live-games">${data.map((m, i) => {
-      const mins = Math.max(0, Math.floor((Date.now() - new Date(m.started).getTime()) / 60000));
-      return `<div class="live-game">
+    // Games vs the computer aren't in the database (easy ones aren't saved at all): players say so in their online status
+    const bots = onlinePlayers().filter((p) => p.status === 'game' && p.bot && p.bot.ch).map((p) => ({
+      id: p.bot.ch, channel: p.bot.ch, p1_name: p.name || p.username, p2_name: `CPU · ${String(p.bot.level || 'easy').toUpperCase()}`,
+      p1_score: (p.bot.s || [])[0] || 0, p2_score: (p.bot.s || [])[1] || 0, started: p.bot.started, ot: p.bot.ot, level: p.bot.level,
+    }));
+    const err = error ? `<p class="err">${esc(/admin_live_matches/.test(error.message) ? 'RE-RUN supabase/schema.sql TO WATCH LIVE GAMES' : error.message.toUpperCase())}</p>` : '';
+    const games = [...(error ? [] : data), ...bots];
+    if (!games.length) { body.innerHTML = err || '<p class="dim">NO GAMES RIGHT NOW. THIS LIST UPDATES BY ITSELF.</p>'; return; }
+    body.innerHTML = err + `<div class="live-games">${games.map((m, i) => `<div class="live-game ${m.channel ? 'bot-game' : ''}">
         <div><div class="vs">${esc(m.p1_name)} ${m.p1_score} - ${m.p2_score} ${esc(m.p2_name)}</div>
-        <div class="meta">${m.kind === 'challenge' ? 'DUEL' : m.kind === 'showdown' ? 'OT SHOWDOWN' : 'RANKED'} · STARTED ${mins ? mins + ' MIN AGO' : 'JUST NOW'}</div></div>
-        <button class="btn small watch" data-i="${i}">WATCH</button></div>`;
-    }).join('')}</div>`;
-    body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(data[+b.dataset.i]); }));
+        <div class="meta">${m.channel ? `VS BOT · ${m.ot ? 'OT SHOWDOWN' : 'FULL GAME'} · ${String(m.level || 'easy').toUpperCase()}` : m.kind === 'challenge' ? 'DUEL' : m.kind === 'showdown' ? 'OT SHOWDOWN' : 'RANKED'} · STARTED ${ago(m.started)}</div></div>
+        <button class="btn small watch" data-i="${i}">WATCH</button></div>`).join('')}</div>`;
+    body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(games[+b.dataset.i]); }));
   };
   const timer = setInterval(load, 5000);
   load();
@@ -1547,8 +1548,14 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
   const cpuColor = options[Math.floor(Math.random() * options.length)];
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
+  // Others see you as "IN GAME" while you play the computer, and the admin can find and watch the game
+  const bot = configured ? { level, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
+  if (bot) setMyStatus('game', { bot });
+  const leftBot = () => { if (bot) setMyStatus('menu'); };
   const h = startMatch(root, {
     mode: 'ai',
+    watchChannel: bot && bot.ch,
+    onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
     showdown: mode === 'ot',
     aiLevel: level,
     aiGid: gid,
@@ -1557,9 +1564,9 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
     opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
-    onExit: () => { current = null; menuScreen(); },
+    onExit: () => { current = null; leftBot(); menuScreen(); },
   });
-  current = h.cleanup;
+  current = () => { h.cleanup(); leftBot(); };
   window.__match = h; // handy for debugging in the console
 }
 

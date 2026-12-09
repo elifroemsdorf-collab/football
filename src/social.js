@@ -45,10 +45,13 @@ export function stopSocial(sb) {
   watcher = null;
 }
 
-// 'menu' or 'game' (shown next to names in the online list)
-export function setMyStatus(status) {
-  if (!presence || !myInfo || myInfo.status === status) return;
-  myInfo = { ...myInfo, status };
+// 'menu' or 'game' (shown next to names in the online list). extra.bot = details of a game vs
+// the computer ({ level, ot, ch, started, s }), which the admin sees in the live games list.
+export function setMyStatus(status, extra = {}) {
+  if (!presence || !myInfo) return;
+  const next = { id: myInfo.id, username: myInfo.username, name: myInfo.name, status, ...extra };
+  if (JSON.stringify(next) === JSON.stringify(myInfo)) return;
+  myInfo = next;
   presence.track(myInfo);
 }
 

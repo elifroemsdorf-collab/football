@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'bot-games-busy',
+    title: 'BOT GAMES COUNT AS BUSY',
+    items: [
+      'PLAYING THE COMPUTER NOW SHOWS YOU AS "IN GAME" IN THE ONLINE LIST, SO PEOPLE KNOW YOU ARE BUSY AND CAN\'T CHALLENGE YOU.',
+      'THE ADMIN CAN SEE AND WATCH GAMES VS THE COMPUTER TOO.',
+    ],
+  },
+  {
     id: 'santa-flyby',
     title: "SANTA'S BIG ENTRANCE",
     items: [

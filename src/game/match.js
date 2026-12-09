@@ -30,6 +30,8 @@ export function startMatch(root, opts) {
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
   const aiRanked = !!aiGid && level === 'hard';           // quitting a hard game = a loss
+  // Bot games: the admin can watch on this realtime channel (we only stream while they're watching)
+  const watchName = !online && sb && opts.watchChannel ? opts.watchChannel : null;
   const showdown = online ? opts.kind === 'showdown' : !!opts.showdown; // OT Showdown: overtime only
   const isHost = !online || opts.isHost;
   const me = opts.me, opp = opts.opp;
@@ -159,7 +161,7 @@ export function startMatch(root, opts) {
   let lastHeard = performance.now();
   let opponentConnected = !online;
   let timers = [];
-  let specSeen = 0;
+  let specSeen = -1e9; // when the admin last said they are watching
   const watchEl = root.querySelector('.watching');
 
   // ------------------------------------------------------------ networking
@@ -197,6 +199,18 @@ export function startMatch(root, opts) {
     beat();
     timers.push(setInterval(beat, HEARTBEAT_MS));
     timers.push(setInterval(checkConnection, 1000));
+  } else if (watchName) {
+    channel = sb.channel(watchName, { config: { broadcast: { self: false } } });
+    channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
+    channel.subscribe();
+    timers.push(setInterval(() => watchEl.classList.toggle('hidden', ended || performance.now() - specSeen > 5000), 1000));
+  }
+  // Tell the menu the score whenever it changes (shown to the admin in the live games list)
+  let lastScore = '';
+  function reportScore() {
+    if (!opts.onScore || !game) return;
+    const k = game.score.A + '-' + game.score.B;
+    if (k !== lastScore) { lastScore = k; opts.onScore(game.score.A, game.score.B); }
   }
 
   let forfeitTry = 0;
@@ -527,6 +541,8 @@ export function startMatch(root, opts) {
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
+      reportScore();
+      if (watchName && channel && now - specSeen < 5000 && now - lastSend > SEND_MS) { lastSend = now; send('s', snap); }
       if (online && now - lastSend > SEND_MS) {
         lastSend = now;
         // When the guest is on defense, don't even send where the QB is aiming
@@ -570,6 +586,7 @@ export function startMatch(root, opts) {
 
   function cleanup() {
     if (!alive) return;
+    if (watchName && !ended) send('quit', 1); // the admin's view says the player left
     abandon(); // leaving mid-game by any route (back button, accepting another screen) = quit
     window.removeEventListener('pagehide', abandon);
     alive = false;
