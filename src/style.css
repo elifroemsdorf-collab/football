@@ -741,3 +741,44 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .mod-note { font-size: 10px; line-height: 1.6; color: #ffd9a0; border-left: 3px solid #ffd9a0; padding-left: 8px; margin: 0; word-break: break-word; white-space: pre-wrap; }
 .ban-why { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .ban-why:empty { display: none; }
+
+/* Voting, vote popup, admin messages */
+.voting { max-width: 520px; }
+.polls { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.poll { border: 2px solid #444; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.poll h3 { margin: 0; color: var(--hi); }
+.poll p { margin: 0; }
+.vote-btns { gap: 10px; justify-content: center; }
+.btn.vote-yes { background: #1f9d43; border-color: #0d5a24; color: #fff; }
+.btn.vote-no { background: #c62828; border-color: #6d0f0f; color: #fff; }
+.btn.vote-yes.picked, .btn.vote-no.picked { outline: 3px solid #fff; outline-offset: 2px; }
+.vote-pop .duel-card { position: relative; }
+.pop-x { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #fff; font: inherit; font-size: 20px; cursor: pointer; line-height: 1; padding: 4px 6px; }
+.pop-x:hover { color: var(--hi); }
+.vote-result { gap: 8px; }
+.vote-bar { height: 12px; background: #c62828; border: 2px solid #333; }
+.vote-bar i { display: block; height: 100%; background: #1f9d43; }
+.vote-y { color: #4cd964; } .vote-n { color: #ff6b6b; }
+.sugg-reply { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.sugg-reply textarea { width: 100%; font-family: system-ui, sans-serif; font-size: 14px; }
+.sent-msgs { display: flex; flex-direction: column; gap: 6px; }
+.sent-msgs:empty { display: none; }
+.chat-msg.rules { color: #ffb36b; }
+
+/* Tutorial: coach card in the game, and the menu tour */
+.coach { position: absolute; top: 44px; left: 10px; z-index: 7; width: min(330px, calc(100% - 20px)); background: rgba(8, 11, 24, 0.95);
+  border: 3px solid var(--hi); padding: 10px 12px; box-shadow: 4px 4px 0 #000; font-size: 9px; line-height: 1.7; }
+.coach h3, .tour-card h3 { margin: 4px 0 6px; color: var(--hi); font-size: 12px; }
+.coach p, .tour-card p { margin: 0 0 6px; }
+.coach-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coach-n { font-size: 7px; opacity: 0.7; }
+.coach-skip { background: none; border: 0; color: #ff8a80; font: inherit; font-size: 7px; cursor: pointer; padding: 2px; text-decoration: underline; }
+.coach-wait { color: #9ecbff; }
+.coach-nice { color: #4cd964; font-size: 12px; }
+.coach-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour.dim { background: rgba(0, 0, 0, 0.65); }
+.tour-hole { position: fixed; border: 3px solid var(--hi); border-radius: 4px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.65); pointer-events: none; transition: all 0.2s ease; }
+.tour-card { position: fixed; background: #0b0f1e; border: 3px solid var(--hi); padding: 12px 14px; box-shadow: 4px 4px 0 #000;
+  font-size: 9px; line-height: 1.7; max-width: calc(100vw - 24px); }
+.settings .replay-tut { margin-top: 14px; }

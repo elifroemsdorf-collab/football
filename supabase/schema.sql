@@ -1425,3 +1425,109 @@ begin
 end $$;
 revoke execute on function public.open_crate(text) from public, anon;
 grant execute on function public.open_crate(text) to authenticated;
+
+-- ---------- Voting (menu VOTING button + a popup when there's a vote you haven't answered) ----------
+-- Players vote YES or NO (and can change it). Only the admin sees the totals (admin_poll_results()).
+-- Add a new vote by inserting a row into polls; set active = false to close one.
+create table if not exists public.polls (
+  id         text primary key,
+  title      text not null,
+  details    text,
+  sort       int not null default 0,
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.polls enable row level security;
+drop policy if exists "players read polls" on public.polls;
+create policy "players read polls" on public.polls for select to authenticated using (true);
+revoke all on public.polls from anon, authenticated;
+grant select on public.polls to authenticated;
+insert into public.polls (id, title, details, sort) values
+  ('gta_skins', 'GTA SKINS', 'SHOULD WE ADD GTA SKINS TO THE SHOP?', 1)
+on conflict (id) do nothing;
+
+create table if not exists public.poll_votes (
+  poll_id    text not null references public.polls(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  vote       boolean not null,  -- true = YES
+  created_at timestamptz not null default now(),
+  primary key (poll_id, user_id)
+);
+alter table public.poll_votes enable row level security;
+drop policy if exists "players read their votes" on public.poll_votes;
+create policy "players read their votes" on public.poll_votes for select to authenticated using (user_id = auth.uid());
+revoke all on public.poll_votes from anon, authenticated;
+grant select on public.poll_votes to authenticated;
+
+create or replace function public.cast_vote(pid text, yes boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if yes is null then raise exception 'PICK YES OR NO'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T VOTE'; end if;
+  if not exists (select 1 from polls where id = pid and active) then raise exception 'THAT VOTE IS CLOSED'; end if;
+  insert into poll_votes (poll_id, user_id, vote) values (pid, me, yes)
+  on conflict (poll_id, user_id) do update set vote = excluded.vote, created_at = now();
+end $$;
+revoke execute on function public.cast_vote(text, boolean) from public, anon;
+grant execute on function public.cast_vote(text, boolean) to authenticated;
+
+create or replace function public.admin_poll_results()
+returns table (id text, title text, active boolean, yes int, no int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return query
+    select p.id, p.title, p.active,
+           (select count(*)::int from poll_votes v where v.poll_id = p.id and v.vote),
+           (select count(*)::int from poll_votes v where v.poll_id = p.id and not v.vote)
+      from polls p order by p.sort, p.created_at;
+end $$;
+revoke execute on function public.admin_poll_results() from public, anon;
+grant execute on function public.admin_poll_results() to authenticated;
+
+-- ---------- Messages from the admin (sent from a suggestion in the admin panel) ----------
+-- One-way: the player gets a "MESSAGE FROM THE ADMIN" popup (right away if they're on the menu).
+create table if not exists public.admin_messages (
+  id            bigserial primary key,
+  user_id       uuid not null references public.profiles(id) on delete cascade,
+  suggestion_id bigint,
+  body          text not null check (char_length(body) between 1 and 500),
+  created_at    timestamptz not null default now(),
+  read_at       timestamptz
+);
+create index if not exists admin_messages_user on public.admin_messages (user_id, id desc);
+alter table public.admin_messages enable row level security;
+drop policy if exists "players read their admin messages" on public.admin_messages;
+create policy "players read their admin messages" on public.admin_messages
+  for select to authenticated using (user_id = auth.uid() or public._is_admin());
+revoke all on public.admin_messages from anon, authenticated;
+grant select on public.admin_messages to authenticated;
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables
+                      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'admin_messages') then
+    alter publication supabase_realtime add table public.admin_messages;
+  end if;
+end $$;
+
+create or replace function public.admin_message(uid uuid, msg text, sid bigint default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  msg := btrim(coalesce(msg, ''));
+  if char_length(msg) = 0 then raise exception 'TYPE A MESSAGE'; end if;
+  if char_length(msg) > 500 then raise exception 'MESSAGE TOO LONG (500 MAX)'; end if;
+  if not exists (select 1 from profiles where id = uid) then raise exception 'PLAYER NOT FOUND'; end if;
+  insert into admin_messages (user_id, suggestion_id, body) values (uid, sid, msg);
+end $$;
+create or replace function public.read_admin_messages()
+returns void language sql security definer set search_path = public as $$
+  update admin_messages set read_at = now() where user_id = auth.uid() and read_at is null;
+$$;
+revoke execute on function public.admin_message(uuid, text, bigint) from public, anon;
+revoke execute on function public.read_admin_messages() from public, anon;
+grant execute on function public.admin_message(uuid, text, bigint) to authenticated;
+grant execute on function public.read_admin_messages() to authenticated;

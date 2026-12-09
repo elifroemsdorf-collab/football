@@ -523,12 +523,13 @@ export function startMatch(root, opts) {
     last = now;
 
     if (isHost) {
-      const paused = online && (!opponentConnected || (now - lastHeard) > 4000);
+      const paused = (online && (!opponentConnected || (now - lastHeard) > 4000)) || (!!opts.tutorial && opts.tutorial.paused());
       if (!paused && !ended) {
         acc += dt;
         let first = true;
         while (acc >= STEP) {
           const myIntents = first ? input.drain() : [];
+          if (first && opts.tutorial) opts.tutorial.see(myIntents, input.keys, snap);
           const theirIntents = first ? guestIn.intents.splice(0) : [];
           const inp = { A: { keys: input.keys, intents: myIntents }, B: { keys: online ? guestIn.keys : {}, intents: theirIntents } };
           game.step(STEP, inp);
@@ -574,6 +575,7 @@ export function startMatch(root, opts) {
     updateKneelBtn(snap);
     updateFgBtn(snap);
     if (touchUI) touchUI.update();
+    if (opts.tutorial) opts.tutorial.update(snap);
     if (snap && snap.over) endGame(snap);
     requestAnimationFrame(frame);
   }
@@ -593,6 +595,7 @@ export function startMatch(root, opts) {
     if (touchUI) touchUI.destroy();
     input.destroy();
     if (chat) chat.destroy();
+    if (opts.tutorial) opts.tutorial.destroy();
     timers.forEach(clearInterval);
     timers = [];
     if (channel) sb.removeChannel(channel);

@@ -120,6 +120,14 @@ export function mountChat(host, opts) {
     if (!alive) return;
     if (error) { log.innerHTML = `<div class="chat-msg system">CHAT ISN'T SET UP YET. RE-RUN supabase/schema.sql.</div>`; return; }
     (data || []).reverse().forEach((m) => add(m));
+    // The chat rules, posted by the game itself (only on this screen, not saved)
+    if (opts.rules) {
+      const row = document.createElement('div');
+      row.className = 'chat-msg system rules';
+      row.dataset.id = String(lastId + 0.5);
+      row.innerHTML = `<span class="chat-body">${esc(opts.rules)}</span>`;
+      log.appendChild(row);
+    }
     log.scrollTop = log.scrollHeight;
   }
 

@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'tutorial-voting',
+    title: 'TUTORIAL + VOTING',
+    items: [
+      'NEW PLAYERS GET A TUTORIAL: A PRACTICE GAME VS THE EASY BOT THAT SHOWS EVERY CONTROL, THEN A TOUR OF THE MENU. REPLAY IT ANY TIME IN SETTINGS.',
+      'NEW VOTING BUTTON: VOTE YES OR NO ON WHAT COMES NEXT. FIRST UP: GTA SKINS!',
+      'CHAT NOW SHOWS THE RULES. BEGGING (FOR GOLD, ITEMS OR WINS) CAN NOW GET YOU WARNED OR BANNED TOO.',
+      'THE ADMIN CAN NOW MESSAGE YOU ABOUT YOUR SUGGESTION. IT SHOWS UP AS A POPUP.',
+    ],
+  },
+  {
     id: 'chat-flags',
     title: 'CHAT FLAGS',
     items: [
@@ -221,7 +231,7 @@ const markSeen = () => { try { localStorage.setItem(KEY, UPDATES[0].id); } catch
 export const hasNewUpdates = () => UPDATES.length > 0 && seenId() !== UPDATES[0].id;
 
 // Open the popup. Entries the player hasn't seen yet get a NEW tag.
-export function showUpdates() {
+export function showUpdates(onClose) {
   document.querySelector('.updates-pop')?.remove();
   const seen = seenId();
   const seenAt = UPDATES.findIndex((u) => u.id === seen);
@@ -240,7 +250,7 @@ export function showUpdates() {
       </div>
       <button class="btn ok">GOT IT</button>
     </div>`;
-  const close = () => { markSeen(); pop.remove(); document.removeEventListener('keydown', onKey); };
+  const close = () => { markSeen(); pop.remove(); document.removeEventListener('keydown', onKey); if (onClose) onClose(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   pop.addEventListener('click', (e) => { if (e.target === pop) close(); });
   pop.querySelector('.ok').onclick = close;

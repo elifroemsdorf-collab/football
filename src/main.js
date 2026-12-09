@@ -9,6 +9,7 @@ import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
+import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
@@ -77,9 +78,153 @@ function route() {
   menuScreen();
 }
 
+// ------------------------------------------------------------------ tutorial (src/tutorial.js)
+const tutorialPending = () => !!profile && !!tutorialStage(profile.id);
+// Welcome popup on the menu: START = practice game vs the Easy bot with a coach, then the menu tour
+function tutorialIntro() {
+  if (tutorialStage(profile.id) === 'menu') return startMenuTour();
+  if (document.querySelector('.tut-pop')) return;
+  const pop = document.createElement('div');
+  pop.className = 'duel-pop tut-pop';
+  pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true" aria-label="Tutorial">
+    <h2 class="duel-title">WELCOME, ${esc(String(profile.display_name).toUpperCase())}!</h2>
+    <p class="duel-text">LET'S LEARN HOW TO PLAY. FIRST A PRACTICE GAME VS THE EASY BOT THAT SHOWS YOU EVERY CONTROL, THEN A QUICK TOUR OF THE MENU.</p>
+    <div class="row"><button class="btn start">START TUTORIAL</button><button class="btn ghost skip">SKIP TUTORIAL</button></div>
+    <p class="dim small">YOU CAN REPLAY IT ANY TIME FROM SETTINGS.</p></div>`;
+  pop.querySelector('.start').onclick = () => { pop.remove(); playAI('easy', null, 'full', { tutorial: true }); };
+  pop.querySelector('.skip').onclick = () => { pop.remove(); setTutorialStage(profile.id, null); };
+  document.body.appendChild(pop);
+  pop.querySelector('.start').focus();
+}
+function startMenuTour() {
+  if (!app.querySelector('.menu') || document.querySelector('.tour')) return;
+  runMenuTour([
+    { title: 'WELCOME TO THE MENU!', text: "THIS IS WHERE EVERYTHING STARTS. LET'S GO THROUGH WHAT EVERY BUTTON DOES." },
+    { sel: '.menu .player-card', title: 'YOUR PLAYER CARD', text: 'YOUR NAME, TEAM COLOR, GOLD AND RANK.\nGOLD: +10 FOR EVERY ONLINE WIN. SPEND IT IN THE SHOP.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
+    { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED ONLINE GAME VS ANOTHER PLAYER. WIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS.\nNOBODY AROUND? YOU CAN PLAY THE COMPUTER: EASY IS PRACTICE, MEDIUM GIVES 5 GOLD + A PASS WIN, HARD COUNTS LIKE A RANKED GAME." },
+    { sel: '.menu .ot-btn', title: 'OT SHOWDOWN', text: 'A QUICK GAME THAT IS ONLY OVERTIME: BOTH TEAMS GET THE BALL CLOSE TO THE END ZONE, THEN THE NEXT SCORE WINS. SAME REWARDS AS PLAY.' },
+    { sel: '.menu .challenge-btn', title: 'PLAY A FRIEND', text: "TYPE YOUR FRIEND'S USERNAME (OR CLICK THEIR NAME IN THE ONLINE LIST) TO SEND A DUEL. THEY GET A POPUP AND HAVE 30 SECONDS TO SAY YES.\nDUELS GIVE RANKED REWARDS, UP TO 3 WINS A DAY AGAINST THE SAME PLAYER. PLAYERS WHO ARE IN A GAME CAN'T BE CHALLENGED." },
+    { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. CLICK A NAME TO CHALLENGE THEM. "IN GAME" MEANS THEY\'RE BUSY PLAYING (ONLINE OR VS A BOT).' },
+    { sel: '.menu [data-go=shop]', title: 'SHOP', text: 'SPEND GOLD ON SKINS, BALLS, CAPES, SETS AND CRATES. CRATES GIVE A RANDOM ITEM: COMMON, RARE OR LEGENDARY.' },
+    { sel: '.menu [data-go=inventory]', title: 'INVENTORY', text: 'PUT ON WHAT YOU OWN: SKINS, HELMET COLOR, BALLS, CAPES AND UPGRADES. A RED DOT MEANS SOMETHING NEW TO EQUIP OR UPGRADE.' },
+    { sel: '.menu [data-go=updates]', title: 'UPDATES', text: "WHAT'S NEW IN THE GAME. IT POPS UP BY ITSELF AFTER EVERY UPDATE." },
+    { sel: '.menu [data-go=settings]', title: 'SETTINGS', text: 'CHANGE THE NAME SHOWN IN GAMES, OR REPLAY THIS TUTORIAL.' },
+    { sel: '.menu [data-go=suggest]', title: 'SUGGESTIONS', text: 'SEND YOUR IDEAS TO THE ADMIN. THE ADMIN MIGHT MESSAGE YOU BACK: IT SHOWS UP AS A POPUP.' },
+    { sel: '.menu [data-go=vote]', title: 'VOTING', text: 'VOTE YES OR NO ON WHAT COMES TO THE GAME NEXT, LIKE NEW SKINS. NEW VOTES ALSO POP UP WHEN YOU OPEN THE GAME.' },
+    { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT (US CENTRAL), WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
+    { sel: '.menu .xpass', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
+    { sel: '.menu .leaderboard', title: 'GLOBAL TOP 10', text: 'THE HIGHEST RANKS IN THE GAME. #1 GETS A GOLD CROWN, #2 AN ALL-SILVER SKIN AND #3 AN ALL-BRONZE SKIN, FOR AS LONG AS THEY HOLD THE SPOT.' },
+    { sel: '.menu .chat', title: 'GLOBAL CHAT', text: "TALK TO EVERYONE. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU." },
+    { sel: '.menu .fs-menu', title: 'FULLSCREEN', text: 'HIDES THE BROWSER BARS SO THE GAME FILLS YOUR SCREEN.' },
+    { sel: '.menu .logout-btn', title: 'LOG OUT', text: 'SIGNS YOU OUT. YOUR RANK, GOLD AND ITEMS ARE SAVED TO YOUR ACCOUNT.' },
+    { title: "YOU'RE ALL SET!", text: "THAT'S EVERYTHING. PRESS PLAY TO FIND A GAME, OR CHALLENGE A FRIEND. GOOD LUCK CLIMBING THE LEADERBOARD!" },
+  ], { onDone: () => setTutorialStage(profile.id, null) });
+}
+
+// ------------------------------------------------------------------ voting
+// Open votes with my answer (mine = true / false / null). Totals are admin-only.
+async function openPolls() {
+  const [{ data: polls, error }, { data: votes }] = await Promise.all([
+    sb.from('polls').select('*').eq('active', true).order('sort'),
+    sb.from('poll_votes').select('poll_id, vote').eq('user_id', profile.id),
+  ]);
+  if (error) throw error;
+  const mine = new Map((votes || []).map((v) => [v.poll_id, v.vote]));
+  return (polls || []).map((p) => ({ ...p, mine: mine.has(p.id) ? mine.get(p.id) : null }));
+}
+async function castVote(id, yes) {
+  const { error } = await sb.rpc('cast_vote', { pid: id, yes });
+  return error ? (/cast_vote/.test(error.message) ? 'RE-RUN supabase/schema.sql TO VOTE' : error.message.toUpperCase()) : null;
+}
+async function votingScreen() {
+  setScreen(`<div class="screen center"><div class="card voting">
+    <h2>VOTING</h2>
+    <p class="dim small">HELP DECIDE WHAT COMES TO THE GAME NEXT. YOU CAN CHANGE YOUR VOTE ANY TIME.</p>
+    <div class="polls"><p class="dim small">LOADING...</p></div>
+    <div class="row"><button class="btn ghost back">BACK</button></div></div></div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+  const box = app.querySelector('.polls');
+  if (!configured) { box.innerHTML = '<p class="dim small">VOTING NEEDS ONLINE MODE.</p>'; return; }
+  const render = async () => {
+    let polls;
+    try { polls = await openPolls(); } catch (e) { box.innerHTML = `<p class="err">${esc(/polls/.test(e.message) ? 'RE-RUN supabase/schema.sql TO ADD VOTING' : e.message.toUpperCase())}</p>`; return; }
+    if (!box.isConnected) return;
+    if (!polls.length) { box.innerHTML = '<p class="dim small">NOTHING TO VOTE ON RIGHT NOW. CHECK BACK SOON!</p>'; return; }
+    box.innerHTML = polls.map((p, i) => `<div class="poll" data-i="${i}">
+      <h3>${esc(p.title)}</h3>${p.details ? `<p class="small">${esc(p.details)}</p>` : ''}
+      <div class="row vote-btns">
+        <button class="btn vote-yes ${p.mine === true ? 'picked' : ''}">YES</button>
+        <button class="btn vote-no ${p.mine === false ? 'picked' : ''}">NO</button>
+      </div>
+      <p class="small poll-mine">${p.mine == null ? 'YOU HAVEN\'T VOTED YET.' : `YOU VOTED ${p.mine ? 'YES' : 'NO'}.`}</p>
+      <p class="err small"></p></div>`).join('');
+    box.querySelectorAll('.poll').forEach((el) => {
+      const p = polls[+el.dataset.i];
+      const vote = async (yes) => { const e = await castVote(p.id, yes); if (e) el.querySelector('.err').textContent = e; else render(); };
+      el.querySelector('.vote-yes').onclick = () => vote(true);
+      el.querySelector('.vote-no').onclick = () => vote(false);
+    });
+  };
+  render();
+}
+// After the update log: a popup for each open vote you haven't answered (X = ask again next time)
+let votesAskedThisVisit = false;
+async function votePopups() {
+  if (votesAskedThisVisit) return;
+  votesAskedThisVisit = true;
+  let polls = [];
+  try { polls = (await openPolls()).filter((p) => p.mine == null); } catch (_) { return; }
+  for (const p of polls) {
+    if (!app.querySelector('.menu')) return;
+    await new Promise((done) => {
+      const pop = document.createElement('div');
+      pop.className = 'duel-pop vote-pop';
+      pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true" aria-label="New vote">
+        <button class="pop-x" type="button" aria-label="Close">×</button>
+        <p class="dim small">NEW VOTE!</p>
+        <h2 class="duel-title">${esc(p.title)}</h2>
+        ${p.details ? `<p class="duel-text">${esc(p.details)}</p>` : ''}
+        <div class="row vote-btns"><button class="btn vote-yes">YES</button><button class="btn vote-no">NO</button></div>
+        <p class="err small"></p></div>`;
+      const close = () => { pop.remove(); done(); };
+      const vote = async (yes) => {
+        const e = await castVote(p.id, yes);
+        if (e) { pop.querySelector('.err').textContent = e; return; }
+        pop.querySelector('.duel-card').innerHTML = `<h2 class="duel-title">THANKS FOR VOTING!</h2><p class="duel-text">YOU VOTED ${yes ? 'YES' : 'NO'}. YOU CAN CHANGE IT IN VOTING.</p>`;
+        app.querySelector('.menu [data-go=vote] .new-dot')?.remove();
+        setTimeout(close, 1400);
+      };
+      pop.querySelector('.pop-x').onclick = close;
+      pop.querySelector('.vote-yes').onclick = () => vote(true);
+      pop.querySelector('.vote-no').onclick = () => vote(false);
+      document.body.appendChild(pop);
+    });
+  }
+}
+// Messages the admin sent you (from your suggestion)
+async function adminMessagesPopup() {
+  if (!configured || !profile || document.querySelector('.admin-msg-pop')) return;
+  const { data } = await sb.from('admin_messages').select('*').eq('user_id', profile.id).is('read_at', null).order('id');
+  if (!data || !data.length) return;
+  await new Promise((done) => {
+    const pop = document.createElement('div');
+    pop.className = 'duel-pop admin-msg-pop';
+    pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true" aria-label="Message from the admin">
+      <h2 class="duel-title">MESSAGE${data.length > 1 ? 'S' : ''} FROM THE ADMIN</h2>
+      ${data.map((m) => `<p class="mod-note">${esc(m.body)}</p>`).join('')}
+      <p class="dim small">ABOUT YOUR SUGGESTION. THANKS FOR HELPING MAKE THE GAME BETTER!</p>
+      <button class="btn ok">OK</button></div>`;
+    pop.querySelector('.ok').onclick = () => { sb.rpc('read_admin_messages').then(() => {}, () => {}); pop.remove(); done(); };
+    document.body.appendChild(pop);
+  });
+}
+
+// Posted by the game at the top of global chat and at the start of every game chat
+const CHAT_RULES = 'RULES: NO SPAMMING, BAD WORDS, BEGGING (FOR GOLD, ITEMS OR WINS), BEING MEAN OR CHEATING. BREAKING THEM CAN GET YOU WARNED (MUTED) OR BANNED BY THE ADMIN.';
+
 // ------------------------------------------------------------------ warn / ban reasons
 // The admin picks a reason (and can add a message); the player sees "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING".
-const MOD_REASONS = ['SPAMMING', 'INAPPROPRIATE LANGUAGE', 'BEING MEAN', 'CHEATING', 'OTHER'];
+const MOD_REASONS = ['SPAMMING', 'INAPPROPRIATE LANGUAGE', 'BEGGING', 'BEING MEAN', 'CHEATING', 'OTHER'];
 const modDur = (m) => (m % 1440 === 0 ? `${m / 1440} DAY${m === 1440 ? '' : 'S'}`
   : m % 60 === 0 ? `${m / 60} HOUR${m === 60 ? '' : 'S'}` : `${m} MINUTE${m === 1 ? '' : 'S'}`);
 function noticeText(n) {
@@ -210,6 +355,7 @@ function authScreen() {
         const { data, error } = await sb.auth.signUp({ email: usernameToEmail(u), password: p, options: { data: { username: u } } });
         if (error) throw error;
         if (!data.session) throw new Error('ACCOUNT CREATED, BUT "CONFIRM EMAIL" IS ON IN SUPABASE. TURN IT OFF (SEE README), THEN LOG IN.');
+        setTutorialStage(data.user.id, 'start'); // new account: the tutorial starts on the menu
         await loadProfile(data.user.id);
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email: usernameToEmail(u), password: p });
@@ -275,6 +421,7 @@ async function menuScreen() {
             <button class="btn small menu-tile t-upd" data-go="updates">UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
             <button class="btn small menu-tile" data-go="settings">SETTINGS</button>
             <button class="btn small menu-tile" data-go="suggest">SUGGESTIONS</button>
+            <button class="btn small menu-tile t-vote" data-go="vote">VOTING</button>
             ${isAdmin() ? '<button class="btn small menu-tile alt" data-go="admin">ADMIN</button>' : ''}
           </div>
           ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
@@ -315,7 +462,7 @@ async function menuScreen() {
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
-      sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile,
+      sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, me: () => profile,
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
@@ -338,17 +485,38 @@ async function menuScreen() {
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
   const upBtn = app.querySelector('[data-go=updates]');
-  const openUpdates = () => { showUpdates(); upBtn.querySelector('.new-dot')?.remove(); };
-  upBtn.onclick = openUpdates;
-  // Show what's new once, the first time the menu opens after an update
-  if (hasNewUpdates() && !document.querySelector('.duel-pop')) openUpdates();
+  const openUpdates = (onClose) => { showUpdates(onClose); upBtn.querySelector('.new-dot')?.remove(); };
+  upBtn.onclick = () => openUpdates();
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
+  app.querySelector('[data-go=vote]').onclick = votingScreen;
+  // New players get the tutorial first (it covers everything the popups would). Otherwise popups,
+  // one after another: what's new (once per update), votes you haven't answered (each time you
+  // open the game), messages from the admin, then why you were warned
+  if (tutorialPending()) tutorialIntro();
+  else (async () => {
+    if (hasNewUpdates() && !document.querySelector('.duel-pop')) await new Promise((res) => openUpdates(res));
+    if (!configured || !app.querySelector('.menu')) return;
+    await votePopups();
+    await adminMessagesPopup();
+    showMuteNotice();
+  })();
+  if (configured) {
+    openPolls().then((ps) => {
+      const vb = app.querySelector('.menu [data-go=vote]');
+      if (ps.some((p) => p.mine == null) && vb && !vb.querySelector('.new-dot')) vb.insertAdjacentHTML('beforeend', '<i class="new-dot" title="A vote you haven\'t answered"></i>');
+    }, () => {});
+    // A message from the admin while you're on the menu pops up right away
+    const inbox = sb.channel(`admin-msg-${profile.id}-${Math.random().toString(36).slice(2, 7)}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_messages', filter: `user_id=eq.${profile.id}` }, () => adminMessagesPopup())
+      .subscribe();
+    const prev = current;
+    current = () => { prev && prev(); sb.removeChannel(inbox); };
+  }
   const admin = app.querySelector('[data-go=admin]');
   if (admin) admin.onclick = () => go('/admin');
   const lo = app.querySelector('[data-go=logout]');
   if (lo) lo.onclick = logOut;
   if (configured) renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); });
-  if (configured) showMuteNotice();
   if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.innerHTML = `ADMIN <i class="flag-count">${data}</i>`; }, () => {});
 }
 
@@ -568,9 +736,11 @@ function settingsScreen() {
           <button class="btn save">SAVE</button>
           <button class="btn ghost back">BACK</button>
         </div>
+        <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
     </div>`);
   app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelector('.replay-tut').onclick = () => { setTutorialStage(profile.id, 'start'); menuScreen(); };
   app.querySelector('.save').onclick = async () => {
     const name = app.querySelector('[name=n]').value.trim();
     const err = app.querySelector('.err');
@@ -1248,6 +1418,7 @@ async function adminScreen(tab = 'players') {
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
       <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">FLAGS</button>
+      <button class="btn small ${tab === 'votes' ? 'alt' : 'ghost'}" data-tab="votes">VOTES</button>
     </div>
     <div class="admin-body"></div>
   </div>`);
@@ -1260,7 +1431,27 @@ async function adminScreen(tab = 'players') {
   if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `FLAGS <i class="flag-count">${data}</i>`; }, () => {});
   if (tab === 'live') return adminLive(body);
   if (tab === 'flags') return adminFlags(body);
+  if (tab === 'votes') return adminVotes(body);
   return adminSuggestions(body);
+}
+
+// Vote totals (only the admin can see them). New votes: insert a row into the polls table.
+async function adminVotes(body) {
+  body.innerHTML = '<p class="dim">LOADING...</p>';
+  const { data, error } = await sb.rpc('admin_poll_results');
+  if (!body.isConnected) return;
+  if (error) { body.innerHTML = `<p class="err">${esc(/admin_poll_results/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE VOTES' : error.message.toUpperCase())}</p>`; return; }
+  if (!data.length) { body.innerHTML = '<p class="dim">NO VOTES YET.</p>'; return; }
+  body.innerHTML = `<div class="flags-head row"><p class="dim small">ONLY YOU CAN SEE THESE TOTALS. TO ADD A VOTE, ADD A ROW TO THE polls TABLE IN SUPABASE.</p>
+    <button class="btn small ghost refresh">REFRESH</button></div>` + data.map((p) => {
+    const total = p.yes + p.no, pct = total ? Math.round((p.yes / total) * 100) : 0;
+    return `<div class="prow vote-result">
+      <div><b>${esc(p.title)}</b> ${p.active ? '<span class="ok">OPEN</span>' : '<span class="dim">CLOSED</span>'}</div>
+      <div class="vote-bar" title="${pct}% YES"><i style="width:${pct}%"></i></div>
+      <div class="small"><span class="vote-y">YES ${p.yes}</span> · <span class="vote-n">NO ${p.no}</span> · ${total} VOTE${total === 1 ? '' : 'S'}${total ? ` · ${pct}% YES` : ''}</div>
+    </div>`;
+  }).join('');
+  body.querySelector('.refresh').onclick = () => adminVotes(body);
 }
 
 // Players flagged by the chat: bad words (with what they really typed) or spam (10+ messages in 30 seconds).
@@ -1535,15 +1726,34 @@ function adminPlayers(body) {
 
 async function adminSuggestions(list) {
   list.innerHTML = '<p class="dim">LOADING...</p>';
-  const { data, error } = await sb.from('suggestions').select('id, body, created_at, profiles(username, display_name)').order('created_at', { ascending: false });
+  const { data, error } = await sb.from('suggestions').select('id, body, created_at, user_id, profiles(username, display_name)').order('created_at', { ascending: false });
   if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
   if (!data.length) { list.innerHTML = '<p class="dim">NO SUGGESTIONS YET.</p>'; return; }
+  // Messages already sent about each suggestion
+  const { data: sent } = await sb.from('admin_messages').select('suggestion_id, body, created_at, read_at').in('suggestion_id', data.map((s) => s.id)).order('id');
+  const sentFor = (id) => (sent || []).filter((m) => m.suggestion_id === id);
   list.innerHTML = data.map((s) => `
-    <div class="sugg" data-id="${s.id}">
+    <div class="sugg" data-id="${s.id}" data-uid="${s.user_id || ''}">
       <div class="meta">${esc(s.profiles?.username || 'deleted user')} · ${new Date(s.created_at).toLocaleString()}</div>
       <div class="body">${esc(s.body)}</div>
+      <div class="sent-msgs">${sentFor(s.id).map((m) => `<p class="mod-note">YOU: ${esc(m.body)} <span class="dim small">${m.read_at ? '· READ' : '· NOT READ YET'}</span></p>`).join('')}</div>
+      ${s.user_id ? `<div class="sugg-reply">
+        <textarea class="pm" maxlength="500" rows="2" placeholder="PRIVATE MESSAGE TO ${esc(s.profiles?.username || 'THIS PLAYER')}"></textarea>
+        <button class="btn small send-pm">SEND MESSAGE</button><span class="small pm-msg"></span></div>` : ''}
       <button class="btn small ghost del">DELETE</button>
     </div>`).join('');
+  list.querySelectorAll('.send-pm').forEach((b) => b.addEventListener('click', async () => {
+    const row = b.closest('.sugg');
+    const box = row.querySelector('.pm'), note = row.querySelector('.pm-msg');
+    const text = box.value.trim();
+    if (!text) { note.className = 'small pm-msg err'; note.textContent = 'TYPE A MESSAGE'; return; }
+    b.disabled = true;
+    const { error: e } = await sb.rpc('admin_message', { uid: row.dataset.uid, msg: text, sid: Number(row.dataset.id) });
+    b.disabled = false;
+    if (e) { note.className = 'small pm-msg err'; note.textContent = /admin_message/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SEND MESSAGES' : e.message.toUpperCase(); return; }
+    row.querySelector('.sent-msgs').insertAdjacentHTML('beforeend', `<p class="mod-note">YOU: ${esc(text)} <span class="dim small">· NOT READ YET</span></p>`);
+    box.value = ''; note.className = 'small pm-msg ok'; note.textContent = 'SENT! THEY\'LL SEE IT AS A POPUP.';
+  }));
   list.querySelectorAll('.del').forEach((b) => b.addEventListener('click', async () => {
     const row = b.closest('.sugg');
     const { error: e } = await sb.from('suggestions').delete().eq('id', row.dataset.id);
@@ -1619,7 +1829,7 @@ async function joinMatch(matchId) {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked',
-    chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
+    chat: { sb, channel: matchId, title: 'GAME CHAT', rules: CHAT_RULES, me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
     onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
   // No duel popups during an online game; others see you as "IN GAME"
@@ -1680,7 +1890,7 @@ function aiPickScreen(mode = 'full') {
   }));
 }
 
-async function playAI(level = 'easy', gid = null, mode = 'full') {
+async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = false } = {}) {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
@@ -1692,8 +1902,20 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
   const bot = configured ? { level, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
   if (bot) setMyStatus('game', { bot });
   const leftBot = () => { if (bot) setMyStatus('menu'); };
+  // Tutorial: a coach card teaches every control. Leaving the game any way goes to the menu tour.
+  let coach = null;
+  if (tutorial) {
+    setTutorialStage(profile.id, 'menu');
+    const leave = () => { if (current) current(); current = null; menuScreen(); };
+    coach = createCoach({
+      touch: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
+      onSkip: () => { setTutorialStage(profile.id, null); leave(); },
+      onMenuTour: leave,
+    });
+  }
   const h = startMatch(root, {
     mode: 'ai',
+    tutorial: coach,
     watchChannel: bot && bot.ch,
     onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
     showdown: mode === 'ot',
@@ -1703,10 +1925,11 @@ async function playAI(level = 'easy', gid = null, mode = 'full') {
     me: meTeam,
     opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
-    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
+    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); menuScreen(); },
   });
   current = () => { h.cleanup(); leftBot(); };
+  if (coach) coach.mount(root.querySelector('.stage'));
   window.__match = h; // handy for debugging in the console
 }
 
