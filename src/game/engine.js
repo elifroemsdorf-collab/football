@@ -84,9 +84,10 @@ export const WEATHER_ORDER = ['clear', 'rain', 'snow', 'wind', 'fog'];
 // react = AI coverage reaction, click = AI clicks per second in ball battles,
 // brk = chance your runner breaks an AI tackle, kick = AI kicking accuracy bonus.
 export const AI_LEVELS = {
-  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3 },
-  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0 },
-  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12 },
+  // dive = diving tackles per second when close, jump = chance to leap for a pass, smart = follows the go-for-2 chart
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85 },
+  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12, dive: 2.6, jump: 0.95, smart: 1 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
@@ -507,6 +508,7 @@ export class Game {
     if (dHuman) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
     if (!oHuman) this.aiOffense(dt);
     if (this.phase !== 'live') return;
+    if (!oHuman || !dHuman) this.aiDiveJump(dt, !oHuman, !dHuman);
 
     const P = this.players;
     const b = this.ball;
@@ -947,6 +949,7 @@ export class Game {
     this.sprinting = { A: false, B: false };
     const carrier = P[b.c];
     if (!this.isAI(D)) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
+    if (this.isAI(O)) this.aiTackleDive(dt, P[b.c], 0, 7, -1);
 
     let diveDown = false;
     for (let i = 0; i < P.length; i++) {
@@ -1046,6 +1049,59 @@ export class Game {
     } else if (!this.ret && this.ctrlDef >= 0) {
       this.startDive(P[this.ctrlDef], keys, -1, carrier);
     }
+  }
+
+  // ---------------------------------------------------------------- the computer dives and jumps
+  // Same moves a human gets with E: leap for a pass coming down over its head, diving tackles,
+  // and the ball carrier diving forward for a first down or the end zone.
+  aiDiveJump(dt, aiO, aiD) {
+    const P = this.players, b = this.ball, lv = this.lv;
+    if (b.st === 'air') {
+      const left = (b.T || 0) - b.ft; // time until the ball comes down
+      const who = [...(aiO && !this.ret ? [1, 2, 3] : []), ...(aiD ? [7, 8, 9, 10, 11, 12, 13] : [])];
+      for (const i of who) {
+        const p = P[i];
+        if (p.jumped || p.stun > 0 || p.dive > 0 || left > 0.45 || left < 0) continue;
+        if (Math.hypot(p.x - b.tx, p.y - b.ty) > 2.2) continue;
+        p.jumped = true; // one try per play: it either leaps now or not at all
+        if (Math.random() < lv.jump) p.jump = 0.6;
+      }
+      return;
+    }
+    if (b.st !== 'held') return;
+    const carrier = P[b.c];
+    const qbHolding = b.c === 0 && carrier.x <= this.lineX + 0.2;
+    if (aiD) this.aiTackleDive(dt, carrier, 7, 14, -1);
+    // The computer's runner dives for the marker or the goal line when a tackle is coming anyway
+    if (aiO && !qbHolding && !carrier.dove && carrier.stun <= 0 && !(carrier.fallT > 0)) {
+      const goal = 110, first = this.conv ? goal : Math.min(goal, this.los + this.toGo + 10);
+      const short = first - carrier.x;
+      if (short > 0 && short < 3.6) {
+        let close = false;
+        for (let j = 7; j < 14; j++) { const d = P[j]; if (d.eng < 0 && d.stun <= 0 && dist(d, carrier) < 1.6) close = true; }
+        if (close && Math.random() < lv.jump) this.startDive(carrier, {}, 1);
+        else if (close) carrier.dove = true; // it decided to keep running
+      }
+    }
+  }
+
+  // The computer's closest free tackler (players j0..j1-1) dives at the carrier when it's 1.7-3 yards away
+  aiTackleDive(dt, carrier, j0, j1, fwd) {
+    if (!carrier || carrier.dive > 0) return;
+    const P = this.players;
+    let best = null, bd = 1e9;
+    for (let j = j0; j < j1; j++) {
+      const d = P[j];
+      if (d.dove || d.dive > 0 || d.stun > 0 || d.eng >= 0 || d.blk > 0 || d.fallT > 0) continue;
+      const dd = dist(d, carrier);
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    if (!best || bd < 1.7 || bd > 3) return;
+    if (Math.random() > this.lv.dive * dt) return;
+    // aim where the carrier will be a moment from now
+    const lead = 0.22;
+    const tgt = { x: carrier.x + carrier.vx * lead, y: carrier.y + carrier.vy * lead };
+    this.startDive(best, {}, fwd, tgt);
   }
 
   startDive(p, keys, fwd, toward = null) {
@@ -1768,11 +1824,16 @@ export class Game {
 
   // ---------------------------------------------------------------- tries + kickoffs
   aiConvert(side) {
-    // Go for 2 late in the game when 2 points matter (down 2, 5 or 10; up 1 or 5), otherwise kick
-    const diff = this.score[side] - this.score[this.other(side)];
-    if (this.half >= 3) return diff === -2 ? 'two' : 'kick'; // overtime: tie it up with the kick, or go for 2 if 2 are needed
-    if (this.half === 2 && this.clock < 120 && [-2, -5, -10, 1, 5].includes(diff)) return 'two';
-    return Math.random() < 0.08 ? 'two' : 'kick';
+    const diff = this.score[side] - this.score[this.other(side)]; // already counts the touchdown
+    // Down by 2 (like after the other team scored a touchdown AND a 2-point try): always go for 2 to tie it
+    if (diff === -2) return 'two';
+    if (this.half >= 3) return 'kick'; // overtime: tie it up with the kick
+    // The 2-point chart: down 5, 9, 10 or 13, up 1, 5 or 12. Easier computers don't always follow it.
+    const chart = [-5, -9, -10, -13, 1, 5, 12].includes(diff);
+    const late = this.half === 2;
+    if (chart && (late || diff < 0) && Math.random() < this.lv.smart) return 'two';
+    // Otherwise it usually kicks, but now and then it gambles
+    return Math.random() < (late ? 0.04 : 0.08) ? 'two' : 'kick';
   }
 
   startTwoPoint(side) {

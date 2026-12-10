@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'smarter-cpu',
+    title: 'A SMARTER COMPUTER',
+    items: [
+      'THE COMPUTER NOW JUMPS FOR PASSES AND DIVES TOO: DIVING TACKLES, AND ITS RUNNER DIVES FOR THE FIRST DOWN OR THE END ZONE.',
+      'IT IS SMARTER ABOUT GOING FOR 2. IF YOU GO UP BY A TOUCHDOWN AND 2, IT WILL ALWAYS GO FOR 2 TO CATCH UP AFTER IT SCORES.',
+      'LATE IN GAMES IT GOES FOR 2 WHEN THE SCORE SAYS IT SHOULD, AND SOMETIMES IT JUST GAMBLES.',
+    ],
+  },
+  {
     id: 'weather-chaos',
     title: 'WEATHER CHAOS!',
     items: [
