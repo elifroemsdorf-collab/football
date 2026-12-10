@@ -564,6 +564,13 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .boost-next { text-align: center; margin-top: 4px; }
 @keyframes boostPulse { 50% { box-shadow: 0 0 14px #ffb300; } }
 
+/* Buddies shop section */
+.buddies-sec { margin-top: 14px; padding: 10px; border: 2px solid #36dccb; background: linear-gradient(180deg, rgba(61,143,227,0.2), rgba(199,105,228,0.14)); }
+.buddies-title { margin: 0 0 4px; text-align: center; color: #bff6ff; text-shadow: 2px 2px 0 #1d63a8; letter-spacing: 2px; }
+.buddies-sub { text-align: center; margin: 0 0 6px; }
+.buddy-pack { margin-top: 8px; }
+.pack-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 2px; }
+
 /* Super heroes shop section */
 .heroes-sec { margin-top: 14px; padding: 10px; border: 2px solid #b3121f; background: linear-gradient(180deg, rgba(179,18,31,0.18), rgba(31,79,191,0.12)); }
 .heroes-title { margin: 0 0 6px; text-align: center; color: #ffe14d; text-shadow: 2px 2px 0 #b3121f; letter-spacing: 2px; }

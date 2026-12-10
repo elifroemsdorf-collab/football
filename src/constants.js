@@ -84,10 +84,24 @@ export const HERO = {
   sk_camo: { name: 'CAMO', hex: '#5b6b3a', helmet: '#5b6b3a', main: '#5b6b3a', alt: '#3a4524', trim: '#8a7a4a', eye: '#111111', pants: '#4a5730', style: true },
   sk_chrome: { name: 'GOLD CHROME', hex: '#d4af38', helmet: '#d4af38', main: '#d4af38', alt: '#fff3b0', trim: '#9c7a17', eye: '#3a2a00', pants: '#b8941f', style: true },
   sk_zebra: { name: 'ZEBRA', hex: '#f4f4f2', helmet: '#f4f4f2', main: '#f4f4f2', alt: '#111111', trim: '#111111', eye: '#111111', pants: '#dcdcdc', style: true },
+  // Buddies (shop, 50 gold each or all 5 for 200): jelly-blob bodies instead of a player.
+  // main = top color, mid (optional) = middle, alt = bottom, fx = the specks/bubbles color.
+  bd_water: { name: 'WATER BUDDY', hex: '#2fb5d7', helmet: '#2fb5d7', main: '#3d8fe3', alt: '#36dccb', trim: '#1d63a8', eye: '#111111', fx: '#2aa9dc', buddy: true },
+  bd_gold: { name: 'GOLDEN BUDDY', hex: '#e6b519', helmet: '#e6b519', main: '#ffe36a', alt: '#d39a0c', trim: '#9c6f05', eye: '#111111', fx: '#f2c53a', buddy: true },
+  bd_quack: { name: 'QUACK WATER BUDDY', hex: '#9b6df1', helmet: '#9b6df1', main: '#7e86f5', alt: '#c769e4', trim: '#5a3fb8', eye: '#111111', fx: '#b072f0', buddy: true },
+  bd_gummy: { name: 'GUMMY WATER BUDDY', hex: '#ee5b73', helmet: '#ee5b73', main: '#f7956d', mid: '#ea4f70', alt: '#5fd34b', trim: '#b8384f', eye: '#111111', fx: '#f07aa0', buddy: true },
+  bd_galaxy: { name: 'GALAXY WATER BUDDY', hex: '#3b2b9b', helmet: '#3b2b9b', main: '#3a2fa6', alt: '#5a1f8e', trim: '#1c1450', eye: '#111111', fx: '#7d5cf0', buddy: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
 export const HERO_PRICE = 50;
+// Super heroes are out of the shop for now (owners keep them). Set to true, plus
+// _heroes_on_sale() in supabase/schema.sql, to bring them back.
+export const HEROES_ON_SALE = false;
+export const BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy'];
+export const BUDDY_PRICE = 50;
+export const BUDDY_PACK_PRICE = 200;
+export const isBuddy = (name) => !!(HERO[name] && HERO[name].buddy);
 for (const k of Object.keys(HERO)) JERSEY_COLORS[k] = HERO[k].hex;
 export const isHero = (name) => !!HERO[name];
 const HERO_BY_HEX = Object.fromEntries(Object.keys(HERO).map((k) => [HERO[k].hex, { key: k, ...HERO[k] }]));

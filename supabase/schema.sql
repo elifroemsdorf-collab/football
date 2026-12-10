@@ -842,6 +842,13 @@ $$;
 create or replace function public._hero_skins() returns text[] language sql immutable as $$
   select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc']
 $$;
+-- Super heroes on sale? false = taken out of the shop for now. Change to true (and HEROES_ON_SALE
+-- in src/constants.js) to bring them back.
+create or replace function public._heroes_on_sale() returns boolean language sql immutable as $$ select false $$;
+-- Buddies: jelly-blob costumes, 50 gold each or all 5 in the Buddy pack ('pack_buddy', 200 gold).
+create or replace function public._buddy_skins() returns text[] language sql immutable as $$
+  select array['bd_water','bd_gold','bd_quack','bd_gummy','bd_galaxy']
+$$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:
 -- 3 common, 2 rare, 1 legendary (see open_crate()).
@@ -873,6 +880,7 @@ alter table public.profiles drop constraint if exists profiles_jersey_color_chec
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch','santa')
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
+  or jersey_color = any (public._buddy_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
@@ -924,7 +932,7 @@ declare owns_it boolean;
 begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
-          or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins()))
+          or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -934,7 +942,7 @@ begin
   end if;
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
-     or new.jersey_color = any (_style_skins()) then
+     or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -963,7 +971,7 @@ create trigger check_skins before update of jersey_color, helmet_color, ball_ski
 -- always 70 gold). Returns your new gold.
 create or replace function public.buy_item(item_id text)
 returns int language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); price int; have int; left_gold int; missing int; hero text; hball text; sset text;
+declare me uuid := auth.uid(); price int; have int; left_gold int; missing int; hero text; hball text; sset text; bpack boolean := false;
 begin
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
@@ -985,6 +993,17 @@ begin
       raise exception 'YOU ALREADY OWN THAT WHOLE SET';
     end if;
     price := 80;                               -- always 80, even if you own part of it
+  elsif item_id = any (_buddy_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 50;
+  elsif item_id = 'pack_buddy' then
+    -- All 5 Buddies for 200; if you already have some, you only pay 50 for each one you're missing (max 200)
+    select 5 - count(*) into missing from owned_items where user_id = me and item = any (_buddy_skins());
+    if missing = 0 then raise exception 'YOU ALREADY OWN EVERY BUDDY'; end if;
+    price := least(200, missing * 50);
+    bpack := true;
+  elsif not _heroes_on_sale() and (item_id = any (_hero_skins()) or item_id = any (_hero_balls()) or item_id like 'pack\_hero\_%') then
+    raise exception 'SUPER HEROES AREN''T SOLD RIGHT NOW';   -- owners keep theirs
   elsif item_id = any (_hero_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
@@ -1008,6 +1027,9 @@ begin
       values (me, 'sk_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
   elsif hero is not null then
     insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
+  elsif bpack then
+    insert into owned_items (user_id, item, source)
+      select me, b, 'buddy_pack' from unnest(_buddy_skins()) as b on conflict do nothing;
   else
     insert into owned_items (user_id, item, source) values (me, item_id, 'single');
   end if;
@@ -1044,7 +1066,17 @@ begin
     select 'pack_' || h.s,
            (select count(*) from owned_items o where o.item = 'ball_' || substr(h.s, 6) and o.source = 'pack')::int, 0,
            (select count(*) from owned_items o where o.item = 'ball_' || substr(h.s, 6) and o.source = 'pack')::int
-      from unnest(_hero_skins()) as h(s);
+      from unnest(_hero_skins()) as h(s)
+    union all
+    select b.s,
+           (select count(*) from owned_items o where o.item = b.s)::int,
+           (select count(*) from owned_items o where o.item = b.s and o.source = 'single')::int,
+           (select count(*) from owned_items o where o.item = b.s and o.source = 'buddy_pack')::int
+      from unnest(_buddy_skins()) as b(s)
+    union all
+    select 'pack_buddy'::text,
+           (select count(distinct o.user_id) from owned_items o where o.source = 'buddy_pack')::int, 0,
+           (select count(distinct o.user_id) from owned_items o where o.source = 'buddy_pack')::int;
 end $$;
 revoke execute on function public.shop_stats() from public, anon;
 grant execute on function public.shop_stats() to authenticated;
@@ -1356,7 +1388,7 @@ grant execute on function public.open_present(int) to authenticated;
 -- ============================================================
 -- Admin: give any item in the game to any player (yourself included), even exclusive ones
 create or replace function public._all_items() returns text[] language sql immutable as $$
-  select _neon_skins() || _hero_skins() || _hero_balls()
+  select _neon_skins() || _hero_skins() || _hero_balls() || _buddy_skins()
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()

@@ -651,6 +651,8 @@ export class Renderer {
       ctx.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    const bud = heroFor(color);
+    if (bud && bud.buddy) return this.buddyPose(sx, sy, facing, moving, t, stunned, pose, vx, bud);
     if (pose === 1) {
       // Diving: stretched out flat, a little off the ground, arms reaching ahead
       const dir = vx < -0.1 ? -1 : vx > 0.1 ? 1 : facing;
@@ -712,6 +714,124 @@ export class Renderer {
     }
     if (metal) this.metalShine(sx, sy, metal, moving ? step / 2 : 0);
     if (this.crown) drawCrown(ctx, sx, sy - 29);
+  }
+
+  // Buddies (shop): a squishy jelly blob instead of a player. Diving and lying down turn the whole
+  // blob on its side; otherwise it waddles on stubby legs with bubbles floating off the top.
+  buddyPose(sx, sy, facing, moving, t, stunned, pose, vx, b) {
+    const ctx = this.x;
+    if (pose === 1 || stunned) {
+      const dir = pose === 1 ? (vx < -0.1 ? -1 : vx > 0.1 ? 1 : facing) : facing;
+      ctx.save();
+      ctx.translate(sx - dir * 12, sy - (pose === 1 ? 9 : 2));
+      ctx.rotate(dir * Math.PI / 2);
+      this.drawBuddy(0, 0, dir, false, t, b, !stunned);
+      ctx.restore();
+      return;
+    }
+    if (pose === 2) sy -= 12; // jumping
+    if (this.cape) drawCapeSide(ctx, sx, sy + 3, facing, moving || this.capeWind, (this.time || 0) + t * 0.3, capeKind(this.cape));
+    this.drawBuddy(sx, sy, facing, moving, t, b, true);
+    if (this.crown) drawCrown(ctx, sx, sy - 25);
+  }
+
+  drawBuddy(sx, sy, facing, moving, t, b, bubbles) {
+    const ctx = this.x, time = this.time || 0, k = b.key.slice(3);
+    const f = facing > 0 ? 1 : -1;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, h); };
+    const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 1 : -1) : 0;
+    const bob = moving ? Math.abs(step) : 0;              // body hops a little while walking
+    const top = -24 + bob, bot = -5 + bob;                // body rows (inclusive top, exclusive bottom)
+    const h = bot - top;
+    // stubby legs
+    px(-6, -5 + Math.max(0, step), 4, 5 - Math.max(0, step), b.trim);
+    px(2, -5 + Math.max(0, -step), 4, 5 - Math.max(0, -step), b.trim);
+    px(-5, -5 + Math.max(0, step), 2, 4 - Math.max(0, step), b.alt);
+    px(3, -5 + Math.max(0, -step), 2, 4 - Math.max(0, -step), b.alt);
+    // stubby arms (they flap while walking)
+    const arm = moving ? step : Math.round(Math.sin(time * 2 + sx) * 0.6);
+    px(-10, top + 9 - arm, 3, 3, b.trim); px(-9, top + 10 - arm, 2, 1, b.mid || b.main);
+    px(7, top + 9 + arm, 3, 3, b.trim); px(7, top + 10 + arm, 2, 1, b.mid || b.main);
+    // outline, then the body as a top-to-bottom color fade with rounded corners
+    px(-7, top - 1, 14, 1, b.trim); px(-8, top, 1, h, b.trim); px(7, top, 1, h, b.trim); px(-7, bot, 14, 1, b.trim);
+    const mix = (a, c, u) => {
+      const p = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+      const A = p(a), C = p(c);
+      return `rgb(${A.map((v, i) => Math.round(v + (C[i] - v) * u)).join(',')})`;
+    };
+    for (let r = 0; r < h; r++) {
+      const u = r / (h - 1);
+      const col = b.mid ? (u < 0.5 ? mix(b.main, b.mid, u * 2) : mix(b.mid, b.alt, (u - 0.5) * 2)) : mix(b.main, b.alt, u);
+      const inset = r === 0 || r === h - 1 ? 1 : 0;
+      px(-7 + inset, top + r, 14 - inset * 2, 1, col);
+    }
+    px(-7, top, 1, 1, b.trim); px(6, top, 1, 1, b.trim); px(-7, bot - 1, 1, 1, b.trim); px(6, bot - 1, 1, 1, b.trim);
+    // the little squished bump on top, where the bubbles come out
+    px(f > 0 ? 0 : -4, top - 2, 4, 1, b.trim); px(f > 0 ? 1 : -3, top - 3, 2, 1, b.trim); px(f > 0 ? 1 : -3, top - 2, 2, 1, b.main);
+    // pattern for each Buddy
+    const tw = (i) => Math.sin(time * 5 + i * 2.1 + sx * 0.05) > 0.2;
+    const inBody = (x, y) => x >= -7 && x < 7 && y >= top && y < bot;
+    const dots = (list, c) => { for (const [x, y] of list) if (inBody(x, top + y)) px(x, top + y, 1, 1, c); };
+    ctx.save();
+    if (k === 'water') {
+      ctx.globalAlpha = 0.8;
+      [[-5, 3], [3, 2], [-2, 12], [4, 14], [-4, 16], [1, 9]].forEach(([x, y], i) => { if (tw(i)) px(x, top + y, 1, 1, '#ffffff'); });
+    } else if (k === 'gold') {
+      [[-4, 3], [4, 13]].forEach(([x, y], i) => {
+        if (!tw(i * 3)) return;
+        ctx.globalAlpha = 0.9; px(x, top + y - 1, 1, 3, '#fffbe0'); px(x - 1, top + y, 3, 1, '#fffbe0');
+      });
+      ctx.globalAlpha = 0.6; dots([[2, 3], [-3, 14], [5, 8]], '#fff3a8');
+    } else if (k === 'quack') {
+      // cracked crystal: lighter and darker facets split by bright lines
+      ctx.globalAlpha = 0.45;
+      px(-6, top + 1, 5, 5, '#b9c4ff'); px(1, top + 7, 5, 6, '#e08cf2'); px(-6, top + 12, 4, 6, '#6b5be0'); px(2, top + 1, 4, 4, '#8f7bf0');
+      ctx.globalAlpha = 0.85;
+      dots([[-1, 1], [-1, 2], [0, 3], [0, 4], [1, 5], [-6, 7], [-5, 7], [-4, 8], [-3, 8], [-2, 9], [-1, 10], [0, 11], [1, 12],
+        [2, 13], [3, 13], [4, 13], [5, 12], [-2, 14], [-2, 15], [-1, 16], [-1, 17], [5, 6], [4, 6], [3, 7]], '#efe6ff');
+      [[-4, 2], [3, 10]].forEach(([x, y], i) => { if (tw(i)) px(x, top + y, 1, 1, '#ffffff'); });
+    } else if (k === 'gummy') {
+      // sugar-coated: lots of tiny white specks
+      ctx.globalAlpha = 0.55;
+      dots([[-5, 1], [-2, 2], [2, 1], [5, 3], [-6, 5], [-1, 6], [4, 6], [-4, 9], [1, 9], [5, 10], [-6, 12], [-2, 12], [3, 13],
+        [-4, 15], [0, 15], [5, 16], [-6, 17], [2, 17]], '#ffffff');
+    } else if (k === 'galaxy') {
+      ctx.globalAlpha = 0.5;
+      px(-6, top + 4, 5, 3, '#ff4fd8'); px(-5, top + 5, 6, 1, '#ff4fd8');
+      px(1, top + 11, 5, 3, '#36c9e8'); px(-3, top + 14, 4, 2, '#c03ad0');
+      ctx.globalAlpha = 1;
+      [[-5, 1], [3, 2], [5, 6], [-2, 9], [4, 15], [-5, 13], [0, 17], [-1, 3], [2, 11]].forEach(([x, y], i) => {
+        px(x, top + y, 1, 1, tw(i) ? '#ffffff' : '#9d8cff');
+      });
+    }
+    // shine down the left side so it looks like jelly
+    ctx.globalAlpha = 0.35; px(-6, top + 1, 1, h - 4, '#ffffff'); px(-5, top + 1, 3, 1, '#ffffff');
+    ctx.restore();
+    // face: big shiny eyes that look where it's going, and a tiny mouth
+    const ex = f > 0 ? 0 : -1;
+    for (const x of [-5 + ex, 1 + ex]) {
+      px(x, top + 6, 4, 3, b.eye); px(x + 1, top + 5, 2, 5, b.eye);          // round eye
+      px(x + 1, top + 6, 1, 1, '#ffffff');                                    // big shine
+      px(x + 2, top + 8, 1, 1, 'rgba(255,255,255,0.6)');                      // little shine
+    }
+    px(-1 + ex, top + 12, 3, 1, b.eye);
+    // a little star on the belly
+    ctx.save(); ctx.globalAlpha = 0.55;
+    px(-1, top + 14, 1, 3, '#ffffff'); px(-2, top + 15, 3, 1, '#ffffff');
+    ctx.restore();
+    // bubbles floating off the top
+    if (bubbles) {
+      for (let i = 0; i < 5; i++) {
+        const ph = (time * 0.6 + i / 5 + (sx % 7) * 0.05) % 1;
+        const bx = (f > 0 ? 1 : -3) + Math.round(Math.sin(ph * 5 + i * 1.7) * 2) + (i % 2 ? 2 : -1);
+        const by = top - 5 - Math.round(ph * 10);
+        const sz = i % 2 === 0 ? 3 : 2;                     // round-ish bubbles, 2 or 3 pixels
+        ctx.save(); ctx.globalAlpha = Math.min(1, 1.6 * (1 - ph));
+        if (sz === 3) { px(bx, by + 1, 3, 1, b.fx); px(bx + 1, by, 1, 3, b.fx); } else px(bx, by, 2, 2, b.fx);
+        px(bx + (sz === 3 ? 1 : 0), by + (sz === 3 ? 1 : 0), 1, 1, 'rgba(255,255,255,0.8)');
+        ctx.restore();
+      }
+    }
   }
 
   // Silver / bronze skin: polished highlights plus a shine that sweeps across every few seconds

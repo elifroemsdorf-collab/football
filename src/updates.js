@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'buddies',
+    title: 'MEET THE BUDDIES',
+    items: [
+      'NEW IN THE SHOP: BUDDIES! PLAY AS A SQUISHY JELLY BUDDY WITH BIG SHINY EYES AND BUBBLES FLOATING OFF THE TOP.',
+      'WATER BUDDY, GOLDEN BUDDY, QUACK WATER BUDDY, GUMMY WATER BUDDY AND GALAXY WATER BUDDY. 50 GOLD EACH, OR ALL 5 IN THE BUDDY PACK FOR 200.',
+      'THE SUPER HEROES ARE TAKING A BREAK FROM THE SHOP. IF YOU ALREADY OWN ONE, YOU KEEP IT.',
+    ],
+  },
+  {
     id: 'mobile-no-zoom',
     title: 'PHONE FIXES',
     items: [
