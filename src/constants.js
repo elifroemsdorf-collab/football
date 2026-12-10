@@ -91,6 +91,9 @@ export const HERO = {
   bd_quack: { name: 'QUACK WATER BUDDY', hex: '#9b6df1', helmet: '#9b6df1', main: '#7e86f5', alt: '#c769e4', trim: '#5a3fb8', eye: '#111111', fx: '#b072f0', buddy: true },
   bd_gummy: { name: 'GUMMY WATER BUDDY', hex: '#ee5b73', helmet: '#ee5b73', main: '#f7956d', mid: '#ea4f70', alt: '#5fd34b', trim: '#b8384f', eye: '#111111', fx: '#f07aa0', buddy: true },
   bd_galaxy: { name: 'GALAXY WATER BUDDY', hex: '#3b2b9b', helmet: '#3b2b9b', main: '#3a2fa6', alt: '#5a1f8e', trim: '#1c1450', eye: '#111111', fx: '#7d5cf0', buddy: true },
+  // Sunset City (shop, 50 gold each): original beach-town characters
+  sn_boss: { name: 'BEACH BOSS', hex: '#1fb3a5', helmet: '#2a1a10', main: '#1fb3a5', alt: '#ff6fa3', trim: '#2a1a10', eye: '#111111', pants: '#f2efe6', sunset: true },
+  sn_queen: { name: 'SUNSET QUEEN', hex: '#ff7f45', helmet: '#5a2418', main: '#ff9a3d', alt: '#ff4f8b', trim: '#5a2418', eye: '#111111', pants: '#5b2a86', sunset: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
@@ -98,6 +101,8 @@ export const HERO_PRICE = 50;
 // Super heroes are out of the shop for now (owners keep them). Set to true, plus
 // _heroes_on_sale() in supabase/schema.sql, to bring them back.
 export const HEROES_ON_SALE = false;
+export const SUNSET_ORDER = ['sn_boss', 'sn_queen'];
+export const SUNSET_PRICE = 50;
 export const BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy'];
 export const BUDDY_PRICE = 50;
 export const BUDDY_PACK_PRICE = 200;

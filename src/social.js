@@ -91,6 +91,7 @@ export function showChallengePopup(c, seconds, { onYes, onNo }) {
     <div class="duel-card">
       <div class="duel-title">⚔ DUEL ⚔</div>
       <p class="duel-text"><b>${esc(c.from_name)}</b> CHALLENGED YOU TO A DUEL</p>
+      <p class="duel-mode m-${c.mode || 'full'}">${{ full: 'FULL GAME', ot: 'OT SHOWDOWN', chaos: 'WEATHER CHAOS' }[c.mode] || 'FULL GAME'}</p>
       <p class="dim small">RANKED REWARDS IF YOU WIN</p>
       <div class="duel-timer"><i></i></div>
       <p class="err duel-err"></p>

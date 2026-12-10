@@ -120,15 +120,29 @@ export function mountChat(host, opts) {
     if (!alive) return;
     if (error) { log.innerHTML = `<div class="chat-msg system">CHAT ISN'T SET UP YET. RE-RUN supabase/schema.sql.</div>`; return; }
     (data || []).reverse().forEach((m) => add(m));
-    // The chat rules, posted by the game itself (only on this screen, not saved)
-    if (opts.rules) {
-      const row = document.createElement('div');
-      row.className = 'chat-msg system rules';
-      row.dataset.id = String(lastId + 0.5);
-      row.innerHTML = `<span class="chat-body">${esc(opts.rules)}</span>`;
-      log.appendChild(row);
-    }
+    postRules();
     log.scrollTop = log.scrollHeight;
+  }
+
+  // The chat rules, posted by the game itself (only on this screen, not saved)
+  function postRules() {
+    if (!opts.rules || !alive) return;
+    const row = document.createElement('div');
+    row.className = 'chat-msg system rules';
+    row.dataset.id = String(lastId + 0.5);
+    row.innerHTML = `<span class="chat-body">${esc(opts.rules)}</span>`;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    log.appendChild(row);
+    while (log.children.length > HISTORY) log.firstChild.remove();
+    if (nearBottom) log.scrollTop = log.scrollHeight;
+  }
+  // opts.rulesEvery (ms): post the rules again on the clock (e.g. every 5 minutes at :00, :05, :10...),
+  // so everyone online sees them at the same moment
+  let rulesTimer = null;
+  if (opts.rules && opts.rulesEvery) {
+    const every = opts.rulesEvery;
+    const next = () => { rulesTimer = setTimeout(() => { postRules(); next(); }, every - (Date.now() % every) + 50); };
+    next();
   }
 
   async function poll() {
@@ -201,7 +215,7 @@ export function mountChat(host, opts) {
     refreshMute,
     destroy() {
       alive = false;
-      clearInterval(pollTimer); clearInterval(muteTimer); clearTimeout(noteTimer);
+      clearInterval(pollTimer); clearInterval(muteTimer); clearTimeout(noteTimer); clearTimeout(rulesTimer);
       window.removeEventListener('keydown', onKey);
       sb.removeChannel(rt);
       el.remove();

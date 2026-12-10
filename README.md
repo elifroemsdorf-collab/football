@@ -48,7 +48,13 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 The numbers live in `WEATHER` in `src/game/engine.js`.
 
-**Play the computer:** PLAY → after 10 seconds without an opponent the queue asks if you want to play the computer (offline mode goes straight there). Pick a difficulty:
+**Weather Chaos:** a game mode (menu button next to OT SHOWDOWN) that plays a normal game but spins a giant wheel of 52 weathers (tornado, blizzard, hail, sandstorm, heat wave, rainbow, and so on). Each has its own look and a mix of effects (speed, fumbles, throw accuracy, kick green zone, wind and gusts). They live in `src/game/weather.js`.
+
+**Fumble vote:** after the weather, both players vote 2% (normal), 1% (half) or no fumbles. Same pick = that one, different picks = a coin flip between them, no vote = 2%.
+
+**Game modes in challenges:** the challenge screen has a FULL GAME / OT SHOWDOWN / WEATHER CHAOS picker. The popup shows the mode, and the online list shows the mode of players who are in a game.
+
+**Play the computer:** PLAY → after 5 seconds without an opponent the queue asks if you want to play the computer (offline mode goes straight there). Pick a difficulty:
 
 | Level | The computer | Rewards |
 |---|---|---|

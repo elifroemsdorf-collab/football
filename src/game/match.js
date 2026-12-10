@@ -1,5 +1,7 @@
 // Runs one game: local vs AI, or online (host simulates, guest mirrors).
-import { Game, WEATHER, WEATHER_ORDER, WHEEL_TIME, WX_VOTE_TIME } from './engine.js';
+import { drawQuarter } from './quarter.js';
+import { Game, WEATHER, WEATHER_ORDER, CHAOS_ORDER, WHEEL_TIME, WX_VOTE_TIME, FUM_VOTE_TIME } from './engine.js';
+import { wxInfo } from './weather.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { resolveColors, formatRank } from '../constants.js';
@@ -19,6 +21,14 @@ const WEATHER_INFO = {
   wind: 'PASSES AND KICKS DRIFT WITH THE WIND. SMALLER GREEN ZONE ON KICKS.',
   fog: 'THICK FOG: YOU CAN ONLY SEE THE FIELD CLOSE TO THE BALL.',
 };
+const infoOf = (k) => WEATHER_INFO[k] || wxInfo(WEATHER[k]);
+// Weather Chaos wheel: each kind of weather has its own color
+const chaosColor = (k) => {
+  const w = WEATHER[k] || {}, fx = w.fx || {};
+  return fx.bolt || fx.tornado || fx.rumble ? '#8e44ff' : fx.snow || fx.frost ? '#dfeaff' : fx.hail ? '#b9e3ff' : fx.rain ? '#3b7ddd'
+    : fx.dust || fx.streak ? '#4fb98f' : fx.fog ? '#8f98a3' : fx.shimmer ? '#ff7a2f' : fx.rainbow ? '#ff5fa2' : '#f6c445';
+};
+const MODE_TAG = { ot: 'OT SHOWDOWN · ', chaos: 'WEATHER CHAOS · ' };
 const WHEEL_COLORS = { clear: '#f6c445', rain: '#3b7ddd', snow: '#dfeaff', wind: '#4fb98f', fog: '#8f98a3' };
 const LEVEL_TAG = { easy: 'VS AI · EASY · PRACTICE, NO REWARDS', medium: 'VS AI · MEDIUM · WIN = 5 GOLD + PASS WIN', hard: 'VS AI · HARD · RANKED REWARDS' };
 
@@ -32,7 +42,10 @@ export function startMatch(root, opts) {
   const aiRanked = !!aiGid && level === 'hard';           // quitting a hard game = a loss
   // Bot games: the admin can watch on this realtime channel (we only stream while they're watching)
   const watchName = !online && sb && opts.watchChannel ? opts.watchChannel : null;
-  const showdown = online ? opts.kind === 'showdown' : !!opts.showdown; // OT Showdown: overtime only
+  // Game mode: 'full', 'ot' = OT Showdown (overtime only), 'chaos' = Weather Chaos (the big weather wheel)
+  const gameMode = opts.gameMode || (online ? (opts.kind === 'showdown' ? 'ot' : 'full') : opts.showdown ? 'ot' : 'full');
+  const showdown = gameMode === 'ot';
+  const chaos = gameMode === 'chaos';
   const isHost = !online || opts.isHost;
   const me = opts.me, opp = opts.opp;
   const mySide = isHost ? 'A' : 'B';
@@ -57,7 +70,7 @@ export function startMatch(root, opts) {
         <div class="watching hidden">ADMIN WATCHING</div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${showdown ? 'OT SHOWDOWN · ' : ''}${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           <button class="btn small quit">QUIT</button>
@@ -150,7 +163,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown });
+    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown, chaos });
     snap = game.snapshot();
   }
 
@@ -329,6 +342,33 @@ export function startMatch(root, opts) {
     const name = (side) => esc(s.t[side].name);
     switch (s.ph) {
       case 'weather': {
+        if (s.ch) {
+          // Weather Chaos: ~50 weathers are too many slices for a wheel, so the names roll like a slot machine
+          if (overlayKey !== 'chaoswheel') wheelStart = performance.now() / 1000 - (s.pt || 0);
+          setOverlay('chaoswheel', `<div class="panel wheel-panel chaos-wheel"><h2>WEATHER CHAOS</h2>
+            <div class="chaos-reel"><span class="cw-prev"></span><b class="cw-name"></b><span class="cw-next"></span></div>
+            <p class="wheel-result hi">SPINNING...</p><p class="dim small wheel-info">&nbsp;</p></div>`);
+          const n = CHAOS_ORDER.length, target = Math.max(0, CHAOS_ORDER.indexOf(s.wx));
+          const u = Math.min(1, (performance.now() / 1000 - wheelStart) / (WHEEL_TIME - 1.1));
+          const pos = Math.floor((n * 3 + target) * (1 - Math.pow(1 - u, 3)));
+          const at = (d) => CHAOS_ORDER[(((pos - (n * 3 + target) + target + d) % n) + n) % n];
+          const nm = overlay.querySelector('.cw-name');
+          if (nm && nm.dataset.k !== at(0)) {
+            nm.dataset.k = at(0);
+            nm.textContent = WEATHER[at(0)].name;
+            nm.style.color = chaosColor(at(0));
+            overlay.querySelector('.cw-prev').textContent = WEATHER[at(-1)].name;
+            overlay.querySelector('.cw-next').textContent = WEATHER[at(1)].name;
+          }
+          if (u >= 1 && !overlay.querySelector('.wheel-result.done')) {
+            const r = overlay.querySelector('.wheel-result');
+            r.textContent = `${WEATHER[s.wx].name}!`;
+            r.classList.add('done');
+            overlay.querySelector('.chaos-reel').classList.add('stopped');
+            overlay.querySelector('.wheel-info').textContent = infoOf(s.wx);
+          }
+          return;
+        }
         if (overlayKey !== 'wheel') wheelStart = performance.now() / 1000 - (s.pt || 0);
         setOverlay('wheel', `<div class="panel wheel-panel"><h2>WEATHER WHEEL</h2>
           <div class="wheel-box"><div class="wheel-pointer"></div>
@@ -348,7 +388,7 @@ export function startMatch(root, opts) {
           const r = overlay.querySelector('.wheel-result');
           r.textContent = `${WEATHER[s.wx].name}!`;
           r.classList.add('done');
-          overlay.querySelector('.wheel-info').textContent = WEATHER_INFO[s.wx] || '';
+          overlay.querySelector('.wheel-info').textContent = infoOf(s.wx);
         }
         return;
       }
@@ -356,7 +396,7 @@ export function startMatch(root, opts) {
         // Both players must agree to switch the weather to clear
         const them = mySide === 'A' ? 'B' : 'A';
         setOverlay('wxvote', `<div class="panel wx-vote"><h2>${WEATHER[s.wx].name}</h2>
-          <p class="small">${esc(WEATHER_INFO[s.wx] || '')}</p>
+          <p class="small">${esc(infoOf(s.wx))}</p>
           <p class="hi">CHANGE IT TO ${WEATHER.clear.name}?</p>
           <p class="dim small">BOTH PLAYERS HAVE TO SAY YES. ONE NO (OR NO VOTE) KEEPS THE WEATHER.</p>
           <div class="row"><button class="btn" data-v="yes">YES, MAKE IT ${WEATHER.clear.name}</button><button class="btn alt" data-v="no">NO, KEEP ${WEATHER[s.wx].name}</button></div>
@@ -366,6 +406,22 @@ export function startMatch(root, opts) {
         if (st && s.wv) {
           const left = Math.max(0, Math.ceil(WX_VOTE_TIME - (s.pt || 0)));
           st.textContent = `YOU: ${s.wv[mySide] ? 'VOTED' : 'NOT YET'} · ${s.t[them].name.toUpperCase()}: ${s.wv[them] ? 'VOTED' : 'NOT YET'} · ${left}s`;
+        }
+        return;
+      }
+      case 'fum_vote': {
+        // Both players pick how often fumbles happen this game
+        const them = mySide === 'A' ? 'B' : 'A';
+        setOverlay('fumvote', `<div class="panel fum-vote"><h2>FUMBLES</h2>
+          <p class="small">HOW OFTEN SHOULD THE BALL GET KNOCKED LOOSE ON A TACKLE THIS GAME?</p>
+          <div class="row fum-picks"><button class="btn" data-v="2">2%<span class="tiny">NORMAL</span></button><button class="btn" data-v="1">1%<span class="tiny">HALF</span></button><button class="btn alt" data-v="0">NONE<span class="tiny">0%</span></button></div>
+          <p class="dim small">SAME PICK = THAT ONE. DIFFERENT PICKS = A COIN FLIP BETWEEN THEM. NO VOTE = 2%.</p>
+          <p class="small fum-status">&nbsp;</p></div>`,
+        (el) => intentBtn(el, 'button', { type: 'fumvote' }));
+        const st = overlay.querySelector('.fum-status');
+        if (st && s.fv) {
+          const left = Math.max(0, Math.ceil(FUM_VOTE_TIME - (s.pt || 0)));
+          st.textContent = `YOU: ${s.fv[mySide] ? 'VOTED' : 'NOT YET'} · ${s.t[them].name.toUpperCase()}: ${s.fv[them] ? 'VOTED' : 'NOT YET'} · ${left}s`;
         }
         return;
       }
@@ -387,10 +443,17 @@ export function startMatch(root, opts) {
         const flipping = s.pt < 1.4;
         const key = flipping ? 'flip' : 'flipped';
         const face = flipping ? '' : s.toss.result.toUpperCase();
-        return setOverlay(key, `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2>
-          <div class="coin ${flipping ? 'spin' : ''}">${flipping ? '?' : face[0]}</div>
+        setOverlay(key, `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2>
+          <canvas class="quarter ${flipping ? 'spin' : ''}" width="96" height="96" aria-label="${flipping ? 'Coin flipping' : face}"></canvas>
           <p>${name(s.toss.caller)} CALLED ${s.toss.call.toUpperCase()}</p>
           ${flipping ? '<p>&nbsp;</p>' : `<p class="hi">IT'S ${face}! ${s.toss.winner === mySide ? 'YOU WIN' : name(s.toss.winner) + ' WINS'} THE TOSS</p>`}</div>`);
+        {
+          // The quarter: flips between heads and tails while it spins, then lands on the result
+          const q = overlay.querySelector('.quarter');
+          const show = flipping ? (Math.floor((s.pt || 0) / 0.125) % 2 ? 'tails' : 'heads') : s.toss.result;
+          if (q && q.dataset.face !== show) { q.dataset.face = show; drawQuarter(q, show); }
+        }
+        return;
       }
       case 'toss_choose':
         if (s.toss.winner === mySide) {
@@ -538,7 +601,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();

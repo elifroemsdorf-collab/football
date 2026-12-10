@@ -169,10 +169,10 @@ create table if not exists public.match_queue (
   joined_at  timestamptz not null default now(),
   last_seen  timestamptz not null default now()
 );
--- 'full' = a whole game (PLAY), 'ot' = OT Showdown. Players only get paired with the same mode.
+-- 'full' = a whole game (PLAY), 'ot' = OT Showdown, 'chaos' = Weather Chaos. Players only get paired with the same mode.
 alter table public.match_queue add column if not exists mode text not null default 'full';
 alter table public.match_queue drop constraint if exists match_queue_mode_valid;
-alter table public.match_queue add constraint match_queue_mode_valid check (mode in ('full','ot'));
+alter table public.match_queue add constraint match_queue_mode_valid check (mode in ('full','ot','chaos'));
 alter table public.match_queue enable row level security;
 revoke all on public.match_queue from anon, authenticated;  -- only reachable through functions
 
@@ -198,6 +198,11 @@ alter table public.matches add column if not exists rank_lost numeric;
 alter table public.matches add column if not exists kind text not null default 'ranked';
 alter table public.matches drop constraint if exists matches_kind_valid;
 alter table public.matches add constraint matches_kind_valid check (kind in ('ranked','challenge','showdown'));
+-- The game mode: 'full' game, 'ot' = OT Showdown (overtime only), 'chaos' = Weather Chaos (the big weather wheel)
+alter table public.matches add column if not exists mode text not null default 'full';
+alter table public.matches drop constraint if exists matches_mode_valid;
+alter table public.matches add constraint matches_mode_valid check (mode in ('full','ot','chaos'));
+update public.matches set mode = 'ot' where kind = 'showdown' and mode <> 'ot';
 -- false when a challenge win gave no rank/gold (daily limit against the same player)
 alter table public.matches add column if not exists rewarded boolean not null default true;
 alter table public.matches add column if not exists boost int not null default 1;  -- 2 = settled during a 2x weekend
@@ -268,13 +273,13 @@ $$;
 revoke execute on function public._result(uuid) from public, anon, authenticated;
 
 -- Called repeatedly while a player waits in the queue. Returns a match id once paired.
--- qmode 'full' = PLAY (a whole game), 'ot' = OT Showdown.
+-- qmode 'full' = PLAY (a whole game), 'ot' = OT Showdown, 'chaos' = Weather Chaos.
 drop function if exists public.find_match();
 create or replace function public.find_match(qmode text default 'full')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); other uuid; mid uuid; mkind text;
 begin
-  if qmode is null or qmode not in ('full', 'ot') then raise exception 'BAD MODE'; end if;
+  if qmode is null or qmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
   mkind := case when qmode = 'ot' then 'showdown' else 'ranked' end;
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
@@ -283,7 +288,7 @@ begin
 
   -- Did someone already pair with me?
   select id into mid from matches
-   where status = 'active' and kind = mkind and created_at > now() - interval '60 seconds'
+   where status = 'active' and kind = mkind and mode = qmode and created_at > now() - interval '60 seconds'
      and ((p1 = me and not p1_joined) or (p2 = me and not p2_joined))
    order by created_at desc limit 1;
   if mid is not null then
@@ -304,7 +309,7 @@ begin
   if other is null then return null; end if;
 
   -- The player who waited longest is p1: the host who calls the coin toss.
-  insert into matches (p1, p2, p1_joined, p2_joined, kind) values (other, me, false, true, mkind)
+  insert into matches (p1, p2, p1_joined, p2_joined, kind, mode) values (other, me, false, true, mkind, qmode)
     returning id into mid;
   delete from match_queue where user_id in (me, other);
   return mid;
@@ -387,6 +392,10 @@ create table if not exists public.challenges (
   match_id    uuid references public.matches(id) on delete set null,
   created_at  timestamptz not null default now()
 );
+-- The game mode the challenger picked ('full', 'ot' or 'chaos'). The popup shows it.
+alter table public.challenges add column if not exists mode text not null default 'full';
+alter table public.challenges drop constraint if exists challenges_mode_valid;
+alter table public.challenges add constraint challenges_mode_valid check (mode in ('full','ot','chaos'));
 create index if not exists challenges_to_idx on public.challenges (to_id, created_at desc);
 create index if not exists challenges_from_idx on public.challenges (from_id, created_at desc);
 alter table public.challenges enable row level security;
@@ -411,12 +420,14 @@ create or replace function public._in_game(uid uuid) returns boolean language sq
 $$;
 revoke execute on function public._in_game(uuid) from public, anon, authenticated;
 
--- Send a challenge by username (or display name). Returns the challenge id.
-create or replace function public.send_challenge(target text)
+-- Send a challenge by username (or display name) in a game mode. Returns the challenge id.
+drop function if exists public.send_challenge(text);
+create or replace function public.send_challenge(target text, gmode text default 'full')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); mine profiles; them profiles; cid uuid;
 begin
   if me is null then raise exception 'not signed in'; end if;
+  if gmode is null or gmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
   select * into mine from profiles where id = me;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T CHALLENGE'; end if;
   target := btrim(coalesce(target, ''));
@@ -433,8 +444,8 @@ begin
   end if;
   -- One challenge at a time: sending a new one cancels your old one
   update challenges set status = 'cancelled' where from_id = me and status = 'pending';
-  insert into challenges (from_id, to_id, from_name, to_name)
-    values (me, them.id, mine.username, them.username) returning id into cid;
+  insert into challenges (from_id, to_id, from_name, to_name, mode)
+    values (me, them.id, mine.username, them.username, gmode) returning id into cid;
   delete from challenges where created_at < now() - interval '1 day';
   return cid;
 end $$;
@@ -457,7 +468,7 @@ begin
   end if;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T PLAY'; end if;
   if _is_banned(c.from_id) then raise exception 'THAT PLAYER CAN''T PLAY RIGHT NOW'; end if;
-  insert into matches (p1, p2, p1_joined, p2_joined, kind) values (c.from_id, me, true, true, 'challenge')
+  insert into matches (p1, p2, p1_joined, p2_joined, kind, mode) values (c.from_id, me, true, true, 'challenge', c.mode)
     returning id into mid;
   update challenges set status = 'accepted', match_id = mid where id = cid;
   -- Neither player should get paired by the PLAY queue now
@@ -471,10 +482,10 @@ returns void language sql security definer set search_path = public as $$
   update challenges set status = 'cancelled' where id = cid and from_id = auth.uid() and status = 'pending';
 $$;
 
-revoke execute on function public.send_challenge(text) from public, anon;
+revoke execute on function public.send_challenge(text, text) from public, anon;
 revoke execute on function public.respond_challenge(uuid, boolean) from public, anon;
 revoke execute on function public.cancel_challenge(uuid) from public, anon;
-grant execute on function public.send_challenge(text) to authenticated;
+grant execute on function public.send_challenge(text, text) to authenticated;
 grant execute on function public.respond_challenge(uuid, boolean) to authenticated;
 grant execute on function public.cancel_challenge(uuid) to authenticated;
 
@@ -849,6 +860,10 @@ create or replace function public._heroes_on_sale() returns boolean language sql
 create or replace function public._buddy_skins() returns text[] language sql immutable as $$
   select array['bd_water','bd_gold','bd_quack','bd_gummy','bd_galaxy']
 $$;
+-- Sunset City: original beach-town characters, 50 gold each
+create or replace function public._sunset_skins() returns text[] language sql immutable as $$
+  select array['sn_boss','sn_queen']
+$$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:
 -- 3 common, 2 rare, 1 legendary (see open_crate()).
@@ -880,7 +895,7 @@ alter table public.profiles drop constraint if exists profiles_jersey_color_chec
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch','santa')
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
-  or jersey_color = any (public._buddy_skins())
+  or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
@@ -932,7 +947,7 @@ declare owns_it boolean;
 begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
-          or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins()))
+          or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -942,7 +957,7 @@ begin
   end if;
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
-     or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) then
+     or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -994,6 +1009,9 @@ begin
     end if;
     price := 80;                               -- always 80, even if you own part of it
   elsif item_id = any (_buddy_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 50;
+  elsif item_id = any (_sunset_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
   elsif item_id = 'pack_buddy' then
@@ -1072,7 +1090,7 @@ begin
            (select count(*) from owned_items o where o.item = b.s)::int,
            (select count(*) from owned_items o where o.item = b.s and o.source = 'single')::int,
            (select count(*) from owned_items o where o.item = b.s and o.source = 'buddy_pack')::int
-      from unnest(_buddy_skins()) as b(s)
+      from unnest(_buddy_skins() || _sunset_skins()) as b(s)
     union all
     select 'pack_buddy'::text,
            (select count(distinct o.user_id) from owned_items o where o.source = 'buddy_pack')::int, 0,
@@ -1203,12 +1221,12 @@ grant execute on function public.admin_set_pass(uuid, int) to authenticated;
 -- The admin then joins the game's realtime channel and watches the host's updates.
 drop function if exists public.admin_live_matches();
 create or replace function public.admin_live_matches()
-returns table (id uuid, kind text, p1_name text, p2_name text, p1_score int, p2_score int, started timestamptz)
+returns table (id uuid, kind text, mode text, p1_name text, p2_name text, p1_score int, p2_score int, started timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not _is_admin() then raise exception 'not allowed'; end if;
   return query
-    select m.id, m.kind, a.display_name, b.display_name, m.p1_score, m.p2_score, m.created_at
+    select m.id, m.kind, m.mode, a.display_name, b.display_name, m.p1_score, m.p2_score, m.created_at
       from matches m
       join profiles a on a.id = m.p1
       join profiles b on b.id = m.p2
@@ -1246,7 +1264,7 @@ create table if not exists public.ai_games (
 );
 alter table public.ai_games add column if not exists mode text not null default 'full';
 alter table public.ai_games drop constraint if exists ai_games_mode_valid;
-alter table public.ai_games add constraint ai_games_mode_valid check (mode in ('full','ot'));
+alter table public.ai_games add constraint ai_games_mode_valid check (mode in ('full','ot','chaos'));
 alter table public.ai_games enable row level security;
 revoke all on public.ai_games from anon, authenticated;  -- only the functions below touch it
 
@@ -1293,7 +1311,7 @@ begin
 end $$;
 revoke execute on function public._ai_finish(uuid, int, int, boolean) from public, anon, authenticated;
 
--- Start a medium/hard game ('full' game or 'ot' = OT Showdown). Any hard game you walked out of
+-- Start a medium/hard game ('full' game, 'ot' = OT Showdown or 'chaos' = Weather Chaos). Any hard game you walked out of
 -- before counts as a loss now.
 drop function if exists public.start_ai_game(text);
 create or replace function public.start_ai_game(level text, mode text default 'full') returns uuid
@@ -1302,7 +1320,7 @@ declare me uuid := auth.uid(); old uuid; gid uuid;
 begin
   if me is null then raise exception 'not allowed'; end if;
   if level not in ('medium', 'hard') then raise exception 'BAD LEVEL'; end if;
-  if mode is null or mode not in ('full', 'ot') then raise exception 'BAD MODE'; end if;
+  if mode is null or mode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
   if level = 'hard' and _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   for old in select id from ai_games where user_id = me and status = 'active' loop
     perform _ai_finish(old, 0, 0, true);
@@ -1388,7 +1406,7 @@ grant execute on function public.open_present(int) to authenticated;
 -- ============================================================
 -- Admin: give any item in the game to any player (yourself included), even exclusive ones
 create or replace function public._all_items() returns text[] language sql immutable as $$
-  select _neon_skins() || _hero_skins() || _hero_balls() || _buddy_skins()
+  select _neon_skins() || _hero_skins() || _hero_balls() || _buddy_skins() || _sunset_skins()
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
@@ -1477,6 +1495,8 @@ grant select on public.polls to authenticated;
 insert into public.polls (id, title, details, sort) values
   ('gta_skins', 'GTA SKINS', 'SHOULD WE ADD GTA SKINS TO THE SHOP?', 1)
 on conflict (id) do nothing;
+-- The GTA skins vote is over (the admin still sees its results)
+update public.polls set active = false where id = 'gta_skins';
 
 create table if not exists public.poll_votes (
   poll_id    text not null references public.polls(id) on delete cascade,

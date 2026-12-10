@@ -508,56 +508,180 @@ export class Renderer {
   drawWeather(s, dt) {
     const wx = s.wx;
     if (!wx || s.ph === 'weather') return; // the wheel hasn't stopped yet
-    if (wx === 'clear') { this.drawWeatherTag(s); return; }
+    const w = WEATHER[wx];
+    const fx = (w && w.fx) || {};
     const ctx = this.x;
-    const y0 = TOP, y1 = H - 26;
-    if (wx === 'fog') {
-      // Thick fog: you can see around the ball, but not far downfield
-      const fx = this.dball && this.disp ? this.toScreen(this.dball.x, 0).sx : W / 2;
-      const g = ctx.createLinearGradient(0, 0, W, 0);
-      const stop = (px, a) => g.addColorStop(Math.max(0, Math.min(1, px / W)), `rgba(205,210,218,${a})`);
-      stop(fx - 460, 0.9); stop(fx - 200, 0.12); stop(fx + 170, 0.12); stop(fx + 430, 0.9);
-      if (fx + 430 < W) g.addColorStop(1, 'rgba(205,210,218,0.9)');
-      if (fx - 460 > 0) g.addColorStop(0, 'rgba(205,210,218,0.9)');
-      ctx.fillStyle = g; ctx.fillRect(0, y0, W, y1 - y0);
-      // drifting wisps
-      ctx.fillStyle = 'rgba(225,230,236,0.16)';
+    const y0 = TOP, y1 = H - 26, fh = y1 - y0, t = this.time || 0;
+    const dir = s.wd < 0 ? -1 : 1, wmag = Math.min(1.6, Math.abs(s.wd || 0) / 3.5); // wind direction + strength on screen
+    // One set of particles per weather
+    if (!this.wxp || this.wxp.kind !== wx) {
+      const mk = (n) => Array.from({ length: n || 0 }, () => ({ x: Math.random() * W, y: y0 + Math.random() * fh, s: 0.6 + Math.random() * 0.8, ph: Math.random() * 6 }));
+      this.wxp = { kind: wx, rain: mk(fx.rain), snow: mk(fx.snow), hail: mk(fx.hail), streak: mk(fx.streak), dust: mk(fx.dust ? 90 : 0), flash: 0, bx: 0, rumble: 0 };
+    }
+    const P = this.wxp;
+    const wrap = (p) => {
+      if (p.y > y1) { p.y = y0; p.x = Math.random() * W; }
+      if (p.x < -50) p.x += W + 100; else if (p.x > W + 50) p.x -= W + 100;
+    };
+    ctx.save();
+    if (fx.tint) { ctx.fillStyle = fx.tint; ctx.fillRect(0, y0, W, fh); }
+    // drifting cloud shadows
+    if (fx.cloud) {
+      ctx.fillStyle = 'rgba(20,30,40,0.13)';
+      for (let i = 0; i < fx.cloud; i++) {
+        const x = ((t * (10 + (i % 3) * 4) + i * 233) % (W + 400)) - 200;
+        ctx.beginPath(); ctx.ellipse(x, y0 + 30 + ((i * 97) % (fh - 40)), 120 + (i % 4) * 30, 40 + (i % 3) * 12, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (fx.rainbow) {
+      const cols = ['#ff3b3b', '#ff9f1a', '#ffe14d', '#3ddc4b', '#3b8cff', '#7a4dff'];
+      ctx.globalAlpha = 0.28; ctx.lineWidth = 9;
+      cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(W * 0.3, y1 + 60, 430 - i * 9, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); });
+      ctx.globalAlpha = 1;
+    }
+    if (fx.sun) {
+      const g = ctx.createRadialGradient(W - 40, y0 + 10, 10, W - 40, y0 + 10, 260);
+      g.addColorStop(0, 'rgba(255,245,180,0.45)'); g.addColorStop(1, 'rgba(255,245,180,0)');
+      ctx.fillStyle = g; ctx.fillRect(W - 320, y0, 320, 300);
+      ctx.strokeStyle = 'rgba(255,240,170,0.18)'; ctx.lineWidth = 6;
       for (let i = 0; i < 6; i++) {
-        const x = ((this.time * 18 + i * 197) % (W + 300)) - 150;
+        const a = Math.PI * (0.55 + i * 0.09) + Math.sin(t * 0.5 + i) * 0.02;
+        ctx.beginPath(); ctx.moveTo(W - 40, y0 + 10); ctx.lineTo(W - 40 + Math.cos(a) * 300, y0 + 10 + Math.sin(a) * 300); ctx.stroke();
+      }
+    }
+    // fog / haze / dust in the air: you can see around the ball, but not far downfield
+    if (fx.fog) {
+      const a = fx.fog, col = fx.fogc || '205,210,218';
+      const fx0 = this.dball && this.disp ? this.toScreen(this.dball.x, 0).sx : W / 2;
+      const reach = 1 - a * 0.45; // thinner fog = you see farther
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      const stop = (px, al) => g.addColorStop(Math.max(0, Math.min(1, px / W)), `rgba(${col},${al})`);
+      stop(fx0 - 460 / reach, a); stop(fx0 - 200 / reach, a * 0.13); stop(fx0 + 170 / reach, a * 0.13); stop(fx0 + 430 / reach, a);
+      if (fx0 + 430 / reach < W) g.addColorStop(1, `rgba(${col},${a})`);
+      if (fx0 - 460 / reach > 0) g.addColorStop(0, `rgba(${col},${a})`);
+      ctx.fillStyle = g; ctx.fillRect(0, y0, W, fh);
+      ctx.fillStyle = `rgba(${col},0.16)`;
+      for (let i = 0; i < 6; i++) {
+        const x = ((t * (18 + wmag * 60) * (fx.dust ? dir : 1) + i * 197) % (W + 300) + W + 300) % (W + 300) - 150;
         ctx.beginPath(); ctx.ellipse(x, y0 + 50 + i * 60, 160, 22, 0, 0, Math.PI * 2); ctx.fill();
       }
-    } else {
-      if (wx === 'rain') { ctx.fillStyle = 'rgba(15,25,45,0.18)'; ctx.fillRect(0, y0, W, y1 - y0); }
-      if (wx === 'snow') { ctx.fillStyle = 'rgba(230,240,255,0.14)'; ctx.fillRect(0, y0, W, y1 - y0); }
-      // particles in screen space
-      const n = wx === 'rain' ? 190 : wx === 'snow' ? 150 : 40;
-      if (!this.wxp || this.wxp.kind !== wx) {
-        this.wxp = { kind: wx, p: Array.from({ length: n }, () => ({ x: Math.random() * W, y: y0 + Math.random() * (y1 - y0), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 6 })) };
-      }
-      const dir = s.wd < 0 ? -1 : 1;
-      ctx.save();
-      for (const p of this.wxp.p) {
-        if (wx === 'rain') {
-          p.x += -90 * dt * p.s; p.y += 620 * dt * p.s;
-          ctx.strokeStyle = 'rgba(185,205,255,0.7)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 3, p.y - 14 * p.s); ctx.stroke();
-        } else if (wx === 'snow') {
-          p.ph += dt * 2;
-          p.x += (Math.sin(p.ph) * 20 - 12) * dt; p.y += 55 * dt * p.s;
-          ctx.fillStyle = 'rgba(255,255,255,0.9)';
-          const z = p.s > 1.1 ? 5 : 3;
-          ctx.fillRect(Math.round(p.x), Math.round(p.y), z, z);
-        } else {
-          // wind: gusty streaks blowing across the field
-          p.x += dir * 700 * dt * p.s; p.y += Math.sin(this.time * 2 + p.ph) * 12 * dt;
-          ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - dir * 40 * p.s, p.y); ctx.stroke();
-        }
-        if (p.y > y1) { p.y = y0; p.x = Math.random() * W; }
-        if (p.x < -50) p.x += W + 100; else if (p.x > W + 50) p.x -= W + 100;
-      }
-      ctx.restore();
     }
+    // rain (virga = rain that dries up before it reaches the ground)
+    if (P.rain.length) {
+      const rs = fx.rs || 1, col = fx.rc || '185,205,255';
+      const side = -90 + dir * wmag * 260;
+      ctx.lineWidth = 2;
+      for (const p of P.rain) {
+        p.x += side * dt * p.s; p.y += 620 * rs * dt * p.s;
+        if (fx.virga && p.y > y0 + fh * 0.45) { p.y = y0; p.x = Math.random() * W; }
+        const fade = fx.virga ? Math.max(0, 1 - (p.y - y0) / (fh * 0.45)) : 1;
+        ctx.strokeStyle = `rgba(${col},${0.7 * fade})`;
+        const len = (rs < 0.8 ? 7 : 14) * p.s;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - side * 0.02 + 3, p.y - len); ctx.stroke();
+        wrap(p);
+      }
+    }
+    if (P.snow.length) {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      for (const p of P.snow) {
+        p.ph += dt * 2;
+        p.x += (Math.sin(p.ph) * 20 - 12 + dir * wmag * 320) * dt; p.y += 55 * dt * p.s * (1 + wmag * 0.6);
+        const z = p.s > 1.1 ? 5 : 3;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), z, z);
+        wrap(p);
+      }
+    }
+    if (P.hail.length) {
+      const z = fx.hs || 3;
+      for (const p of P.hail) {
+        p.y += 520 * dt * p.s; p.x += dir * wmag * 120 * dt;
+        ctx.fillStyle = 'rgba(235,245,255,0.95)'; ctx.fillRect(Math.round(p.x), Math.round(p.y), z, z);
+        ctx.fillStyle = 'rgba(120,150,180,0.8)'; ctx.fillRect(Math.round(p.x) + z - 1, Math.round(p.y) + z - 1, 1, 1);
+        if (p.y > y0 + ((p.ph * 997) % fh)) { // bounce off the turf
+          ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(p.x - 2, p.y + 1, z + 4, 1);
+          p.y = y0 - Math.random() * 40; p.x = Math.random() * W; p.ph = Math.random() * 6;
+        }
+        wrap(p);
+      }
+    }
+    if (P.dust.length) {
+      for (const p of P.dust) {
+        p.x += dir * (300 + wmag * 300) * dt * p.s; p.y += Math.sin(t * 3 + p.ph) * 20 * dt;
+        ctx.fillStyle = `rgba(${fx.dust},${0.35 + 0.3 * p.s / 1.4})`;
+        ctx.fillRect(p.x, p.y, 6 * p.s, 2);
+        wrap(p);
+      }
+    }
+    if (P.streak.length) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+      for (const p of P.streak) {
+        p.x += dir * (500 + wmag * 300) * dt * p.s; p.y += Math.sin(t * 2 + p.ph) * 12 * dt;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - dir * 40 * p.s, p.y); ctx.stroke();
+        wrap(p);
+      }
+    }
+    if (fx.tornado) {
+      // A twister wandering across the far side of the field, kicking up debris
+      const tx = W / 2 + Math.sin(t * 0.13) * (W * 0.42), base = y0 + 70;
+      for (let i = 0; i < 14; i++) {
+        const yy = base - i * 6, rw = 6 + i * i * 0.55, sway = Math.sin(t * 2 + i * 0.4) * i * 0.8;
+        ctx.fillStyle = `rgba(70,72,80,${0.55 - i * 0.02})`;
+        ctx.beginPath(); ctx.ellipse(tx + sway, yy, rw, 4, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(60,50,40,0.7)';
+      for (let i = 0; i < 10; i++) {
+        const a = t * 6 + i * 0.63, r = 14 + (i % 3) * 8;
+        ctx.fillRect(tx + Math.cos(a) * r, base - 4 + Math.sin(a) * 4 - (i % 4) * 6, 3, 3);
+      }
+    }
+    if (fx.shimmer) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 4;
+      for (let i = 0; i < 9; i++) {
+        const yy = y1 - ((t * 25 + i * 60) % fh);
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 40) ctx.lineTo(x, yy + Math.sin(x * 0.03 + t * 3 + i) * 4);
+        ctx.stroke();
+      }
+    }
+    if (fx.frost) {
+      // Ice creeping in from the edges of the screen
+      const d = 46 * fx.frost;
+      const edge = (x, y, w, h, gx0, gy0, gx1, gy1) => {
+        const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+        g.addColorStop(0, 'rgba(225,242,255,0.55)'); g.addColorStop(1, 'rgba(225,242,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+      };
+      edge(0, y0, d, fh, 0, 0, d, 0); edge(W - d, y0, d, fh, W, 0, W - d, 0);
+      edge(0, y0, W, d, 0, y0, 0, y0 + d); edge(0, y1 - d, W, d, 0, y1, 0, y1 - d);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 0; i < 40; i++) {
+        const side = i % 4, k = (i * 53) % 100 / 100;
+        const x = side === 0 ? (i * 7) % d : side === 1 ? W - (i * 7) % d : k * W;
+        const y = side === 2 ? y0 + (i * 5) % d : side === 3 ? y1 - (i * 5) % d : y0 + k * fh;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    // lightning: a bolt and a white flash every so often
+    if (fx.bolt) {
+      if (P.flash <= 0 && Math.random() < fx.bolt * dt * 0.22) { P.flash = 0.35; P.bx = 80 + Math.random() * (W - 160); P.seed = Math.random() * 100; }
+      if (P.flash > 0) {
+        P.flash -= dt;
+        ctx.fillStyle = `rgba(255,255,255,${Math.max(0, P.flash) * 0.9})`; ctx.fillRect(0, y0, W, fh);
+        ctx.strokeStyle = `rgba(255,250,200,${Math.min(1, P.flash * 4)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); let x = P.bx, y = y0; ctx.moveTo(x, y);
+        for (let i = 1; i <= 8; i++) { x += Math.sin(P.seed + i * 2.7) * 22; y += fh * 0.09; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+    }
+    // dry thunder: the sky darkens and flickers with a rumble, no rain
+    if (fx.rumble) {
+      if (P.rumble <= 0 && Math.random() < dt * 0.12) P.rumble = 1.4;
+      if (P.rumble > 0) {
+        P.rumble -= dt;
+        ctx.fillStyle = `rgba(10,10,25,${0.18 * Math.abs(Math.sin(P.rumble * 14)) * P.rumble})`; ctx.fillRect(0, y0, W, fh);
+      }
+    }
+    ctx.restore();
     this.drawWeatherTag(s);
   }
 
@@ -566,13 +690,13 @@ export class Renderer {
     const w = WEATHER[s.wx];
     if (!w || s.ph === 'weather') return; // don't spoil the wheel
     let label = w.name;
-    if (s.wx === 'wind' && s.wd) label += `  ${s.wd < 0 ? '◄' : '►'} ${Math.round(Math.abs(s.wd) * 4)} MPH`;
+    if (s.wd) label += `  ${s.wd < 0 ? '◄' : '►'} ${Math.round(Math.abs(s.wd) * 4)} MPH`;
     const ctx = this.x;
     ctx.font = `9px "Press Start 2P", monospace`;
     const tw = ctx.measureText(label).width;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(8, H - 26 - 24, tw + 16, 18);
-    this.text(label, 16, H - 26 - 11, 9, s.wx === 'clear' ? '#9be59b' : '#9fd3ff', false, 'left');
+    this.text(label, 16, H - 26 - 11, 9, s.wx === 'clear' || s.wx === 'c_clear' || s.wx === 'c_calm' ? '#9be59b' : '#9fd3ff', false, 'left');
   }
 
   vline(x, color, w) {
@@ -1066,6 +1190,34 @@ export class Renderer {
       px(-2, -22, 4, 1, '#ffffff');                                  // big teeth
       px(-4, -35, 8, 9, h.trim); px(-4, -28, 8, 1, h.alt);           // tall hat + gold band
       px(-1, -37, 2, 2, '#c62828');                                  // red plume
+    } else if (h.key === 'sn_boss') {
+      // Beach Boss: teal palm-print shirt with pink flowers, open collar + gold chain, slicked-back hair, gold shades
+      const skin = '#c98a5c';
+      px(-6, -14, 12, 2, h.main);                                    // cover the jersey stripe
+      for (const [x, y] of [[-5, -18], [3, -17], [-3, -13], [2, -11], [-5, -10]]) { px(x, y, 2, 2, h.alt); px(x + 0.5, y + 0.5, 1, 1, '#ffe14d'); } // flowers
+      for (const [x, y] of [[0, -15], [-6, -16], [4, -13]]) px(x, y, 2, 1, '#2e8b3a');   // palm leaves
+      px(-1, -19, 2, 3, skin); px(-2, -17, 4, 1, '#f2c21b');          // open collar + gold chain
+      px(-9, -14 - armOff, 3, 3, skin); px(6, -14 + armOff, 3, 3, skin); // short sleeves
+      px(-5, -29, 10, 10, '#4a2c16'); px(-4, -27, 8, 7, skin);        // head + face
+      px(-4, -29, 8, 3, h.trim); px(f > 0 ? -5 : 3, -28, 2, 4, h.trim); // slicked-back hair
+      px(f > 0 ? -3 : -3, -25, 6, 2, '#151515'); px(-3, -26, 6, 1, '#f2c21b'); // gold aviator shades
+      px(-3, -21, 6, 1, '#a46a42');                                   // stubble
+    } else if (h.key === 'sn_queen') {
+      // Sunset Queen: orange-to-pink sunset crop top, high-waist purple pants, long wavy hair, hoops, heart shades
+      const skin = '#a8694a';
+      px(-6, -19, 12, 4, h.main); px(-6, -15, 12, 3, h.alt);          // sunset top fading orange to pink
+      px(-6, -16, 12, 1, '#ffb347');                                  // the sun line
+      px(-6, -12, 12, 2, skin);                                       // crop top: a little midriff
+      px(-6, -10, 12, 2, h.pants); px(-1, -10, 2, 1, '#f2c21b');       // high-waist pants + gold button
+      px(-9, -18 - armOff, 3, 7, skin); px(6, -18 + armOff, 3, 7, skin); // bare arms
+      px(-9, -12 - armOff, 3, 1, '#f2c21b');                           // gold bracelet
+      px(f > 0 ? -7 : 3, -28, 4, 12, h.trim);                         // long hair down her back
+      px(f > 0 ? -7 : 5, -17, 2, 2, h.trim);                          // wavy ends
+      px(-5, -29, 10, 10, h.trim); px(-4, -26, 8, 6, skin);           // hair + face
+      px(-4, -29, 8, 3, h.trim); px(f > 0 ? 3 : -5, -28, 2, 3, h.trim); // bangs swept to the side
+      px(f > 0 ? -3 : -3, -25, 6, 2, '#ff4f9a'); px(-3, -25, 6, 0.6, '#ffffff'); // pink heart-ish shades
+      px(f > 0 ? -5 : 4, -23, 1, 2, '#f2c21b');                         // hoop earring
+      px(-1, -21, 2, 1, '#d9366f');                                   // lipstick
     } else if (h.key === 'santa') {
       // Red suit with white fur, a black belt, a white beard and a floppy hat with a pompom
       px(-6, -14, 12, 2, h.trim); px(-1, -14, 2, 2, '#e0b030');     // belt + gold buckle

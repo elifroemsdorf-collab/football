@@ -2,6 +2,8 @@
 // Field coordinates are in yards. The offense always attacks to the right:
 // offense goal line at x=10, opponent goal line at x=110, y from 0 to 53.33.
 import { HALF_SECONDS, PLAY_CLOCK, TIMEOUTS, OT_SECONDS, OT_TIMEOUTS } from '../constants.js';
+import { CHAOS, CHAOS_ORDER } from './weather.js';
+export { CHAOS_ORDER };
 
 export const FIELD_W = 120;
 export const FIELD_H = 53.33;
@@ -63,15 +65,18 @@ const KO_SPOT = 35;         // kickoffs are from the kicking team's 35
 const KICK_WIND = 0.35;     // kickoffs feel the wind less than passes (they're in the air longer)
 export const WHEEL_TIME = 5.2; // seconds the weather wheel spins before the coin toss
 export const WX_VOTE_TIME = 8;  // seconds both players get to vote on switching the weather to clear
+export const FUM_VOTE_TIME = 8; // seconds both players get to pick the fumble chance (2%, 1% or none)
+export const FUM_CHOICES = [2, 1, 0];
 
 // Weather (picked by the wheel at the start of every game). spd = everyone's speed,
 // fum = fumble chance, miss = how far throws miss, green = width of the kick bar's green zone.
 export const WEATHER = {
-  clear: { name: 'CLEAR', spd: 1, fum: 1, miss: 1, green: 1 },
-  rain: { name: 'RAIN', spd: 0.96, fum: 1.7, miss: 1.3, green: 0.9 },
-  snow: { name: 'SNOW', spd: 0.9, fum: 1.25, miss: 1.15, green: 0.9 },
-  wind: { name: 'WIND', spd: 1, fum: 1, miss: 1.1, green: 0.75 },
-  fog: { name: 'FOG', spd: 1, fum: 1, miss: 1, green: 1 },
+  clear: { name: 'CLEAR', spd: 1, fum: 1, miss: 1, green: 1, fx: {} },
+  rain: { name: 'RAIN', spd: 0.96, fum: 1.7, miss: 1.3, green: 0.9, fx: { rain: 190, tint: 'rgba(15,25,45,0.18)' } },
+  snow: { name: 'SNOW', spd: 0.9, fum: 1.25, miss: 1.15, green: 0.9, fx: { snow: 150, tint: 'rgba(230,240,255,0.14)' } },
+  wind: { name: 'WIND', spd: 1, fum: 1, miss: 1.1, green: 0.75, wind: [2.4, 3.6], fx: { streak: 40 } },
+  fog: { name: 'FOG', spd: 1, fum: 1, miss: 1, green: 1, fx: { fog: 0.9 } },
+  ...CHAOS, // Weather Chaos mode (weather.js)
 };
 export const WEATHER_ORDER = ['clear', 'rain', 'snow', 'wind', 'fog'];
 
@@ -87,16 +92,22 @@ export const AI_LEVELS = {
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
 
 export class Game {
-  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false }) {
+  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false, chaos = false }) {
     this.teams = teams; // { A: {name, color}, B: {name, color} }
     this.aiSide = aiSide;
     this.lv = AI_LEVELS[aiLevel] || AI_LEVELS.medium;
     this.aiLevel = AI_LEVELS[aiLevel] ? aiLevel : 'medium';
     // The weather wheel: picked now, revealed by the spinning wheel before the coin toss
-    this.weather = WEATHER[weather] ? weather : WEATHER_ORDER[Math.floor(Math.random() * WEATHER_ORDER.length)];
+    // Weather Chaos mode spins the big wheel (about 50 weathers) instead of the normal 5
+    this.chaos = !!chaos;
+    const wheel = this.chaos ? CHAOS_ORDER : WEATHER_ORDER;
+    this.weather = WEATHER[weather] ? weather : wheel[Math.floor(Math.random() * wheel.length)];
     this.wx = WEATHER[this.weather];
     // Wind blows one way all game (yards/s² on the ball, in team A's direction of attack)
-    this.wind = this.weather === 'wind' ? { x: (Math.random() < 0.5 ? -1 : 1) * rand(2.4, 3.6), y: rand(-0.8, 0.8) } : null;
+    const wr = this.wx.wind;
+    this.wind = wr ? { x: (Math.random() < 0.5 ? -1 : 1) * rand(wr[0], wr[1]), y: rand(-0.8, 0.8) } : null;
+    this.wt = 0; // game time, for gusty winds
+    this.fumPct = 2;     // fumble chance picked by the vote before the coin toss (2 = normal, 1 = half, 0 = none)
     this.caller = 'A';
     this.phase = 'weather';
     this.phaseT = 0;
@@ -147,7 +158,9 @@ export class Game {
   }
 
   // Wind along the field in the current offense's direction of attack
-  windX() { return this.wind ? this.wind.x * (this.offense === 'A' ? 1 : -1) : 0; }
+  // Gusty weathers: the wind swells and dies down every few seconds
+  gustMul() { return this.wx.gust ? 0.45 + 0.75 * (0.5 + 0.5 * Math.sin(this.wt * 1.3) * Math.sin(this.wt * 0.47 + 1)) : 1; }
+  windX() { return this.wind ? this.wind.x * this.gustMul() * (this.offense === 'A' ? 1 : -1) : 0; }
 
   get defense() { return this.offense === 'A' ? 'B' : 'A'; }
   isAI(side) { return this.aiSide === side; }
@@ -161,6 +174,7 @@ export class Game {
     const inB = input.B || { keys: {}, intents: [] };
     const inp = { A: inA, B: inB };
     this.phaseT += dt;
+    this.wt += dt;
     if (this.msgT > 0) this.msgT -= dt;
 
     const O = this.offense, D = this.defense;
@@ -181,7 +195,7 @@ export class Game {
       case 'weather':
         // The weather wheel spins (drawn by the game screen), then the coin toss
         if (this.phaseT > WHEEL_TIME) {
-          if (this.weather === 'clear') { this.afterWeather(); break; }
+          if (this.isClear()) { this.afterWeather(); break; }
           // Not clear: both players can vote to switch it to clear
           this.wxVote = { A: null, B: null };
           this.setPhase('wx_vote');
@@ -201,6 +215,24 @@ export class Game {
           this.afterWeather(`BOTH PLAYERS AGREED · NO MORE ${was}`);
         } else if (A === false || B === false || this.phaseT > WX_VOTE_TIME) {
           this.afterWeather(A === false || B === false ? 'NOT BOTH PLAYERS AGREED' : 'NOT BOTH PLAYERS VOTED');
+        }
+        break;
+      }
+      case 'fum_vote': {
+        // Each player picks 2%, 1% or no fumbles. Same pick = that; different picks = a coin flip between them.
+        for (const side of ['A', 'B']) {
+          for (const it of inp[side].intents) {
+            const v = Number(it.v);
+            if (it.type === 'fumvote' && this.fumVote[side] === null && FUM_CHOICES.includes(v)) this.fumVote[side] = v;
+          }
+          if (this.isAI(side) && this.fumVote[side] === null && this.phaseT > 1.5) this.fumVote[side] = FUM_CHOICES[Math.floor(Math.random() * 3)];
+        }
+        const { A, B } = this.fumVote;
+        if ((A !== null && B !== null) || this.phaseT > FUM_VOTE_TIME) {
+          const picks = [A, B].filter((v) => v !== null);
+          this.fumPct = !picks.length ? 2 : picks[Math.floor(Math.random() * picks.length)];
+          this.fumVote = null;
+          this.afterFumVote();
         }
         break;
       }
@@ -535,7 +567,8 @@ export class Game {
           const sack = b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX && !this.fumbled;
           let pf = 0.02 +Math.max(0, hit - 7) * 0.008 + (d.dive > 0 ? 0.025 : 0) + (sack ? 0.03 : 0);
           pf *= this.wx.fum; // wet or frozen balls are harder to hold on to
-          if (carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08 * this.wx.fum)) return this.fumble(carrier, d);
+          const fm = this.fumPct / 2; // the fumble vote: 2% = normal, 1% = half as often, none = never
+          if (fm > 0 && carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08 * this.wx.fum) * fm) return this.fumble(carrier, d);
           this.fallTogether(carrier, d);
           return this.endPlay({ type: 'tackle', x: carrier.x, sack });
         }
@@ -673,6 +706,15 @@ export class Game {
   // receiver (or anyone else) gets a second chance to catch it before it lands.
   breakUp(rec, defender) {
     const b = this.ball;
+    if (this.brokenUp) {
+      // Only one tip per play: a ball that was already knocked up is swatted to the turf this time
+      for (let i = 0; i < this.players.length; i++) b.tried[i] = Infinity;
+      b.vz = -Math.abs(b.vz) - 4;
+      b.vx *= 0.3; b.vy *= 0.3;
+      this.aimPoint();
+      this.banner('KNOCKED DOWN!', '', 0.8);
+      return;
+    }
     this.brokenUp = true;
     b.tried[rec] = b.ft + 0.3;      // a moment to recover, then he can grab it again
     b.tried[defender] = b.ft + 0.3; // same for the defender who hit it
@@ -1551,10 +1593,20 @@ export class Game {
   // After the weather wheel (and the vote): coin toss, or overtime right away in OT Showdown
   afterWeather(why = null) {
     this.wxVote = null;
-    if (this.showdown) { this.startOvertime(); if (why) this.banner(this.wx.name, why, 2.2); return; }
-    this.setPhase('toss_call');
-    this.banner(this.wx.name, why || (this.weather === 'clear' ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME'), 2.2);
+    this.wxWhy = why;
+    this.fumVote = { A: null, B: null };
+    this.setPhase('fum_vote');
   }
+
+  // After the fumble vote: coin toss, or overtime right away in OT Showdown
+  afterFumVote() {
+    const why = this.wxWhy;
+    const fum = this.fumPct ? `FUMBLES ${this.fumPct}%` : 'NO FUMBLES';
+    if (this.showdown) { this.startOvertime(); this.banner(this.wx.name, why ? `${why} · ${fum}` : fum, 2.2); return; }
+    this.setPhase('toss_call');
+    this.banner(this.wx.name, `${why || (this.isClear() ? 'PERFECT DAY FOR FOOTBALL' : 'WEATHER FOR THIS GAME')} · ${fum}`, 2.4);
+  }
+  isClear() { return this.weather === 'clear' || this.weather === 'c_clear' || this.weather === 'c_calm'; }
 
   finish() {
     this.runClock = false;
@@ -1971,10 +2023,13 @@ export class Game {
       ko: this.ko ? 1 : 0,   // kickoff in progress
       kc: this.ko ? this.ctrlKick : -1, // kicking team player the human steers
       wx: this.weather,
+      fv: this.phase === 'fum_vote' ? { A: this.fumVote.A !== null, B: this.fumVote.B !== null } : null,
+      fp: this.fumPct,
       wv: this.phase === 'wx_vote' ? { A: this.wxVote.A !== null, B: this.wxVote.B !== null } : null,
       wd: this.wind ? r2(this.windX()) : 0,
       lv: this.aiSide ? this.aiLevel : null,
       sd: this.showdown ? 1 : 0,
+      ch: this.chaos ? 1 : 0,
       ct: this.phase === 'convert' ? this.convTeam : this.phase === 'kickoff' ? this.kickTeam : null, // who is choosing
       lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
       aim: this.aim,

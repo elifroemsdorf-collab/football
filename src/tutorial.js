@@ -43,7 +43,7 @@ export function createCoach({ touch = false, onSkip, onMenuTour }) {
   const done = steps.map(() => false);
   let el = null, cur = -1, shownKey = '', nice = 0, finished = false, snapNow = null;
   // Cards wait for the weather wheel + vote to finish so they never hold those up
-  const calm = (s) => !s || !['live', 'kick', 'battle', 'weather', 'wx_vote'].includes(s.ph);
+  const calm = (s) => !s || !['live', 'kick', 'battle', 'weather', 'wx_vote', 'fum_vote'].includes(s.ph);
 
   function pick(s) {
     if (finished) return -1;

@@ -168,6 +168,8 @@ label.inline input.n { width: 170px; }
   color: #5c4800; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 6px 0;
 }
 .coin.spin { animation: flip .25s linear infinite; }
+.quarter { width: 96px; height: 96px; image-rendering: pixelated; margin: 6px 0; filter: drop-shadow(0 3px 0 rgba(0,0,0,0.6)); }
+.quarter.spin { animation: flip .25s linear infinite; }
 @keyframes flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0.05); } 100% { transform: scaleX(1); } }
 .watching {
   position: absolute; bottom: 8%; right: 8px; z-index: 3; pointer-events: none;
@@ -267,6 +269,21 @@ label.inline input.n { width: 170px; }
 .challenge-btn { font-size: 10px; line-height: 1.6; padding: 10px 16px; }
 .ot-btn { font-size: 10px; line-height: 1.6; padding: 10px 16px; background: #b3261e; border-color: #ff8a65; color: #fff; }
 .ot-btn:hover { background: #d03a2f; }
+.chaos-btn { font-size: 10px; line-height: 1.6; padding: 10px 16px; background: #5b2bb5; border-color: #b39bff; color: #fff; }
+.chaos-btn:hover { background: #6f3ad6; }
+.chaos-badge { background: #5b2bb5; border-color: #b39bff; }
+/* game mode labels: online list, challenge picker, duel popup */
+.op-mode { display: block; font-size: 6px; margin-top: 3px; color: #9fd3ff; }
+.op-mode.m-ot { color: #ff8a65; }
+.op-mode.m-chaos { color: #c9b3ff; }
+.ch-modes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 4px 0; }
+.ch-mode { font: inherit; font-size: 8px; padding: 9px 10px; cursor: pointer; color: #fff; background: #1b2338; border: 3px solid #3b4766; }
+.ch-mode.on { border-color: #fff; background: #2f6fd6; box-shadow: 0 0 0 2px #000; }
+.ch-mode.m-ot.on { background: #b3261e; }
+.ch-mode.m-chaos.on { background: #5b2bb5; }
+.duel-mode { display: inline-block; font-size: 10px; padding: 6px 10px; margin: 4px 0; background: #2f6fd6; border: 3px solid #fff; box-shadow: 0 0 0 3px #000; }
+.duel-mode.m-ot { background: #b3261e; }
+.duel-mode.m-chaos { background: #5b2bb5; }
 .ot-badge { display: inline-block; margin-bottom: 14px; padding: 6px 12px; border: 2px solid #ff8a65; color: #ffccbc; font-size: 12px; letter-spacing: 2px; }
 .ch-rewards { border: 2px solid #4a3d00; background: rgba(255,225,77,0.06); padding: 10px 12px; line-height: 1.8; display: flex; flex-direction: column; gap: 6px; }
 .ch-rewards b { font-weight: normal; color: var(--hi); }
@@ -530,6 +547,19 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .swatches.wide .sw { width: 28px; height: 28px; }
 }
 
+/* ---------- Weather Chaos wheel (a slot machine of weather names) ---------- */
+.chaos-wheel { min-width: 340px; }
+.chaos-reel { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px auto; padding: 12px 10px; width: 300px;
+  border: 4px solid #fff; box-shadow: 0 0 0 4px #000, 0 0 18px rgba(142,68,255,0.45); background: linear-gradient(180deg, #120a2a, #1d2f55 50%, #120a2a); }
+.chaos-reel span { font-size: 8px; color: #6f7a99; }
+.chaos-reel b { font-size: 14px; min-height: 18px; text-shadow: 2px 2px 0 #000; }
+.chaos-reel.stopped { animation: reelStop 0.5s ease-out 2; }
+@keyframes reelStop { 50% { box-shadow: 0 0 0 4px #000, 0 0 30px #ffe14d; } }
+
+/* ---------- fumble vote (start of every game) ---------- */
+.fum-picks .btn { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; min-width: 86px; }
+.fum-picks .tiny { font-size: 7px; opacity: 0.8; }
+
 /* ---------- weather wheel (start of every game) ---------- */
 .wheel-panel { min-width: 320px; }
 .wheel-box { position: relative; width: 180px; height: 180px; margin: 8px auto 4px; }
@@ -563,6 +593,11 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .boost-banner span { display: block; font-size: 8px; color: #fff; margin-top: 4px; }
 .boost-next { text-align: center; margin-top: 4px; }
 @keyframes boostPulse { 50% { box-shadow: 0 0 14px #ffb300; } }
+
+/* Sunset City shop section */
+.sunset-sec { margin-top: 14px; padding: 10px; border: 2px solid #ff7f45; background: linear-gradient(180deg, rgba(255,127,69,0.22), rgba(91,42,134,0.22)); }
+.sunset-title { margin: 0 0 4px; text-align: center; color: #ffe14d; text-shadow: 2px 2px 0 #d9366f; letter-spacing: 2px; }
+.sunset-sub { text-align: center; margin: 0 0 6px; }
 
 /* Buddies shop section */
 .buddies-sec { margin-top: 14px; padding: 10px; border: 2px solid #36dccb; background: linear-gradient(180deg, rgba(61,143,227,0.2), rgba(199,105,228,0.14)); }

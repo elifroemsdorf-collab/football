@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -414,6 +414,7 @@ async function menuScreen() {
           <button class="btn big play-btn" data-go="play">PLAY</button>
           <div class="play-row">
             <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT SHOWDOWN</button>
+            <button class="btn alt chaos-btn" data-go="chaos" title="A normal game with a giant wheel of 50+ wild weathers">WEATHER CHAOS</button>
             ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE A FRIEND</button>' : ''}
           </div>
           <div class="menu-grid">
@@ -463,7 +464,7 @@ async function menuScreen() {
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
-      sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, me: () => profile,
+      sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, rulesEvery: 5 * 60 * 1000, me: () => profile,
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
@@ -482,6 +483,7 @@ async function menuScreen() {
   if (chBtn) chBtn.onclick = () => challengeScreen();
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : aiPickScreen());
   app.querySelector('[data-go=showdown]').onclick = () => (configured ? queueScreen('ot') : aiPickScreen('ot'));
+  app.querySelector('[data-go=chaos]').onclick = () => (configured ? queueScreen('chaos') : aiPickScreen('chaos'));
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
@@ -521,18 +523,29 @@ async function menuScreen() {
   if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.innerHTML = `ADMIN <i class="flag-count">${data}</i>`; }, () => {});
 }
 
+// ------------------------------------------------------------------ game modes
+const MODE_NAMES = { full: 'FULL GAME', ot: 'OT SHOWDOWN', chaos: 'WEATHER CHAOS' };
+const MODE_INFO = {
+  full: 'A NORMAL GAME: 4 QUARTERS.',
+  ot: 'OVERTIME ONLY: BOTH TEAMS GET THE BALL, THEN NEXT SCORE WINS.',
+  chaos: 'A NORMAL GAME, BUT THE WEATHER WHEEL HAS 50+ WILD WEATHERS.',
+};
+// What a player in a game is playing (from their online status)
+const statusMode = (p) => (p.bot ? (p.bot.mode || (p.bot.ot ? 'ot' : 'full')) : p.mode);
+
 // ------------------------------------------------------------------ who's online (menu, top left)
 function onlineRows(list, { compact = false } = {}) {
   if (!list.length) return '<p class="dim small">CONNECTING...</p>';
   return list.map((p) => {
     const me = p.id === profile.id;
     const busy = p.status === 'game';
+    const gm = busy ? MODE_NAMES[statusMode(p)] : '';
     const showName = p.name && String(p.name).toLowerCase() !== String(p.username).toLowerCase();
     return `<button type="button" class="op ${me ? 'me' : ''}" data-u="${esc(p.username)}" ${me || busy ? 'disabled' : ''}
-        title="${me ? 'You' : busy ? 'In a game' : 'Challenge ' + esc(p.username)}">
+        title="${me ? 'You' : busy ? `In a game${gm ? ` (${gm.toLowerCase()}${p.bot ? ' vs a bot' : ''})` : ''}` : 'Challenge ' + esc(p.username)}">
       <i class="online-dot ${busy ? 'busy' : ''}"></i>
       <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}</span>
-      <span class="op-tag">${me ? 'YOU' : busy ? 'IN GAME' : '⚔ CHALLENGE'}</span>
+      <span class="op-tag">${me ? 'YOU' : busy ? `IN GAME${gm ? `<span class="op-mode m-${statusMode(p)}">${gm}</span>` : ''}` : '⚔ CHALLENGE'}</span>
     </button>`;
   }).join('');
 }
@@ -557,7 +570,7 @@ function mountOnlineList(wrap) {
   box.addEventListener('click', (e) => {
     e.stopPropagation();
     const row = e.target.closest('.op');
-    if (row && !row.disabled) challengeScreen(row.dataset.u, true);
+    if (row && !row.disabled) challengeScreen(row.dataset.u);
   });
   const outside = () => { if (open) toggle(false); };
   document.addEventListener('click', outside);
@@ -566,6 +579,7 @@ function mountOnlineList(wrap) {
 }
 
 // ------------------------------------------------------------------ challenge a friend
+let chMode = 'full'; // the last game mode picked for a challenge
 function challengeScreen(prefill = '', sendNow = false) {
   setScreen(`
     <div class="screen center">
@@ -574,6 +588,11 @@ function challengeScreen(prefill = '', sendNow = false) {
         <p class="dim small">TYPE THEIR USERNAME. THEY GET ${CHALLENGE_SECONDS} SECONDS TO SAY YES.</p>
         <form class="ch-form">
           <label>USERNAME<input name="u" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(prefill)}"></label>
+          <p class="label">GAME MODE</p>
+          <div class="ch-modes" role="radiogroup" aria-label="Game mode">
+            ${['full', 'ot', 'chaos'].map((m) => `<button type="button" class="ch-mode m-${m} ${m === chMode ? 'on' : ''}" data-m="${m}" role="radio" aria-checked="${m === chMode}">${MODE_NAMES[m]}</button>`).join('')}
+          </div>
+          <p class="dim tiny ch-mode-info">${MODE_INFO[chMode]}</p>
           <div class="row">
             <button class="btn alt send" type="submit">SEND CHALLENGE</button>
             <button class="btn ghost back" type="button">BACK</button>
@@ -594,6 +613,11 @@ function challengeScreen(prefill = '', sendNow = false) {
     </div>`);
   const form = app.querySelector('.ch-form');
   const input = form.u;
+  form.querySelectorAll('.ch-mode').forEach((b) => b.addEventListener('click', () => {
+    chMode = b.dataset.m;
+    form.querySelectorAll('.ch-mode').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+    form.querySelector('.ch-mode-info').textContent = MODE_INFO[chMode];
+  }));
   const err = app.querySelector('.err');
   const wait = app.querySelector('.ch-wait');
   const status = app.querySelector('.ch-status');
@@ -627,13 +651,13 @@ function challengeScreen(prefill = '', sendNow = false) {
     if (!name) { err.textContent = 'TYPE A USERNAME'; return; }
     const btn = form.querySelector('.send');
     btn.disabled = true;
-    const { data, error } = await sb.rpc('send_challenge', { target: name });
+    const { data, error } = await sb.rpc('send_challenge', { target: name, gmode: chMode });
     btn.disabled = false;
-    if (error) { err.textContent = /send_challenge/.test(error.message) ? "CHALLENGES AREN'T SET UP YET. RE-RUN supabase/schema.sql." : error.message.toUpperCase(); return; }
+    if (error) { err.textContent = /send_challenge/.test(error.message) ? 'RE-RUN supabase/schema.sql TO PICK GAME MODES IN CHALLENGES.' : error.message.toUpperCase(); return; }
     cid = data;
     form.classList.add('hidden');
     wait.classList.remove('hidden');
-    status.textContent = `WAITING FOR ${name.toUpperCase()} TO ANSWER...`;
+    status.textContent = `WAITING FOR ${name.toUpperCase()} TO ANSWER... (${MODE_NAMES[chMode]})`;
     const end = Date.now() + CHALLENGE_SECONDS * 1000;
     tick = setInterval(() => {
       const left = end - Date.now();
@@ -789,11 +813,15 @@ async function loadSales(box) {
   const hpacks = HERO_ORDER.map((n) => ({ n, ...(by['pack_' + n] || { owners: 0 }) }));
   const buddies = BUDDY_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
   const bpack = by.pack_buddy || { owners: 0 };
+  const suns = SUNSET_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0 }) }));
   const total = skins.reduce((t, s) => t + s.alone, 0) + pack.owners + heroes.reduce((t, s) => t + s.alone, 0)
     + balls.reduce((t, s) => t + s.alone, 0) + hpacks.reduce((t, s) => t + s.owners, 0)
-    + buddies.reduce((t, s) => t + s.alone, 0) + bpack.owners;
+    + buddies.reduce((t, s) => t + s.alone, 0) + bpack.owners + suns.reduce((t, s) => t + s.alone, 0);
   box.classList.remove('dim');
   box.innerHTML = `
+    ${suns.map((s) => `
+      <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
+        <span class="sale-n">${players(s.owners)} OWN IT</span></div>`).join('')}
     <div class="sale pack-sale">${heroSwatch('bd_water')}<span class="sale-name">BUDDY PACK</span><span class="sale-n">${players(bpack.owners)} BOUGHT IT</span></div>
     ${buddies.map((s) => `
       <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
@@ -1007,6 +1035,20 @@ async function shopScreen() {
               : '<span class="owned-tag">OWNED</span>'}
           </div>
         </section>`; })()}
+        <section class="sunset-sec">
+          <h3 class="sunset-title">SUNSET CITY</h3>
+          <p class="dim tiny sunset-sub">PALM TREES, NEON SIGNS AND A SUNSET THAT NEVER ENDS.</p>
+          <p class="label">SKINS · ${SUNSET_PRICE} GOLD EACH</p>
+          <div class="skin-grid hero-grid">
+            ${SUNSET_ORDER.map((n) => `
+              <div class="skin hero ${owned.has(n) ? 'owned' : ''}">
+                <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
+                <span class="skin-name">${HERO[n].name}</span>
+                ${owned.has(n) ? '<span class="owned-tag">OWNED</span>'
+                  : `<button class="btn small buy" data-item="${n}" data-price="${SUNSET_PRICE}" ${gold < SUNSET_PRICE ? 'disabled' : ''}><i class="coin"></i> ${SUNSET_PRICE}</button>`}
+              </div>`).join('')}
+          </div>
+        </section>
         ${HEROES_ON_SALE ? `<section class="heroes-sec">
         <h3 class="heroes-title">SUPER HEROES</h3>
         <p class="label">HERO SKINS · ${HERO_PRICE} GOLD EACH</p>
@@ -1161,6 +1203,7 @@ async function inventoryScreen() {
   const myStyleBalls = STYLE_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
   const myBuddies = BUDDY_ORDER.filter((n) => owned.has(n));
+  const mySunset = SUNSET_ORDER.filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
@@ -1186,6 +1229,7 @@ async function inventoryScreen() {
     ...(hasSanta ? [{ key: 'santa', name: 'SANTA' }] : []),
     ...(hasGrinch ? [{ key: 'grinch', name: 'GRINCH' }] : []),
     ...myBuddies.map((n) => ({ key: n, name: HERO[n].name })),
+    ...mySunset.map((n) => ({ key: n, name: HERO[n].name })),
     ...myHeroes.map((n) => ({ key: n, name: HERO[n].name })),
     ...myStyleSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
@@ -1398,6 +1442,7 @@ const GIVE_ITEMS = () => [
   ['santa', 'SANTA SKIN (EXCLUSIVE)'], ['ball_xmas', 'CHRISTMAS BALL (EXCLUSIVE)'],
   ['grinch', 'GRINCH SKIN'], ['cape_xmas', 'CHRISTMAS CAPE'], ['ball_sword', 'SWORD BALL'], ['ball_neon', 'NEON BALL'],
   ...BUDDY_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ...SUNSET_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
   ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),
@@ -1579,14 +1624,14 @@ function adminLive(body) {
     // Games vs the computer aren't in the database (easy ones aren't saved at all): players say so in their online status
     const bots = onlinePlayers().filter((p) => p.status === 'game' && p.bot && p.bot.ch).map((p) => ({
       id: p.bot.ch, channel: p.bot.ch, p1_name: p.name || p.username, p2_name: `CPU · ${String(p.bot.level || 'easy').toUpperCase()}`,
-      p1_score: (p.bot.s || [])[0] || 0, p2_score: (p.bot.s || [])[1] || 0, started: p.bot.started, ot: p.bot.ot, level: p.bot.level,
+      p1_score: (p.bot.s || [])[0] || 0, p2_score: (p.bot.s || [])[1] || 0, started: p.bot.started, mode: statusMode(p), level: p.bot.level,
     }));
     const err = error ? `<p class="err">${esc(/admin_live_matches/.test(error.message) ? 'RE-RUN supabase/schema.sql TO WATCH LIVE GAMES' : error.message.toUpperCase())}</p>` : '';
     const games = [...(error ? [] : data), ...bots];
     if (!games.length) { body.innerHTML = err || '<p class="dim">NO GAMES RIGHT NOW. THIS LIST UPDATES BY ITSELF.</p>'; return; }
     body.innerHTML = err + `<div class="live-games">${games.map((m, i) => `<div class="live-game ${m.channel ? 'bot-game' : ''}">
         <div><div class="vs">${esc(m.p1_name)} ${m.p1_score} - ${m.p2_score} ${esc(m.p2_name)}</div>
-        <div class="meta">${m.channel ? `VS BOT · ${m.ot ? 'OT SHOWDOWN' : 'FULL GAME'} · ${String(m.level || 'easy').toUpperCase()}` : m.kind === 'challenge' ? 'DUEL' : m.kind === 'showdown' ? 'OT SHOWDOWN' : 'RANKED'} · STARTED ${ago(m.started)}</div></div>
+        <div class="meta">${m.channel ? `VS BOT · ${MODE_NAMES[m.mode] || 'FULL GAME'} · ${String(m.level || 'easy').toUpperCase()}` : `${m.kind === 'challenge' ? 'DUEL' : 'RANKED'} · ${MODE_NAMES[m.mode || (m.kind === 'showdown' ? 'ot' : 'full')]}`} · STARTED ${ago(m.started)}</div></div>
         <button class="btn small watch" data-i="${i}">WATCH</button></div>`).join('')}</div>`;
     body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(games[+b.dataset.i]); }));
   };
@@ -1800,17 +1845,17 @@ async function adminSuggestions(list) {
 
 // ------------------------------------------------------------------ queue + games
 function queueScreen(mode = 'full') {
-  const ot = mode === 'ot';
+  const ot = mode === 'ot', chaos = mode === 'chaos';
   const started = Date.now();
   let stopped = false;
   let poll = null, tick = null, declined = false;
   setScreen(`
     <div class="screen center black">
       <div class="queue">
-        ${ot ? '<div class="ot-badge">OT SHOWDOWN</div>' : ''}
+        ${ot ? '<div class="ot-badge">OT SHOWDOWN</div>' : chaos ? '<div class="ot-badge chaos-badge">WEATHER CHAOS</div>' : ''}
         <div class="dots">FINDING OPPONENT</div>
         <div class="elapsed">0:00</div>
-        <p class="dim small">${ot ? 'WAITING FOR ANOTHER PLAYER TO PRESS OT SHOWDOWN' : 'WAITING FOR ANOTHER PLAYER TO PRESS PLAY'}</p>
+        <p class="dim small">WAITING FOR ANOTHER PLAYER TO PRESS ${ot ? 'OT SHOWDOWN' : chaos ? 'WEATHER CHAOS' : 'PLAY'}</p>
         <div class="ai-offer hidden">
           <p class="small">NO ONE YET. DO YOU WANT TO PLAY THE COMPUTER?</p>
           <div class="row"><button class="btn ai">YES</button><button class="btn ghost keep">KEEP WAITING</button></div>
@@ -1833,7 +1878,7 @@ function queueScreen(mode = 'full') {
     const s = Math.floor((Date.now() - started) / 1000);
     const el = app.querySelector('.elapsed');
     if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (s >= 10 && !declined) app.querySelector('.ai-offer')?.classList.remove('hidden');
+    if (s >= 5 && !declined) app.querySelector('.ai-offer')?.classList.remove('hidden');
   }, 250);
 
   const check = async () => {
@@ -1841,7 +1886,7 @@ function queueScreen(mode = 'full') {
     const { data, error } = await sb.rpc('find_match', { qmode: mode });
     if (stopped) return;
     if (error) {
-      app.querySelector('.err').textContent = /find_match/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON OT SHOWDOWN.' : error.message.toUpperCase();
+      app.querySelector('.err').textContent = /find_match|BAD MODE/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON THIS GAME MODE.' : error.message.toUpperCase();
       return;
     }
     if (data) { stop(); await joinMatch(data); }
@@ -1857,6 +1902,7 @@ function queueScreen(mode = 'full') {
 async function joinMatch(matchId) {
   const { data: m, error } = await sb.from('matches').select('*').eq('id', matchId).single();
   if (error || !m) { alertScreen('COULD NOT JOIN THE MATCH'); return; }
+  const gameMode = MODE_NAMES[m.mode] ? m.mode : m.kind === 'showdown' ? 'ot' : 'full';
   const oppId = m.p1 === profile.id ? m.p2 : m.p1;
   const { data: opp } = await sb.from('profiles').select('*').eq('id', oppId).single();
   const medalOf = await medalLookup();
@@ -1865,13 +1911,13 @@ async function joinMatch(matchId) {
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
-    mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked',
+    mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked', gameMode,
     chat: { sb, channel: matchId, title: 'GAME CHAT', rules: CHAT_RULES, me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
     onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
   // No duel popups during an online game; others see you as "IN GAME"
   inOnlineMatch = true;
-  setMyStatus('game');
+  setMyStatus('game', { mode: gameMode });
   const leftMatch = () => { inOnlineMatch = false; setMyStatus('menu'); };
   current = () => { h.cleanup(); leftMatch(); };
 }
@@ -1884,7 +1930,7 @@ function aiPickScreen(mode = 'full') {
   setScreen(`
     <div class="screen center">
       <div class="card ai-pick">
-        <h2>${ot ? 'OT SHOWDOWN VS THE COMPUTER' : 'PLAY THE COMPUTER'}</h2>
+        <h2>${mode === 'full' ? 'PLAY THE COMPUTER' : `${MODE_NAMES[mode]} VS THE COMPUTER`}</h2>
         <p class="dim small">PICK A DIFFICULTY</p>
         <div class="ai-levels">
           <button class="ai-level easy" data-lv="easy">
@@ -1918,7 +1964,7 @@ function aiPickScreen(mode = 'full') {
       const { data, error } = await sb.rpc('start_ai_game', { level: lv, mode });
       if (error) {
         app.querySelectorAll('.ai-level').forEach((x) => { x.disabled = false; });
-        app.querySelector('.err').textContent = /start_ai_game/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON AI REWARDS.' : error.message.toUpperCase();
+        app.querySelector('.err').textContent = /start_ai_game|BAD MODE/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON AI REWARDS.' : error.message.toUpperCase();
         return;
       }
       gid = data;
@@ -1936,7 +1982,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   // Others see you as "IN GAME" while you play the computer, and the admin can find and watch the game
-  const bot = configured ? { level, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
+  const bot = configured ? { level, mode, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
   if (bot) setMyStatus('game', { bot });
   const leftBot = () => { if (bot) setMyStatus('menu'); };
   // Tutorial: a coach card teaches every control. Leaving the game any way goes to the menu tour.
@@ -1956,6 +2002,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     watchChannel: bot && bot.ch,
     onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
     showdown: mode === 'ot',
+    gameMode: mode,
     aiLevel: level,
     aiGid: gid,
     sb,
