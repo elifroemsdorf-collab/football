@@ -133,7 +133,7 @@ Games **vs the computer** show up in the same list (tagged **VS BOT** with the d
 
 **Messages from the admin:** each suggestion in the admin panel has a **SEND MESSAGE** box that sends that player a private, one-way message (`admin_message()`); they get a "MESSAGE FROM THE ADMIN" popup on the menu (right away if they're on it). Sent messages show under the suggestion with READ / NOT READ YET.
 
-**Chat rules:** global chat and every game chat show the rules (no spamming, bad words, begging, being mean or cheating) as a line from the game. **BEGGING** is one of the warn/ban reasons.
+**Chat rules:** no spamming, bad words, begging, being mean or cheating (the menu tutorial explains them; chat itself no longer posts them). **BEGGING** is one of the warn/ban reasons.
 
 **Warn / ban reasons:** WARN and BAN (in PLAYERS too, which has a **REASON** list and a **MESSAGE** box) tell the player why: a warned player gets a popup like "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING" with the admin's message, and a banned player sees "YOU WERE BANNED FOR 1 HOUR BECAUSE OF ..." on the ban screen. Reasons and messages are stored in `mod_notices`, which only that player and the admin can read.
 

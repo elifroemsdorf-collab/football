@@ -811,7 +811,6 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .sugg-reply textarea { width: 100%; font-family: system-ui, sans-serif; font-size: 14px; }
 .sent-msgs { display: flex; flex-direction: column; gap: 6px; }
 .sent-msgs:empty { display: none; }
-.chat-msg.rules { color: #ffb36b; }
 
 /* Tutorial: coach card in the game, and the menu tour */
 .coach { position: absolute; top: 44px; left: 10px; z-index: 7; width: min(330px, calc(100% - 20px)); background: rgba(8, 11, 24, 0.95);

@@ -221,7 +221,6 @@ async function adminMessagesPopup() {
 }
 
 // Posted by the game at the top of global chat and at the start of every game chat
-const CHAT_RULES = 'RULES: NO SPAMMING, BAD WORDS, BEGGING (FOR GOLD, ITEMS OR WINS), BEING MEAN OR CHEATING. BREAKING THEM CAN GET YOU WARNED (MUTED) OR BANNED BY THE ADMIN.';
 
 // ------------------------------------------------------------------ warn / ban reasons
 // The admin picks a reason (and can add a message); the player sees "MUTED FOR 5 MINUTES BECAUSE OF SPAMMING".
@@ -464,7 +463,7 @@ async function menuScreen() {
   let chat = null;
   if (configured) {
     chat = mountChat(app.querySelector('.menu'), {
-      sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, rulesEvery: 5 * 60 * 1000, me: () => profile,
+      sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile,
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
@@ -1912,7 +1911,7 @@ async function joinMatch(matchId) {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked', gameMode,
-    chat: { sb, channel: matchId, title: 'GAME CHAT', rules: CHAT_RULES, me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
+    chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
     onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
   // No duel popups during an online game; others see you as "IN GAME"
@@ -2009,7 +2008,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     me: meTeam,
     opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor },
     // Practice has no opponent to talk to, so it shows global chat instead
-    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', rules: CHAT_RULES, me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
+    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); menuScreen(); },
   });
   current = () => { h.cleanup(); leftBot(); };
