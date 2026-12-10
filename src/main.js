@@ -1160,6 +1160,7 @@ async function inventoryScreen() {
   const myStyleSkins = STYLE_ORDER.map((k) => 'sk_' + k).filter((n) => owned.has(n));
   const myStyleBalls = STYLE_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
+  const myBuddies = BUDDY_ORDER.filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
@@ -1184,6 +1185,7 @@ async function inventoryScreen() {
     ...(metalKey ? [{ key: metalKey, name: `${METAL[metalKey].name} (#${medal})`, metal: true }] : []),
     ...(hasSanta ? [{ key: 'santa', name: 'SANTA' }] : []),
     ...(hasGrinch ? [{ key: 'grinch', name: 'GRINCH' }] : []),
+    ...myBuddies.map((n) => ({ key: n, name: HERO[n].name })),
     ...myHeroes.map((n) => ({ key: n, name: HERO[n].name })),
     ...myStyleSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
@@ -1319,7 +1321,8 @@ async function inventoryScreen() {
     else painter.drawPlayer(18, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, grinch || heroOn ? null : helmetHex({ color, helmet }));
     painter.cape = false;
     painter.crown = false;
-    painter.ballArt(24, 19, 0, false, true);
+    if (!medalSkin && isBuddy(color)) painter.ballArt(30, 22, 0, false, true); // held out to the side so it doesn't cover the face
+    else painter.ballArt(24, 19, 0, false, true);
     for (const { c, p } of ballPainters) { clear(c, 2); p.time = t; p.ballArt(16, 10, 0, true, true); }
     capeCvs.forEach((c, i) => drawCapePreview(c, c.dataset.cape, t, i));
     faceCvs.forEach((c) => drawFace(c, c.dataset.face, t));
