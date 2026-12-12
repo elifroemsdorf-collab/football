@@ -96,9 +96,10 @@ export const WEATHER_ORDER = ['clear', 'rain', 'snow', 'wind', 'fog'];
 export const AI_LEVELS = {
   // dive = diving tackles per second when close, jump = chance to leap for a pass, smart = follows the go-for-2 chart
   // read = chance the computer notices you keep calling the same thing
-  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4 },
-  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75 },
-  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12, dive: 2.6, jump: 0.95, smart: 1, read: 1 },
+  // bust = chance per play that one AI defender blows his coverage (bites on a fake, reacts very late)
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2 },
+  hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
@@ -646,7 +647,7 @@ export class Game {
         if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
           if (this.jukeDodge(carrier, d)) continue;
           const vsAI = this.isAI(this.defense) && !this.isAI(this.offense);
-          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : vsAI ? this.lv.brk : 0.09);
+          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.02 : (i === this.ctrlDef ? 0.03 : vsAI ? this.lv.brk : 0.04);
           if (Math.random() < breakChance) {
             d.stun = 0.9;
             this.banner('BROKEN TACKLE!', '', 0.9);
@@ -1110,7 +1111,7 @@ export class Game {
       if (o.stun > 0 || o.blk > 0) continue;
       if (dist(o, carrier) < (o.dive > 0 ? 1.5 : 0.85)) {
         if (this.jukeDodge(carrier, o)) continue;
-        if (!(o.dive > 0) && Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
+        if (!(o.dive > 0) && Math.random() < 0.04) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
         this.fallTogether(carrier, o);
         return this.endPlay({ type: 'retdown', x: carrier.x });
       }
@@ -1554,7 +1555,11 @@ export class Game {
       else p.cov = { kind: 'hook', react: rand(3, 6) };
     }
     P[13].cov = { kind: 'deep', react: rand(2.5, 4.5) };
-    if (this.isAI(this.defense)) for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= this.lv.react;
+    if (this.isAI(this.defense)) {
+      for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= this.lv.react;
+      // Mistakes: now and then one defender blows his coverage
+      if (Math.random() < (this.lv.bust || 0)) { const j = 9 + Math.floor(Math.random() * 5); if (P[j].cov && !P[j].blitz) P[j].cov.react *= 0.35; }
+    }
     for (let j = 7; j < 14; j++) { P[j].gx = P[j].x; P[j].gy = P[j].y; P[j].breakDelay = P[j].cov && P[j].cov.rb ? rand(0.05, 0.2) : rand(0.1, 0.45); }
   }
 

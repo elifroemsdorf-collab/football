@@ -33,6 +33,8 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **The computer reads your habits:** on defense it remembers your last plays. Three of the same kind in a row (or 4 of the last 5) and it expects that play: a right guess means its linebackers crash the run or its coverage tightens; a wrong guess makes it slower. Throw to the same receiver 3 times and the safety starts covering him. On pass plays a linebacker always covers the running back quickly. (`readHabits()` in `src/game/engine.js`.)
 
+**Broken tackles** are rare: about 4% of normal tackles (2-3% for the quarterback or a defender you control, 2-10% vs the computer depending on difficulty, 4% on returns). Diving tackles are never broken. (`breakChance` in `src/game/engine.js`.)
+
 **Phones & iPads:** touch screens get on-screen controls during games: a **joystick** in the bottom left to run, and **SPRINT** (hold), **DIVE/JUMP**, **SWITCH** (defense) and **SNAP** (offense, before the snap) buttons in the bottom right. Tap the running back to run; hold the QB and drag back to pass, same as with a mouse. Phones need to be turned **sideways** to play (a message asks you to). The game chat starts minimized on touch screens.
 
 **Who's online:** the top left of the main menu shows how many players are online. Click it to see everyone's username (orange dot = in a game). Click a name to challenge that player.
@@ -67,9 +69,9 @@ The numbers live in `WEATHER` in `src/game/engine.js`.
 
 | Level | The computer | Rewards |
 |---|---|---|
-| EASY | slower, sloppy throws, easy to tackle-break | none (practice) |
-| MEDIUM | the normal AI | win: +5 gold and one Christmas pass win, no rank change |
-| HARD | faster, accurate, tight coverage, wins most click battles | exactly like an online game against someone of your own rank: win = rank + 10 gold + pass win; lose **or quit** = rank drops |
+| EASY | slower, sloppy throws, blown coverages, easiest to break tackles against | none (practice) |
+| MEDIUM | the normal AI (one defender sometimes blows his coverage) | win: +5 gold and one Christmas pass win, no rank change |
+| HARD | a bit faster, good throws and coverage, wins more click battles, but still makes mistakes (off throws, a blown coverage now and then) | exactly like an online game against someone of your own rank: win = rank + 10 gold + pass win; lose **or quit** = rank drops |
 
 Medium and Hard games are recorded by the database (`start_ai_game`, `finish_ai_game`, `concede_ai_game` and the `ai_games` table). Because the game runs on the player's computer, the database only pays for games that lasted at least 4 minutes; quitting a Hard game (or closing the tab, which is settled the next time you start one) is always a loss. Difficulty numbers are `AI_LEVELS` in `src/game/engine.js`.
 

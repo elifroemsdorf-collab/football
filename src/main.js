@@ -2097,7 +2097,7 @@ function aiPickScreen(mode = 'full') {
           </button>
           <button class="ai-level hard" data-lv="hard">
             <b>HARD</b><span class="ai-stars">★★★</span>
-            <span>FAST, SMART AND ACCURATE. VERY TOUGH TO BEAT.</span>
+            <span>FAST AND SMART, BUT IT STILL MAKES MISTAKES. TOUGH TO BEAT.</span>
             <span class="ai-reward">SAME AS AN ONLINE GAME: WIN = RANK + 10 GOLD + PASS WIN<br><span class="warn">LOSE OR QUIT = RANK DROPS</span></span>
           </button>
         </div>

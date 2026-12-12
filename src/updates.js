@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'hard-ai-tune',
+    title: 'FAIRER HARD COMPUTER',
+    items: [
+      'THE HARD COMPUTER MAKES MORE MISTAKES: LESS PERFECT THROWS, A LITTLE SLOWER, FEWER DIVING TACKLES AND JUMPS, AND NOW AND THEN A DEFENDER BLOWS HIS COVERAGE.',
+      'FEWER BROKEN TACKLES: ABOUT HALF AS MANY AS BEFORE.',
+    ],
+  },
+  {
     id: 'food-fight',
     title: 'FOOD FIGHT + KICK POWER',
     items: [
