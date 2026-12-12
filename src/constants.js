@@ -84,16 +84,20 @@ export const HERO = {
   sk_camo: { name: 'CAMO', hex: '#5b6b3a', helmet: '#5b6b3a', main: '#5b6b3a', alt: '#3a4524', trim: '#8a7a4a', eye: '#111111', pants: '#4a5730', style: true },
   sk_chrome: { name: 'GOLD CHROME', hex: '#d4af38', helmet: '#d4af38', main: '#d4af38', alt: '#fff3b0', trim: '#9c7a17', eye: '#3a2a00', pants: '#b8941f', style: true },
   sk_zebra: { name: 'ZEBRA', hex: '#f4f4f2', helmet: '#f4f4f2', main: '#f4f4f2', alt: '#111111', trim: '#111111', eye: '#111111', pants: '#dcdcdc', style: true },
-  // Buddies (shop, 50 gold each or all 5 for 200): jelly-blob bodies instead of a player.
+  // Buddies (shop, 50 gold each or all 7 for 280): jelly-blob bodies instead of a player.
   // main = top color, mid (optional) = middle, alt = bottom, fx = the specks/bubbles color.
   bd_water: { name: 'WATER BUDDY', hex: '#2fb5d7', helmet: '#2fb5d7', main: '#3d8fe3', alt: '#36dccb', trim: '#1d63a8', eye: '#111111', fx: '#2aa9dc', buddy: true },
   bd_gold: { name: 'GOLDEN BUDDY', hex: '#e6b519', helmet: '#e6b519', main: '#ffe36a', alt: '#d39a0c', trim: '#9c6f05', eye: '#111111', fx: '#f2c53a', buddy: true },
   bd_quack: { name: 'QUACK WATER BUDDY', hex: '#9b6df1', helmet: '#9b6df1', main: '#7e86f5', alt: '#c769e4', trim: '#5a3fb8', eye: '#111111', fx: '#b072f0', buddy: true },
   bd_gummy: { name: 'GUMMY WATER BUDDY', hex: '#ee5b73', helmet: '#ee5b73', main: '#f7956d', mid: '#ea4f70', alt: '#5fd34b', trim: '#b8384f', eye: '#111111', fx: '#f07aa0', buddy: true },
   bd_galaxy: { name: 'GALAXY WATER BUDDY', hex: '#3b2b9b', helmet: '#3b2b9b', main: '#3a2fa6', alt: '#5a1f8e', trim: '#1c1450', eye: '#111111', fx: '#7d5cf0', buddy: true },
+  bd_gem: { name: 'GEM WATER BUDDY', hex: '#cfdceb', helmet: '#cfdceb', main: '#eef4fa', alt: '#aebdcf', trim: '#6d7f95', eye: '#111111', fx: '#8fb0dc', buddy: true },
+  bd_holo: { name: 'HOLOFOIL WATER BUDDY', hex: '#7fd3c8', helmet: '#7fd3c8', main: '#4fb0f0', mid: '#5fe08f', alt: '#ef77d6', trim: '#8a3fb0', eye: '#111111', fx: '#d070e0', buddy: true },
   // Sunset City (shop, 50 gold each): original beach-town characters
   sn_boss: { name: 'BEACH BOSS', hex: '#1fb3a5', helmet: '#2a1a10', main: '#1fb3a5', alt: '#ff6fa3', trim: '#2a1a10', eye: '#111111', pants: '#f2efe6', sunset: true },
   sn_queen: { name: 'SUNSET QUEEN', hex: '#ff7f45', helmet: '#5a2418', main: '#ff9a3d', alt: '#ff4f8b', trim: '#5a2418', eye: '#111111', pants: '#5b2a86', sunset: true },
+  // Badge-only: the LEGEND skin (win 10 ranked games)
+  bg_legend: { name: 'LEGEND', hex: '#17130a', helmet: '#d4a017', main: '#17130a', alt: '#d4a017', trim: '#d4a017', eye: '#ffffff', pants: '#d4a017', badge: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
@@ -103,9 +107,9 @@ export const HERO_PRICE = 50;
 export const HEROES_ON_SALE = false;
 export const SUNSET_ORDER = ['sn_boss', 'sn_queen'];
 export const SUNSET_PRICE = 50;
-export const BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy'];
+export const BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy', 'bd_gem', 'bd_holo'];
 export const BUDDY_PRICE = 50;
-export const BUDDY_PACK_PRICE = 200;
+export const BUDDY_PACK_PRICE = 280; // all 7 Buddies (50 each if you're only missing a few)
 export const isBuddy = (name) => !!(HERO[name] && HERO[name].buddy);
 for (const k of Object.keys(HERO)) JERSEY_COLORS[k] = HERO[k].hex;
 export const isHero = (name) => !!HERO[name];
@@ -166,8 +170,47 @@ export const CAPES = {
   camo: { name: 'CAMO CAPE', main: '#5b6b3a', dark: '#3e4a26', trim: '#2c3320', spot: '#8a7a4a' },
   chrome: { name: 'GOLD CHROME CAPE', main: '#d4af37', dark: '#a8861f', trim: '#fff6c2', spot: '#fffbe0' },
   zebra: { name: 'ZEBRA CAPE', main: '#f4f4f4', dark: '#d0d0d0', trim: '#111111', spot: '#111111' },
+  hof: { name: 'HALL OF FAME CAPE', main: '#1c160a', dark: '#0d0a04', trim: '#ffd23f', spot: '#ffd23f' }, // badge: 99-yard touchdown
 };
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, 'hof'];
+
+// ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
+// Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
+export const EMOTES = {
+  spike: { name: 'SPIKE', free: true },
+  flex: { name: 'FLEX', free: true },
+  67: { name: '67', price: 30 },
+  griddy: { name: 'THE GRIDDY', price: 40 },
+  robot: { name: 'ROBOT', badge: true },
+  backflip: { name: 'BACKFLIP', badge: true },
+};
+export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'robot', 'backflip'];
+export const EMOTE_SHOP = ['67', 'griddy'];
+export const MAX_EMOTES = 4;
+export const emotesOf = (p) => {
+  const e = (p && Array.isArray(p.emotes) ? p.emotes : null) || ['spike', 'flex'];
+  return e.filter((k) => EMOTES[k]).slice(0, MAX_EMOTES);
+};
+
+// ---- Badges: each gives gold, or (hard ones) an item you can only get there. Same list as _badge_list() in schema.sql.
+export const BADGES = [
+  { id: 'tutorial', name: 'ROOKIE', desc: 'FINISH THE TUTORIAL', tier: 'easy', gold: 25 },
+  { id: 'first_td', name: 'FIRST TOUCHDOWN', desc: 'SCORE A TOUCHDOWN', tier: 'easy', gold: 15 },
+  { id: 'celebrate', name: 'SHOWBOAT', desc: 'CELEBRATE A TOUCHDOWN WITH AN EMOTE', tier: 'easy', gold: 15 },
+  { id: 'two_pt', name: 'GO FOR TWO', desc: 'MAKE A 2-POINT CONVERSION', tier: 'easy', gold: 20 },
+  { id: 'hurdle', name: 'HURDLER', desc: 'HURDLE OVER A DEFENDER (I)', tier: 'easy', gold: 20 },
+  { id: 'first_win', name: 'FIRST VICTORY', desc: 'WIN A RANKED GAME (ONLINE OR VS THE HARD COMPUTER)', tier: 'easy', gold: 30 },
+  { id: 'pick6', name: 'PICK SIX', desc: 'RETURN AN INTERCEPTION FOR A TOUCHDOWN', tier: 'medium', gold: 40 },
+  { id: 'chaos_win', name: 'STORM CHASER', desc: 'WIN A WEATHER CHAOS GAME', tier: 'medium', gold: 40 },
+  { id: 'long_fg', name: 'BIG LEG', desc: 'MAKE A 50+ YARD FIELD GOAL', tier: 'medium', gold: 50 },
+  { id: 'hat_trick', name: 'HAT TRICK', desc: 'SCORE 3 TOUCHDOWNS IN ONE GAME', tier: 'medium', item: 'em_robot' },
+  { id: 'shutout', name: 'BRICK WALL', desc: "WIN WITHOUT LETTING THE OTHER TEAM SCORE", tier: 'medium', gold: 60 },
+  { id: 'comeback', name: 'COMEBACK KID', desc: 'WIN AFTER BEING DOWN BY 14 OR MORE', tier: 'hard', item: 'em_backflip' },
+  { id: 'td99', name: '99 YARDS', desc: 'SCORE A 99-YARD TOUCHDOWN', tier: 'hard', item: 'cape_hof' },
+  { id: 'ten_wins', name: 'LEGEND', desc: 'WIN 10 RANKED GAMES', tier: 'hard', item: 'bg_legend' },
+];
+export const BEGINNER_BADGES = ['first_td', 'celebrate', 'two_pt', 'hurdle'];
+export const badgeItemName = (it) => (!it ? '' : it.startsWith('em_') ? `${EMOTES[it.slice(3)].name} EMOTE` : it.startsWith('cape_') ? CAPES[it.slice(5)].name : `${HERO[it].name} SKIN`);
 // A team's cape value: 0 = none, otherwise the cape key (old clients sent 1 = Christmas cape)
 export const capeKind = (c) => (!c ? null : typeof c === 'string' && CAPES[c] ? c : 'xmas');
 export const capeOf = (p) => (p && p.cape_on ? capeKind(p.cape_skin || 'xmas') : null);

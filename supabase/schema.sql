@@ -856,9 +856,9 @@ $$;
 -- Super heroes on sale? false = taken out of the shop for now. Change to true (and HEROES_ON_SALE
 -- in src/constants.js) to bring them back.
 create or replace function public._heroes_on_sale() returns boolean language sql immutable as $$ select false $$;
--- Buddies: jelly-blob costumes, 50 gold each or all 5 in the Buddy pack ('pack_buddy', 200 gold).
+-- Buddies: jelly-blob costumes, 50 gold each or all 7 in the Buddy pack ('pack_buddy', 280 gold).
 create or replace function public._buddy_skins() returns text[] language sql immutable as $$
-  select array['bd_water','bd_gold','bd_quack','bd_gummy','bd_galaxy']
+  select array['bd_water','bd_gold','bd_quack','bd_gummy','bd_galaxy','bd_gem','bd_holo']
 $$;
 -- Sunset City: original beach-town characters, 50 gold each
 create or replace function public._sunset_skins() returns text[] language sql immutable as $$
@@ -891,12 +891,25 @@ create or replace function public._hero_balls() returns text[] language sql immu
   select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc']
 $$;
 
+-- Badge-only items (earned with badges, never sold)
+create or replace function public._badge_skins() returns text[] language sql immutable as $$
+  select array['bg_legend']
+$$;
+create or replace function public._badge_items() returns text[] language sql immutable as $$
+  select array['em_robot', 'em_backflip', 'cape_hof', 'bg_legend']
+$$;
+-- Touchdown celebrations sold in the shop: 67 (30 gold), the Griddy (40 gold). Spike and Flex are free.
+create or replace function public._emote_shop() returns text[] language sql immutable as $$
+  select array['em_67', 'em_griddy']
+$$;
+
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
 alter table public.profiles add constraint profiles_jersey_color_check check (
   jersey_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','grinch','santa')
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
   or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
-  or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins()));
+  or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
+  or jersey_color = any (public._badge_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -932,14 +945,19 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof'));
+-- Up to 4 celebration emotes picked for the touchdown wheel
+alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
+alter table public.profiles drop constraint if exists emotes_valid;
+alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
+  and emotes <@ array['spike','flex','67','griddy','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
 alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
 alter table public.profiles add constraint sword_level_valid check (sword_level between 0 and 6 and sword_wins between 0 and 6);
-grant update (display_name, jersey_color, helmet_color, ball_skin, cape_on, cape_skin) on public.profiles to authenticated;
+grant update (display_name, jersey_color, helmet_color, ball_skin, cape_on, cape_skin, emotes) on public.profiles to authenticated;
 
 -- You can only wear skins and items you own. The Grinch skin's colors can't be changed.
 create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
@@ -947,7 +965,8 @@ declare owns_it boolean;
 begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
-          or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins()))
+          or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
+          or new.jersey_color = any (_badge_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -957,7 +976,8 @@ begin
   end if;
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
-     or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) then
+     or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
+     or new.jersey_color = any (_badge_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -975,10 +995,17 @@ begin
      and not exists (select 1 from owned_items where user_id = new.id and item = 'cape_' || coalesce(new.cape_skin, 'xmas')) then
     raise exception 'YOU DON''T OWN THAT CAPE';
   end if;
+  -- Emotes: Spike and Flex are free, the rest must be owned
+  if new.emotes is distinct from old.emotes and exists (
+       select 1 from unnest(new.emotes) as e
+        where e not in ('spike', 'flex')
+          and not exists (select 1 from owned_items where user_id = new.id and item = 'em_' || e)) then
+    raise exception 'YOU DON''T OWN THAT EMOTE';
+  end if;
   return new;
 end $$;
 drop trigger if exists check_skins on public.profiles;
-create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on, cape_skin on public.profiles
+create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on, cape_skin, emotes on public.profiles
   for each row execute function public._check_skins();
 
 -- Buy one neon skin (20 gold), the whole pack ('pack_neon', 100 gold), a hero skin (50 gold),
@@ -1008,6 +1035,9 @@ begin
       raise exception 'YOU ALREADY OWN THAT WHOLE SET';
     end if;
     price := 80;                               -- always 80, even if you own part of it
+  elsif item_id = any (_emote_shop()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT EMOTE'; end if;
+    price := case item_id when 'em_67' then 30 else 40 end;
   elsif item_id = any (_buddy_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
@@ -1015,10 +1045,10 @@ begin
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
   elsif item_id = 'pack_buddy' then
-    -- All 5 Buddies for 200; if you already have some, you only pay 50 for each one you're missing (max 200)
-    select 5 - count(*) into missing from owned_items where user_id = me and item = any (_buddy_skins());
+    -- All 7 Buddies for 280; if you already have some, you only pay 50 for each one you're missing (max 280)
+    select cardinality(_buddy_skins()) - count(*) into missing from owned_items where user_id = me and item = any (_buddy_skins());
     if missing = 0 then raise exception 'YOU ALREADY OWN EVERY BUDDY'; end if;
-    price := least(200, missing * 50);
+    price := least(280, missing * 50);
     bpack := true;
   elsif not _heroes_on_sale() and (item_id = any (_hero_skins()) or item_id = any (_hero_balls()) or item_id like 'pack\_hero\_%') then
     raise exception 'SUPER HEROES AREN''T SOLD RIGHT NOW';   -- owners keep theirs
@@ -1410,6 +1440,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
+      || _emote_shop() || _badge_items()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -1583,3 +1614,52 @@ revoke execute on function public.admin_message(uuid, text, bigint) from public,
 revoke execute on function public.read_admin_messages() from public, anon;
 grant execute on function public.admin_message(uuid, text, bigint) to authenticated;
 grant execute on function public.read_admin_messages() to authenticated;
+
+
+-- ============================================================
+-- Badges: feats that each pay out once, in gold or a badge-only item.
+-- Keep this list in step with BADGES in src/constants.js.
+create table if not exists public.badges (
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  badge     text not null,
+  earned_at timestamptz not null default now(),
+  primary key (user_id, badge)
+);
+alter table public.badges enable row level security;
+drop policy if exists "players see their badges" on public.badges;
+create policy "players see their badges" on public.badges
+  for select to authenticated using (auth.uid() = user_id);
+revoke all on public.badges from anon, authenticated;
+grant select on public.badges to authenticated;   -- earning only through claim_badge()
+
+-- Claim a badge. Returns {gold: your gold now, item?: the item given, extra?: gold paid instead
+-- because you already owned the item}. Win badges are checked against your real win count.
+create or replace function public.claim_badge(bid text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); g int := 0; it text; w int; extra int; total int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T EARN BADGES'; end if;
+  case bid
+    when 'tutorial' then g := 25;   when 'first_td' then g := 15;  when 'celebrate' then g := 15;
+    when 'two_pt' then g := 20;     when 'hurdle' then g := 20;    when 'first_win' then g := 30;
+    when 'pick6' then g := 40;      when 'chaos_win' then g := 40; when 'long_fg' then g := 50;
+    when 'shutout' then g := 60;
+    when 'hat_trick' then it := 'em_robot';   when 'comeback' then it := 'em_backflip';
+    when 'td99' then it := 'cape_hof';        when 'ten_wins' then it := 'bg_legend';
+    else raise exception 'NO SUCH BADGE';
+  end case;
+  select wins into w from profiles where id = me for update;
+  if bid = 'first_win' and w < 1 then raise exception 'WIN A GAME FIRST'; end if;
+  if bid = 'ten_wins' and w < 10 then raise exception 'WIN 10 GAMES FIRST'; end if;
+  insert into badges (user_id, badge) values (me, bid) on conflict do nothing;
+  if not found then raise exception 'YOU ALREADY HAVE THAT BADGE'; end if;
+  if it is not null then
+    insert into owned_items (user_id, item, source) values (me, it, 'badge') on conflict do nothing;
+    if not found then extra := 50; g := 50; end if;   -- already owned it (admin gift): 50 gold instead
+  end if;
+  update profiles set gold = gold + g where id = me returning gold into total;
+  return json_build_object('gold', total, 'item', it, 'extra', extra);
+end $$;
+revoke execute on function public.claim_badge(text) from public, anon;
+grant execute on function public.claim_badge(text) to authenticated;

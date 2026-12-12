@@ -14,6 +14,12 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     <div class="stick" aria-label="Joystick: drag to run">
       <div class="stick-knob"></div>
     </div>
+    <div class="jukes hidden" aria-label="Jukes">
+      <button type="button" class="jbtn j-up" data-juke="up" title="Hurdle">HURDLE</button>
+      <button type="button" class="jbtn j-left" data-juke="left" title="Spin left">SPIN</button>
+      <button type="button" class="jbtn j-right" data-juke="right" title="Spin right">SPIN</button>
+      <button type="button" class="jbtn j-down" data-juke="down" title="Slide">SLIDE</button>
+    </div>
     <div class="tbtns">
       <button type="button" class="tbtn t-switch hidden" data-act="cycle">SWITCH</button>
       <button type="button" class="tbtn t-snap hidden" data-act="snap">SNAP</button>
@@ -73,7 +79,13 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     b.addEventListener('lostpointercapture', release);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   });
+  el.querySelectorAll('.jbtn').forEach((b) => {
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); input.push({ type: 'juke', v: b.dataset.juke }); });
+    const up = () => b.classList.remove('down');
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
+  const jk = el.querySelector('.jukes');
 
   const sw = el.querySelector('.t-switch');
   const sn = el.querySelector('.t-snap');
@@ -85,12 +97,15 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     if (!s) return;
     const offense = s.o === me;
     const inAir = s.b && s.b.st === 'air';
-    const key = `${offense}|${s.ph}|${inAir}`;
+    // Juke buttons only while your team carries the ball (not the QB in the pocket before the snap)
+    const carrying = !!(s.b && s.b.st === 'held' && s.ph !== 'presnap' && (s.b.c < 7) === offense && s.b.c !== 0);
+    const key = `${offense}|${s.ph}|${inAir}|${carrying}`;
     if (key === last) return;
     last = key;
     sw.classList.toggle('hidden', offense);
     sn.classList.toggle('hidden', !(offense && s.ph === 'presnap'));
     dv.textContent = inAir ? 'JUMP' : 'DIVE';
+    jk.classList.toggle('hidden', !carrying);
   }
 
   return {

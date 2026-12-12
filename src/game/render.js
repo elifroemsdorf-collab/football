@@ -96,6 +96,8 @@ export class Renderer {
       target = this.dball.st === 'held' && this.disp[this.dball.c] ? this.disp[this.dball.c][0] + lead : this.dball.x + 4;
     }
     if (s.ph === 'kick') target = s.lx + 14;
+    const celI = s.ph === 'celebrate' && s.cel && this.disp[s.cel.i] ? s.cel.i : -1;
+    if (celI >= 0) { target = this.disp[celI][0]; this.celAnchor = celI; }
     target = Math.max(30, Math.min(90, target));
     this.camX += (target - this.camX) * Math.min(1, dt * 4);
 
@@ -110,9 +112,22 @@ export class Renderer {
     const me = view.me;
     const iAmOffense = me === s.o;
 
+    // Celebration: zoom in on the scorer (and back out after)
+    this.celZ = this.celZ || 1;
+    this.celZ += ((celI >= 0 ? 2.6 : 1) - this.celZ) * Math.min(1, dt * 3);
+    if (this.celZ < 1.01) this.celZ = 1;
+    const zoomed = this.celZ > 1 && this.celAnchor != null && this.disp[this.celAnchor];
+    if (zoomed) {
+      const a = this.playerScreen(this.celAnchor), u = (this.celZ - 1) / 1.6;
+      const ax = a.sx, ay = a.sy - 14;
+      ctx.save();
+      ctx.translate(ax + (W / 2 - ax) * u, ay + (H * 0.56 - ay) * u);
+      ctx.scale(this.celZ, this.celZ);
+      ctx.translate(-ax, -ay);
+    }
     this.drawField(offColor, defColor, s);
 
-    const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick'].includes(s.ph);
+    const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick', 'celebrate'].includes(s.ph);
     if (!showPlay) this.trail = null;
     if (showPlay) {
       // Line of scrimmage and first-down line
@@ -167,6 +182,7 @@ export class Renderer {
         const moving = Math.hypot(p[2], p[3]) > 0.5;
         this.cape = off ? offCape : defCape;
         this.crown = off ? offCrown : defCrown;
+        if (i === celI && s.cel.em) { this.drawEmote(sc.sx, sc.sy, off ? offColor : defColor, off ? offHelmet : defHelmet, off ? 1 : -1, s.cel.em, s.cel.t, t); continue; }
         this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1, off ? offHelmet : defHelmet);
       }
       this.cape = false;
@@ -219,7 +235,7 @@ export class Renderer {
       // Web / Iron footballs: a web line or beam from the QB that follows the ball until the play ends
       this.updateTrail(s.ph === 'live' && !s.ko && !s.kk);
       this.drawTrail();
-      this.drawBall(iAmOffense || s.ph === 'battle' || !!s.ko);
+      if (!(celI >= 0 && s.cel.em)) this.drawBall(iAmOffense || s.ph === 'battle' || !!s.ko);
 
       // Aim: only the quarterback's player sees it; the defense has to read the throw
       const aim = iAmOffense ? (view.localAim || s.aim) : null;
@@ -231,6 +247,7 @@ export class Renderer {
       }
     }
 
+    if (zoomed) ctx.restore();
     this.drawWeather(s, dt);
     this.drawHUD(s, me);
     if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
@@ -744,6 +761,28 @@ export class Renderer {
   drawPlayerBody(sx, sy, color, facing, moving, t, stunned, pose = 0, vx = 0, fall = 0, fallDir = 1, helmet = null) {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
+    if (pose === 4) {
+      // Spin move: whirls around (facing flips fast) with speed lines
+      facing = Math.sin((this.time || 0) * 38) > 0 ? 1 : -1;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillRect(sx - 13, sy - 20, 3, 1); ctx.fillRect(sx + 10, sy - 14, 3, 1); ctx.fillRect(sx - 12, sy - 8, 4, 1);
+      pose = 0;
+    } else if (pose === 6) {
+      // Hurdle: higher than a jump, knees tucked
+      sy -= 7; pose = 2;
+    } else if (pose === 5 && !(heroFor(color) || {}).buddy) {
+      // Slide: leaning back feet-first with turf spraying up
+      const dir = vx < -0.1 ? -1 : 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, 13, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(sx - dir * 4, sy); ctx.rotate(-dir * Math.PI * 0.4);
+      this.drawPlayerBody(0, 0, color, dir, false, 0, 0, -1, 0, 0, 1, helmet);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(120,190,90,0.8)';
+      for (let k = 0; k < 4; k++) ctx.fillRect(sx + dir * (10 + k * 3), sy - 2 - ((k + Math.floor((this.time || 0) * 12)) % 3) * 2, 2, 2);
+      return;
+    }
+    if (pose === 5) pose = 1; // Buddies slide on their belly
     const hel = helmet || color;
     const helWhite = hel === JERSEY_COLORS.white;
     if (pose === 3) {
@@ -804,12 +843,14 @@ export class Renderer {
     if (this.cape) drawCapeSide(ctx, sx, sy, facing, moving || this.capeWind, (this.time || 0) + t * 0.3, capeKind(this.cape));
     const pants = grinch ? '#2f6b17' : metal ? metal.dark : hero ? (hero.pants || hero.alt) : isWhite ? '#5a5a5a' : '#e8e8e8';
     // legs
-    ctx.fillStyle = pants;
-    ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
-    ctx.fillRect(sx + 1, sy - 8 + Math.max(0, -step), 4, 8 - Math.max(0, -step));
-    ctx.fillStyle = '#111';
-    ctx.fillRect(sx - 5 + (step > 0 ? facing : 0), sy - 2, 4, 2);
-    ctx.fillRect(sx + 1 + (step < 0 ? facing : 0), sy - 2, 4, 2);
+    if (!this.noLegs) {
+      ctx.fillStyle = pants;
+      ctx.fillRect(sx - 5, sy - 8 + Math.max(0, step), 4, 8 - Math.max(0, step));
+      ctx.fillRect(sx + 1, sy - 8 + Math.max(0, -step), 4, 8 - Math.max(0, -step));
+      ctx.fillStyle = '#111';
+      ctx.fillRect(sx - 5 + (step > 0 ? facing : 0), sy - 2, 4, 2);
+      ctx.fillRect(sx + 1 + (step < 0 ? facing : 0), sy - 2, 4, 2);
+    }
     // body
     ctx.fillStyle = outline;
     ctx.fillRect(sx - 7, sy - 20, 14, 13);
@@ -819,9 +860,11 @@ export class Renderer {
     ctx.fillStyle = isWhite ? '#bbb' : shade(color, 45);
     ctx.fillRect(sx - 6, sy - 14, 12, 2);
     // arms
-    ctx.fillStyle = color;
-    ctx.fillRect(sx - 9, sy - 18 + (moving ? -step / 2 : 0), 3, 7);
-    ctx.fillRect(sx + 6, sy - 18 + (moving ? step / 2 : 0), 3, 7);
+    if (!this.noArms) {
+      ctx.fillStyle = color;
+      ctx.fillRect(sx - 9, sy - 18 + (moving ? -step / 2 : 0), 3, 7);
+      ctx.fillRect(sx + 6, sy - 18 + (moving ? step / 2 : 0), 3, 7);
+    }
     // helmet
     ctx.fillStyle = helWhite ? '#777' : shade(hel, -70);
     ctx.fillRect(sx - 5, sy - 29, 10, 10);
@@ -838,6 +881,133 @@ export class Renderer {
     }
     if (metal) this.metalShine(sx, sy, metal, moving ? step / 2 : 0);
     if (this.crown) drawCrown(ctx, sx, sy - 29);
+  }
+
+  // ---------------------------------------------------------------- touchdown celebrations
+  // The scorer does an emote (e = seconds since it started). Arms (and legs for some) are drawn here
+  // instead of the body's own, so the same moves work for every skin.
+  drawEmote(sx, sy, color, helmet, facing, em, e, t) {
+    const ctx = this.x;
+    sx = Math.round(sx); sy = Math.round(sy);
+    const f = facing > 0 ? 1 : -1;
+    const glove = '#ffffff';
+    const limb = (x0, y0, x1, y1, c = color) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+      ctx.fillStyle = c;
+      for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - 1, Math.round(y0 + ((y1 - y0) * i) / n) - 1, 3, 3);
+    };
+    const hand = (x, y) => { ctx.fillStyle = glove; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); };
+    const ball = (x, y) => {
+      ctx.fillStyle = '#5a2d0c'; ctx.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
+      ctx.fillStyle = '#8b4513'; ctx.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4);
+      ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 1);
+    };
+    const shadow = (w = 8) => { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(sx, sy, w, 3, 0, 0, Math.PI * 2); ctx.fill(); };
+    const body = (x, y, rot = 0, legs = true) => {
+      ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
+      this.noArms = true; this.noLegs = !legs;
+      this.drawPlayerBody(0, 0, color, f, false, t, 0, -1, 0, 0, 1, helmet);
+      this.noArms = false; this.noLegs = false;
+      ctx.restore();
+    };
+    const L = { x: sx - 7, y: sy - 18 }, R = { x: sx + 7, y: sy - 18 }; // shoulders
+    const pop = (txt, x, y, c = '#ffe14d') => this.text(txt, x, y, 10, c, true);
+    const title = (...a) => { if (!this.noTitle) pop(...a); };   // the shop previews show the name below instead
+    if (em === 'spike') {
+      shadow();
+      const slam = e > 0.5;
+      body(sx, sy + (slam && e < 0.8 ? 2 : 0));
+      limb(L.x, L.y, L.x - 3, L.y + 7); hand(L.x - 3, L.y + 8);
+      if (!slam) {
+        // winding up with the ball over his head
+        const up = Math.min(1, e / 0.35);
+        const hx = R.x + 2 * f, hy = R.y - 14 * up;
+        limb(R.x, R.y, hx, hy); hand(hx, hy); ball(hx, hy - 4);
+      } else {
+        limb(R.x, R.y, R.x + 6, R.y + 9); hand(R.x + 6, R.y + 10);
+        const u = e - 0.5;
+        const by = u < 0.12 ? -26 + (u / 0.12) * 26 : -Math.abs(Math.sin((u - 0.12) * 10)) * 14 * Math.exp(-(u - 0.12) * 1.3);
+        const bx = R.x + 8 + Math.min(u, 2) * 9;
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(Math.round(bx) - 3, sy - 1, 7, 2);
+        ball(bx, sy - 3 + by);
+        if (u < 0.35) { ctx.fillStyle = 'rgba(230,230,200,0.8)'; for (let k = 0; k < 4; k++) ctx.fillRect(bx - 8 + k * 5, sy - 3 - (k % 2) * 3, 2, 2); }
+        title('SPIKE!', sx, sy - 42);
+      }
+    } else if (em === 'flex') {
+      shadow();
+      const b = Math.abs(Math.sin(e * 4)) * 2;
+      body(sx, sy - b);
+      for (const s of [-1, 1]) {
+        const S = s < 0 ? L : R;
+        const ex = S.x + s * 6, ey = S.y - b, hx = ex, hy = ey - 9 - Math.round(Math.sin(e * 8) * 1);
+        limb(S.x, S.y - b, ex, ey); limb(ex, ey, hx, hy); hand(hx, hy);
+        ctx.fillStyle = color; ctx.fillRect(ex - 2, ey - 5, 4, 3); // the bicep
+      }
+      if (Math.sin(e * 8) > 0.3) { ctx.fillStyle = '#ffe14d'; ctx.fillRect(sx - 18, sy - 34, 2, 4); ctx.fillRect(sx + 17, sy - 34, 2, 4); ctx.fillRect(sx - 1, sy - 42, 2, 4); }
+      title('FLEX', sx, sy - 48, '#ffffff');
+    } else if (em === '67') {
+      // palms up, hands going up and down like a scale: 6... 7...
+      shadow();
+      body(sx, sy);
+      const o = Math.sin(e * 11);
+      const ly = L.y + 6 - o * 5, ry = R.y + 6 + o * 5;
+      limb(L.x, L.y, L.x - 6, ly); limb(R.x, R.y, R.x + 6, ry);
+      ctx.fillStyle = glove; ctx.fillRect(L.x - 10, Math.round(ly), 7, 2); ctx.fillRect(R.x + 4, Math.round(ry), 7, 2);
+      if (o > 0.2) pop('6', L.x - 7, ly - 6); else if (o < -0.2) pop('7', R.x + 7, ry - 6);
+      title('6 7', sx, sy - 46, '#ffffff');
+    } else if (em === 'griddy') {
+      // heel taps side to side, arms swinging, then the goggles
+      shadow();
+      const st = Math.floor(e * 5) % 2 ? 1 : -1;
+      const b = Math.abs(Math.sin(e * Math.PI * 5)) * 3;
+      const goggles = (e > 1.2 && e < 1.8) || (e > 2.5 && e < 3.1);
+      const pants = '#e8e8e8';
+      // legs: one planted, the other kicks back with the heel up
+      ctx.fillStyle = pants;
+      const plant = st > 0 ? -4 : 1;
+      ctx.fillRect(sx + plant, sy - 8 - b, 4, 8 + b);
+      ctx.fillStyle = '#111'; ctx.fillRect(sx + plant, sy - 2, 4, 2);
+      limb(sx - plant - 1, sy - 8 - b, sx - plant - 1 - st * 4, sy - 3 - b, pants);
+      ctx.fillStyle = '#111'; ctx.fillRect(sx - plant - 2 - st * 4, sy - 4 - b, 3, 2);
+      body(sx, sy - b, 0, false);
+      if (goggles) {
+        // hands up to the face making goggles
+        limb(L.x, L.y - b, sx - 4, sy - 26 - b); limb(R.x, R.y - b, sx + 4, sy - 26 - b);
+        ctx.strokeStyle = glove; ctx.lineWidth = 1;
+        ctx.strokeRect(sx - 6.5, sy - 27.5 - b, 4, 4); ctx.strokeRect(sx + 2.5, sy - 27.5 - b, 4, 4);
+      } else {
+        limb(L.x, L.y - b, L.x - 2 + st * 5, L.y + 7 - b); hand(L.x - 2 + st * 5, L.y + 8 - b);
+        limb(R.x, R.y - b, R.x + 2 - st * 5, R.y + 7 - b); hand(R.x + 2 - st * 5, R.y + 8 - b);
+      }
+      title('THE GRIDDY', sx, sy - 46, '#ffffff');
+    } else if (em === 'robot') {
+      // stiff, snappy robot moves
+      shadow();
+      const k = Math.floor(e / 0.32) % 4;
+      const jx = k % 2 ? 1 : 0;
+      body(sx + jx, sy);
+      const P = [[[-6, 0, -6, -8], [6, 0, 6, 8]], [[-6, 0, -6, 8], [6, 0, 6, -8]], [[-8, 0, -8, 0], [8, 0, 8, 0]], [[-6, 0, -6, -8], [6, 0, 6, -8]]][k];
+      const [a, c] = P;
+      limb(L.x + jx, L.y, L.x + jx + a[0], L.y + a[1]); limb(L.x + jx + a[0], L.y + a[1], L.x + jx + a[2], L.y + a[3]); hand(L.x + jx + a[2], L.y + a[3]);
+      limb(R.x + jx, R.y, R.x + jx + c[0], R.y + c[1]); limb(R.x + jx + c[0], R.y + c[1], R.x + jx + c[2], R.y + c[3]); hand(R.x + jx + c[2], R.y + c[3]);
+      if (Math.floor(e * 6) % 2) { ctx.fillStyle = '#7fe8ff'; ctx.fillRect(sx - 14, sy - 34, 2, 2); ctx.fillRect(sx + 13, sy - 30, 2, 2); }
+      title('BEEP BOOP', sx, sy - 46, '#7fe8ff');
+    } else if (em === 'backflip') {
+      // two backflips with a landing puff
+      const u = (e % 1.4) / 1.2;
+      const air = u < 1 ? u : 1;
+      const h = Math.sin(Math.PI * air) * 24;
+      shadow(8 - h / 6);
+      const rot = -f * Math.PI * 2 * (air < 1 ? air * air * (3 - 2 * air) : 1);
+      ctx.save(); ctx.translate(sx, sy - 14 - h); ctx.rotate(rot); ctx.translate(-sx, -(sy - 14));
+      body(sx, sy);
+      limb(L.x, L.y, L.x - 3, L.y - 9); hand(L.x - 3, L.y - 10); limb(R.x, R.y, R.x + 3, R.y - 9); hand(R.x + 3, R.y - 10);
+      ctx.restore();
+      if (u > 0.95 && u < 1.15) { ctx.fillStyle = 'rgba(230,230,200,0.8)'; for (let k = 0; k < 5; k++) ctx.fillRect(sx - 10 + k * 5, sy - 2 - (k % 2) * 2, 2, 2); }
+      title('BACKFLIP!', sx, sy - 52);
+    } else {
+      this.drawPlayerBody(sx, sy, color, f, false, t, 0, 0, 0, 0, 1, helmet);
+    }
   }
 
   // Buddies (shop): a squishy jelly blob instead of a player. Diving and lying down turn the whole
@@ -874,8 +1044,10 @@ export class Renderer {
     px(3, -5 + Math.max(0, -step), 2, 4 - Math.max(0, -step), b.alt);
     // stubby arms (they flap while walking)
     const arm = moving ? step : Math.round(Math.sin(time * 2 + sx) * 0.6);
-    px(-10, top + 9 - arm, 3, 3, b.trim); px(-9, top + 10 - arm, 2, 1, b.mid || b.main);
-    px(7, top + 9 + arm, 3, 3, b.trim); px(7, top + 10 + arm, 2, 1, b.mid || b.main);
+    if (!this.noArms) {
+      px(-10, top + 9 - arm, 3, 3, b.trim); px(-9, top + 10 - arm, 2, 1, b.mid || b.main);
+      px(7, top + 9 + arm, 3, 3, b.trim); px(7, top + 10 + arm, 2, 1, b.mid || b.main);
+    }
     // outline, then the body as a top-to-bottom color fade with rounded corners
     px(-7, top - 1, 14, 1, b.trim); px(-8, top, 1, h, b.trim); px(7, top, 1, h, b.trim); px(-7, bot, 14, 1, b.trim);
     const mix = (a, c, u) => {
@@ -927,6 +1099,38 @@ export class Renderer {
       [[-5, 1], [3, 2], [5, 6], [-2, 9], [4, 15], [-5, 13], [0, 17], [-1, 3], [2, 11]].forEach(([x, y], i) => {
         px(x, top + y, 1, 1, tw(i) ? '#ffffff' : '#9d8cff');
       });
+    } else if (k === 'gem') {
+      // cut diamond: light and shadowed triangle facets that glint
+      const facets = [[-6, 1, 4, 1], [-2, 1, 3, -1], [2, 2, 4, 1], [-6, 7, 3, -1], [-3, 6, 4, 1], [2, 8, 4, -1], [-6, 13, 4, 1], [-1, 12, 4, -1], [3, 14, 3, 1]];
+      facets.forEach(([x, y, w, d], i) => {
+        ctx.globalAlpha = 0.5;
+        const c = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#9fb4cc' : '#d8e6f5';
+        for (let r = 0; r < w; r++) { const xx = d > 0 ? x + r : x + w - 1 - r; if (inBody(xx, top + y + r)) px(xx, top + y + r, w - r, 1, c); }
+      });
+      ctx.globalAlpha = 0.75;
+      dots([[-6, 6], [-5, 6], [-4, 5], [-3, 5], [-2, 4], [1, 11], [2, 11], [3, 10], [4, 10], [5, 9], [-5, 12], [-4, 12], [-3, 13], [-2, 13], [0, 7], [0, 8], [1, 16], [2, 16]], '#7f93ad');
+      [[-4, 3], [3, 5], [-1, 15], [4, 12]].forEach(([x, y], i) => {
+        if (!tw(i * 2)) return;
+        ctx.globalAlpha = 1; px(x, top + y - 1, 1, 3, '#ffffff'); px(x - 1, top + y, 3, 1, '#ffffff');
+      });
+      // the little ring on its belly
+      ctx.globalAlpha = 0.55; px(-2, top + 13, 4, 1, '#ffffff'); px(-3, top + 14, 1, 2, '#ffffff'); px(2, top + 14, 1, 2, '#ffffff'); px(-2, top + 16, 4, 1, '#ffffff');
+    } else if (k === 'holo') {
+      // holofoil: rainbow shine that slides across the body, plus glitter
+      const hues = ['#ff7ad9', '#b48cff', '#6fc8ff', '#6ff0b4', '#fff27a'];
+      ctx.globalAlpha = 0.35;
+      for (let r = 0; r < h; r++) {
+        const band = Math.floor(((r + time * 9) / 4) % hues.length);
+        const x0 = -7 + ((r + Math.floor(time * 6)) % 5);
+        px(x0, top + r, 4, 1, hues[band]);
+      }
+      ctx.globalAlpha = 0.8;
+      [[-5, 2], [2, 3], [5, 6], [-3, 8], [3, 11], [-6, 14], [1, 16], [-1, 4], [4, 17]].forEach(([x, y], i) => {
+        px(x, top + y, 1, 1, tw(i) ? '#ffffff' : '#ffd6f4');
+      });
+      // the belly emblem: a ring with a face peeking out
+      ctx.globalAlpha = 0.8; px(-2, top + 12, 4, 1, '#ffffff'); px(-3, top + 13, 1, 3, '#ffffff'); px(2, top + 13, 1, 3, '#ffffff'); px(-2, top + 16, 4, 1, '#ffffff');
+      ctx.globalAlpha = 0.6; px(-2, top + 13, 4, 1, '#5a2a70');
     }
     // shine down the left side so it looks like jelly
     ctx.globalAlpha = 0.35; px(-6, top + 1, 1, h - 4, '#ffffff'); px(-5, top + 1, 3, 1, '#ffffff');
@@ -1202,6 +1406,12 @@ export class Renderer {
       px(-4, -29, 8, 3, h.trim); px(f > 0 ? -5 : 3, -28, 2, 4, h.trim); // slicked-back hair
       px(f > 0 ? -3 : -3, -25, 6, 2, '#151515'); px(-3, -26, 6, 1, '#f2c21b'); // gold aviator shades
       px(-3, -21, 6, 1, '#a46a42');                                   // stubble
+    } else if (h.key === 'bg_legend') {
+      // Badge skin: black and gold with a big gold star and gold shoulder stripes
+      px(-6, -14, 12, 2, h.main);                                   // cover the jersey stripe
+      px(-1, -18, 2, 7, h.alt); px(-3, -16, 6, 2, h.alt); px(-2, -13, 1, 2, h.alt); px(1, -13, 1, 2, h.alt);
+      px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
+      px(-4, -28, 8, 1, '#fff3b0');                                  // shine on the gold helmet
     } else if (h.key === 'sn_queen') {
       // Sunset Queen: orange-to-pink sunset crop top, high-waist purple pants, long wavy hair, hoops, heart shades
       const skin = '#a8694a';

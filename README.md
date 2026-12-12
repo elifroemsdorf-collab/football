@@ -25,6 +25,13 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 | **Kicking** | A white marker slides across a red bar with a green zone. **Click while it's in the green.** Longer kicks make the marker faster. |
 | **Clock & timeouts** | Two halves of 3:00. After a tackle in bounds the clock **keeps running** until the next snap. Each team has **3 timeouts per half**: press **T** (or the TIMEOUT button) after a play ends to stop the clock. |
 | **4th down** | Choose **Go for it**, **Punt** or **Field goal** (within 57 yards). |
+| **Jukes (I J K L)** | Ball carrier only (not the QB in the pocket). **I = hurdle**: only about 1 in 3 work (a good one jumps the tackler and stuns him), and you're much more likely to fumble for a moment after. **J / L = spin** left / right: one good chance to break the next tackle. **K = slide**: a quick feet-first slide; you're down where you stop, but you never fumble on it. Arrows still move you. |
+| **Celebrations** | After a touchdown the camera zooms in on the scorer and a wheel of your **4 equipped emotes** shows for **5 seconds**. Click one to celebrate (both players see it); no pick = no celebration. Spike and Flex are free, 67 (30 gold) and the Griddy (40 gold) are in the shop, Robot and Backflip come from badges. Pick your 4 in **Inventory > Emotes**. |
+
+
+**Badges:** MENU > BADGES lists 14 feats (`BADGES` in `src/constants.js`). Each pays once through `claim_badge()` in schema.sql: gold for the easy and medium ones, a badge-only item for the hard ones (Robot emote, Backflip emote, Hall of Fame cape, Legend skin; 50 gold instead if you already own it). Game feats are checked when a game ends; games vs the Easy computer only count for the beginner badges. Win badges are checked against your real win count.
+
+**The computer reads your habits:** on defense it remembers your last plays. Three of the same kind in a row (or 4 of the last 5) and it expects that play: a right guess means its linebackers crash the run or its coverage tightens; a wrong guess makes it slower. Throw to the same receiver 3 times and the safety starts covering him. On pass plays a linebacker always covers the running back quickly. (`readHabits()` in `src/game/engine.js`.)
 
 **Phones & iPads:** touch screens get on-screen controls during games: a **joystick** in the bottom left to run, and **SPRINT** (hold), **DIVE/JUMP**, **SWITCH** (defense) and **SNAP** (offense, before the snap) buttons in the bottom right. Tap the running back to run; hold the QB and drag back to pass, same as with a mouse. Phones need to be turned **sideways** to play (a message asks you to). The game chat starts minimized on touch screens.
 

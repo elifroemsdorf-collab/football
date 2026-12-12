@@ -1,6 +1,7 @@
 // Runs one game: local vs AI, or online (host simulates, guest mirrors).
 import { drawQuarter } from './quarter.js';
-import { Game, WEATHER, WEATHER_ORDER, CHAOS_ORDER, WHEEL_TIME, WX_VOTE_TIME, FUM_VOTE_TIME } from './engine.js';
+import { Game, WEATHER, WEATHER_ORDER, CHAOS_ORDER, WHEEL_TIME, WX_VOTE_TIME, FUM_VOTE_TIME, CELEB_PICK_TIME } from './engine.js';
+import { EMOTES, emotesOf } from '../constants.js';
 import { wxInfo } from './weather.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -52,8 +53,8 @@ export function startMatch(root, opts) {
   const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
   const [ca, cb] = resolveColors(hostP.color, guestP.color);
   const teams = {
-    A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0, ball: hostP.ball || null, cape: hostP.cape || 0, crown: hostP.crown ? 1 : 0 },
-    B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0, ball: guestP.ball || null, cape: guestP.cape || 0, crown: guestP.crown ? 1 : 0 },
+    A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0, ball: hostP.ball || null, cape: hostP.cape || 0, crown: hostP.crown ? 1 : 0, em: emotesOf({ emotes: hostP.emotes }) },
+    B: { name: guestP.name, color: cb, helmet: guestP.helmet || null, medal: guestP.medal || 0, ball: guestP.ball || null, cape: guestP.cape || 0, crown: guestP.crown ? 1 : 0, em: emotesOf({ emotes: guestP.emotes }) },
   };
 
   const touch = isTouchDevice();
@@ -425,6 +426,21 @@ export function startMatch(root, opts) {
         }
         return;
       }
+      case 'celebrate': {
+        // Touchdown! The scorer picks an emote from their wheel within 5 seconds; everyone watches
+        const c = s.cel;
+        if (!c || c.em) return setOverlay(null, '');
+        if (c.s !== mySide) {
+          return setOverlay('cel-wait', `<div class="cel-tag">${esc(s.t[c.s].name.toUpperCase())} IS CELEBRATING...</div>`);
+        }
+        const list = (s.t[mySide].em && s.t[mySide].em.length ? s.t[mySide].em : ['spike', 'flex']).slice(0, 4);
+        setOverlay('cel-wheel-' + list.join(), `<div class="emote-wheel n${list.length}"><div class="ew-center"><b class="ew-left">5</b><span>PICK A<br>CELEBRATION</span></div>
+          ${list.map((k, i) => `<button type="button" class="ew-btn p${i}" data-v="${k}">${EMOTES[k] ? EMOTES[k].name : k}</button>`).join('')}</div>`,
+        (el) => intentBtn(el, 'button', { type: 'emote' }));
+        const left = overlay.querySelector('.ew-left');
+        if (left) left.textContent = String(Math.max(0, Math.ceil(CELEB_PICK_TIME - (s.pt || 0))));
+        return;
+      }
       case 'ot_intro':
         return setOverlay('ot-intro', `<div class="panel ot-panel"><h2>${s.sd ? 'OT SHOWDOWN' : 'OVERTIME!'}</h2>
           ${s.sd ? '' : `<p>TIED ${s.s.A} - ${s.s.B} AFTER REGULATION</p>`}
@@ -499,6 +515,11 @@ export function startMatch(root, opts) {
   async function endGame(s) {
     if (finalizing || ended) return;
     finalizing = true;
+    // Badges: what you did this game (the scores are from your side)
+    if (opts.onStats) {
+      const them = mySide === 'A' ? 'B' : 'A';
+      try { opts.onStats({ stats: (s.gs && s.gs[mySide]) || null, mine: s.s[mySide], theirs: s.s[them], mode: gameMode }); } catch (_) { /* never block the result */ }
+    }
     if (!online) {
       const mine = s.s.A, theirs = s.s.B;
       if (aiGid) {
@@ -601,7 +622,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote', 'emote'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();

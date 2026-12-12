@@ -1,6 +1,8 @@
 import { W, H, YS } from './render.js';
 
 const KEYMAP = { w: 'w', a: 'a', s: 's', d: 'd', arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd', shift: 'sh' };
+// Jukes while carrying the ball: I = hurdle, J / L = spin left / right, K = slide
+const JUKES = { i: 'up', j: 'left', l: 'right', k: 'down' };
 const MASH_GAP_MS = 60; // fastest click rate that counts in the ball battle
 
 // Turns keyboard and mouse into key state + "intents" for the game.
@@ -62,6 +64,8 @@ export class Input {
         this.keys[name] = isDown;
         this.onKeys && this.onKeys({ ...this.keys });
       }
+    } else if (JUKES[k] && isDown && !e.repeat) {
+      this.push({ type: 'juke', v: JUKES[k] });
     } else if (k === 'q' && isDown && !e.repeat) {
       this.push({ type: 'cycle' });
     } else if (k === 'e' && isDown && !e.repeat) {

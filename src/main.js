@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -111,6 +111,7 @@ function startMenuTour() {
     { sel: '.menu [data-go=updates]', title: 'UPDATES', text: "WHAT'S NEW IN THE GAME. IT POPS UP BY ITSELF AFTER EVERY UPDATE." },
     { sel: '.menu [data-go=settings]', title: 'SETTINGS', text: 'CHANGE THE NAME SHOWN IN GAMES, OR REPLAY THIS TUTORIAL.' },
     { sel: '.menu [data-go=suggest]', title: 'SUGGESTIONS', text: 'SEND YOUR IDEAS TO THE ADMIN. THE ADMIN MIGHT MESSAGE YOU BACK: IT SHOWS UP AS A POPUP.' },
+    { sel: '.menu [data-go=badges]', title: 'BADGES', text: 'CHALLENGES LIKE SCORING A 99-YARD TOUCHDOWN OR WINNING 10 GAMES. EACH ONE GIVES GOLD OR A SPECIAL ITEM YOU CAN ONLY GET THERE. FINISH THIS TOUR FOR YOUR FIRST ONE!' },
     { sel: '.menu [data-go=vote]', title: 'VOTING', text: 'VOTE YES OR NO ON WHAT COMES TO THE GAME NEXT, LIKE NEW SKINS. NEW VOTES ALSO POP UP WHEN YOU OPEN THE GAME.' },
     { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT (US CENTRAL), WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
     { sel: '.menu .xpass', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
@@ -119,7 +120,7 @@ function startMenuTour() {
     { sel: '.menu .fs-menu', title: 'FULLSCREEN', text: 'HIDES THE BROWSER BARS SO THE GAME FILLS YOUR SCREEN.' },
     { sel: '.menu .logout-btn', title: 'LOG OUT', text: 'SIGNS YOU OUT. YOUR RANK, GOLD AND ITEMS ARE SAVED TO YOUR ACCOUNT.' },
     { title: "YOU'RE ALL SET!", text: "THAT'S EVERYTHING. PRESS PLAY TO FIND A GAME, OR CHALLENGE A FRIEND. GOOD LUCK CLIMBING THE LEADERBOARD!" },
-  ], { onDone: () => setTutorialStage(profile.id, null) });
+  ], { onDone: () => { setTutorialStage(profile.id, null); claimBadges(['tutorial']); } });
 }
 
 // ------------------------------------------------------------------ voting
@@ -423,6 +424,7 @@ async function menuScreen() {
             <button class="btn small menu-tile" data-go="settings">SETTINGS</button>
             <button class="btn small menu-tile" data-go="suggest">SUGGESTIONS</button>
             <button class="btn small menu-tile t-vote" data-go="vote">VOTING</button>
+            <button class="btn small menu-tile t-badge" data-go="badges">★ BADGES</button>
             ${isAdmin() ? '<button class="btn small menu-tile alt" data-go="admin">ADMIN</button>' : ''}
           </div>
           ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
@@ -491,6 +493,8 @@ async function menuScreen() {
   upBtn.onclick = () => openUpdates();
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
   app.querySelector('[data-go=vote]').onclick = votingScreen;
+  app.querySelector('[data-go=badges]').onclick = badgesScreen;
+  if (configured) claimWinBadges();
   // New players get the tutorial first (it covers everything the popups would). Otherwise popups,
   // one after another: what's new (once per update), votes you haven't answered (each time you
   // open the game), messages from the admin, then why you were warned
@@ -697,6 +701,104 @@ function challengeScreen(prefill = '', sendNow = false) {
   if (sendNow && prefill) send(); else input.focus();
 }
 
+// ------------------------------------------------------------------ badges
+// Earned badges (ids). Loaded from the database; game feats are checked when a game ends.
+let myBadges = null;
+async function loadBadges() {
+  if (!configured) return new Set();
+  const { data, error } = await sb.from('badges').select('badge').eq('user_id', profile.id);
+  myBadges = new Set(error ? [] : (data || []).map((r) => r.badge));
+  return myBadges;
+}
+const badgeReward = (b) => (b.gold ? `${b.gold} GOLD` : badgeItemName(b.item));
+// Claim the badges you just earned (one popup each). Unknown/already-earned ones are skipped.
+async function claimBadges(ids) {
+  if (!configured || !ids.length) return;
+  const have = myBadges || await loadBadges();
+  for (const id of ids) {
+    if (have.has(id) || !BADGES.find((b) => b.id === id)) continue;
+    const { data, error } = await sb.rpc('claim_badge', { bid: id });
+    if (error) continue; // not set up yet, or not earned (the server checks wins)
+    have.add(id);
+    if (data && data.gold != null) profile = { ...profile, gold: data.gold };
+    showBadgeToast(BADGES.find((b) => b.id === id), data);
+  }
+}
+function showBadgeToast(b, data) {
+  const el = document.createElement('div');
+  el.className = 'badge-toast';
+  el.innerHTML = `<i class="badge-ic t-${b.tier}">★</i><div><b>BADGE EARNED: ${esc(b.name)}</b><span>${esc(b.desc)}</span>
+    <span class="hi">+ ${esc(data && data.extra ? `${data.extra} GOLD (YOU ALREADY HAD IT)` : badgeReward(b))}</span></div>`;
+  const stack = document.querySelector('.badge-toasts') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'badge-toasts' }));
+  stack.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 5200);
+  setTimeout(() => el.remove(), 5800);
+}
+// Which badges a finished game earned. Easy-computer games only count for the beginner badges.
+function badgesFromGame(r) {
+  const st = r.stats || {};
+  const won = r.mine > r.theirs;
+  const hit = {
+    first_td: st.tds >= 1, celebrate: st.celebrated >= 1, two_pt: st.twoPt >= 1, hurdle: st.hurdled >= 1,
+    pick6: st.pick6 >= 1, chaos_win: won && r.mode === 'chaos', long_fg: st.fgLong >= 50, hat_trick: st.tds >= 3,
+    shutout: won && r.theirs === 0, comeback: won && st.maxBehind >= 14, td99: st.longTd >= 99,
+  };
+  const easy = !r.online && r.level === 'easy';
+  return Object.keys(hit).filter((k) => hit[k] && (!easy || BEGINNER_BADGES.includes(k)));
+}
+// Wins are counted by the database, so these badges are checked whenever the menu opens
+function claimWinBadges() {
+  const w = Number(profile.wins) || 0;
+  claimBadges([...(w >= 1 ? ['first_win'] : []), ...(w >= 10 ? ['ten_wins'] : [])]);
+}
+
+async function badgesScreen() {
+  const have = configured ? await loadBadges() : new Set();
+  const tierName = { easy: 'EASY', medium: 'MEDIUM', hard: 'HARD' };
+  setScreen(`
+    <div class="screen center">
+      <div class="card badges">
+        <div class="card-head"><h2>BADGES</h2><span class="dim small">${have.size}/${BADGES.length}</span></div>
+        <p class="dim tiny">EVERY BADGE GIVES ONE REWARD: GOLD, OR FOR THE HARD ONES AN ITEM YOU CAN ONLY GET THERE.
+          GAME BADGES COUNT IN ONLINE GAMES AND VS THE MEDIUM OR HARD COMPUTER (THE BEGINNER ONES ALSO VS EASY).</p>
+        ${configured ? '' : '<p class="err">BADGES NEED ONLINE MODE.</p>'}
+        <div class="badge-list">
+          ${BADGES.map((b) => `<div class="badge-row ${have.has(b.id) ? 'got' : ''}">
+            <i class="badge-ic t-${b.tier}">${have.has(b.id) ? '★' : '☆'}</i>
+            <div class="badge-txt"><b>${esc(b.name)}</b><span>${esc(b.desc)}</span></div>
+            <div class="badge-prize"><span class="tier t-${b.tier}">${tierName[b.tier]}</span><span class="${b.item ? 'hi' : ''}">${esc(badgeReward(b))}</span>${have.has(b.id) ? '<span class="owned-tag">EARNED</span>' : ''}</div>
+          </div>`).join('')}
+        </div>
+        <div class="row"><button class="btn ghost back">BACK</button></div>
+      </div>
+    </div>`);
+  app.querySelector('.back').onclick = () => menuScreen();
+}
+
+// ------------------------------------------------------------------ emote previews (shop / inventory)
+// Every .emote-pv canvas plays its emote on a loop while it's on screen
+function animateEmotes(getColor) {
+  const cvs = [...app.querySelectorAll('.emote-pv')];
+  if (!cvs.length) return;
+  const painters = cvs.map((c) => ({ c, p: Object.assign(Object.create(Renderer.prototype), { x: c.getContext('2d'), time: 0, noTitle: true }) }));
+  const t0 = performance.now();
+  const frame = () => {
+    if (!cvs[0].isConnected) return;
+    const sec = (performance.now() - t0) / 1000;
+    const col = JERSEY_COLORS[getColor()] || JERSEY_COLORS.red;
+    for (const { c, p } of painters) {
+      const ctx = p.x;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      p.time = sec;
+      p.drawEmote(c.width / 4, c.height / 2 - 4, col, null, 1, c.dataset.em, sec % 3.4, sec);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 // ------------------------------------------------------------------ leaderboard
 async function fetchTop(n = 10) {
   const { data, error } = await sb.from('profiles')
@@ -724,7 +826,7 @@ async function medalLookup() {
 // (#1 crown, #2 silver, #3 bronze) only while they actually hold that spot.
 function teamOf(p, medal) {
   const look = lookOf(p, medal);
-  return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: capeOf(p) || 0, crown: look.crown };
+  return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: capeOf(p) || 0, crown: look.crown, emotes: emotesOf(p) };
 }
 
 async function renderLeaderboard(list) {
@@ -1028,12 +1130,24 @@ async function shopScreen() {
           </div>
           <div class="skin hero buddy-pack ${missing ? '' : 'owned'}">
             <div class="pack-row">${BUDDY_ORDER.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>
-            <span class="skin-name">BUDDY PACK · ALL 5</span>
-            <span class="dim tiny">${missing === 5 ? `SAVE ${5 * BUDDY_PRICE - BUDDY_PACK_PRICE} GOLD` : missing ? `GETS YOUR ${missing} MISSING BUDDIES` : ''}</span>
+            <span class="skin-name">BUDDY PACK · ALL ${BUDDY_ORDER.length}</span>
+            <span class="dim tiny">${missing === BUDDY_ORDER.length ? `SAVE ${BUDDY_ORDER.length * BUDDY_PRICE - BUDDY_PACK_PRICE} GOLD` : missing ? `GETS YOUR ${missing} MISSING BUDDIES` : ''}</span>
             ${missing ? `<button class="btn small alt buy" data-item="pack_buddy" data-price="${packPrice}" ${gold < packPrice ? 'disabled' : ''}><i class="coin"></i> ${packPrice}</button>`
               : '<span class="owned-tag">OWNED</span>'}
           </div>
         </section>`; })()}
+        <section class="emote-sec">
+          <h3 class="emote-title">CELEBRATIONS</h3>
+          <p class="dim tiny">AFTER YOU SCORE A TOUCHDOWN THE CAMERA ZOOMS IN AND YOU PICK AN EMOTE FROM YOUR WHEEL. SPIKE AND FLEX ARE FREE. EQUIP UP TO ${MAX_EMOTES} IN YOUR INVENTORY.</p>
+          <div class="skin-grid hero-grid">
+            ${EMOTE_SHOP.map((k) => `
+              <div class="skin hero ${owned.has('em_' + k) ? 'owned' : ''}">
+                <canvas class="emote-pv" data-em="${k}" width="120" height="120" aria-label="${EMOTES[k].name} emote"></canvas>
+                <span class="skin-name">${EMOTES[k].name}</span>
+                ${buyBtn('em_' + k, EMOTES[k].price)}
+              </div>`).join('')}
+          </div>
+        </section>
         <section class="sunset-sec">
           <h3 class="sunset-title">SUNSET CITY</h3>
           <p class="dim tiny sunset-sub">PALM TREES, NEON SIGNS AND A SUNSET THAT NEVER ENDS.</p>
@@ -1159,6 +1273,7 @@ async function shopScreen() {
     profile = { ...profile, gold: data.gold };
     crateReveal(kind, data, () => shopScreen());
   }));
+  animateEmotes(() => profile.jersey_color);
   app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', async () => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
@@ -1167,6 +1282,7 @@ async function shopScreen() {
       : item.startsWith('pack_set_') ? `the ${HERO['sk_' + item.slice(9)].name} SET (skin + ball + cape)`
       : HERO[item.replace(/^pack_/, '')] && item.startsWith('pack_') ? `the ${HERO[item.slice(5)].name} PACK (skin + ${HERO_BALLS[heroBallOf(item.slice(5))].name})`
       : item.startsWith('cape_') ? `the ${CAPES[item.slice(5)].name}`
+      : item.startsWith('em_') ? `the ${EMOTES[item.slice(3)].name} celebration`
       : item.startsWith('ball_') && hb ? `the ${hb.name}` : `the ${skinName(item)} skin`;
     if (!confirm(`Buy ${what} for ${price} gold?`)) return;
     b.disabled = true;
@@ -1236,7 +1352,9 @@ async function inventoryScreen() {
   const costumeBtn = (c) => `<button type="button" class="costume ${c.metal ? 'metal-sw' : ''}" ${c.metal ? 'data-metal="1"' : `data-k="j" data-c="${c.key}"`} title="${c.name}" aria-label="${c.name} skin">
       <canvas class="face-ic" data-face="${c.key}" width="54" height="54"></canvas><span>${c.name}</span></button>`;
   if (invTab === 'upgrades' && !canUpgrade) invTab = 'skins';
-  const tabs = [['skins', 'SKINS'], ['helmet', 'HELMET'], ['balls', 'BALLS'], ['capes', 'CAPES'], ...(canUpgrade ? [['upgrades', 'UPGRADES']] : [])];
+  const tabs = [['skins', 'SKINS'], ['helmet', 'HELMET'], ['balls', 'BALLS'], ['capes', 'CAPES'], ['emotes', 'EMOTES'], ...(canUpgrade ? [['upgrades', 'UPGRADES']] : [])];
+  const myEmotes = EMOTE_ORDER.filter((k) => EMOTES[k].free || owned.has('em_' + k));
+  let emotes = emotesOf(profile).filter((k) => myEmotes.includes(k));
   setScreen(`
     <div class="screen center">
       <div class="card inventory">
@@ -1302,6 +1420,14 @@ async function inventoryScreen() {
             ${myCapes.map((k) => `<button class="cape-opt" data-cape="${k}"><canvas class="cape-pv" data-cape="${k}" width="72" height="72" aria-label="${CAPES[k].name}"></canvas>${CAPES[k].name}</button>`).join('')}
           </div>
           <p class="dim tiny">${hasCape ? 'ALL YOUR PLAYERS WEAR YOUR CAPE.' : 'NO CAPES YET. BUY ONE IN THE SHOP.'}</p>
+        </section>
+
+        <section class="inv-panel" data-panel="emotes">
+          <p class="label">CELEBRATION WHEEL · <span class="em-count"></span>/${MAX_EMOTES}</p>
+          <div class="emote-opts">
+            ${myEmotes.map((k) => `<button type="button" class="emote-opt" data-em="${k}"><canvas class="emote-pv" data-em="${k}" width="96" height="96"></canvas><span>${EMOTES[k].name}</span></button>`).join('')}
+          </div>
+          <p class="dim tiny">PICK UP TO ${MAX_EMOTES}. THEY SHOW ON YOUR WHEEL AFTER EVERY TOUCHDOWN. GET MORE IN THE SHOP OR FROM BADGES.</p>
         </section>
 
         ${canUpgrade ? `
@@ -1411,10 +1537,26 @@ async function inventoryScreen() {
     toast(`<canvas class="px-icon" data-icon="sword_${data}" width="64" height="64" style="width:32px;height:32px"></canvas><div><b>SWORD UPGRADED!</b><br>YOU NOW HAVE THE ${SWORD_LEVELS[data].name} SWORD.</div>`);
     inventoryScreen();
   };
+  const emBtns = [...app.querySelectorAll('.emote-opt')];
+  const drawEm = () => {
+    emBtns.forEach((b) => b.classList.toggle('on', emotes.includes(b.dataset.em)));
+    const n = app.querySelector('.em-count'); if (n) n.textContent = String(emotes.length);
+  };
+  emBtns.forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.em;
+    if (emotes.includes(k)) emotes = emotes.filter((x) => x !== k);
+    else if (emotes.length < MAX_EMOTES) emotes = [...emotes, k];
+    else { err.textContent = `YOUR WHEEL HOLDS ${MAX_EMOTES}. TAKE ONE OFF FIRST.`; return; }
+    err.textContent = '';
+    drawEm();
+  }));
+  drawEm();
+  animateEmotes(() => color);
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.save').onclick = async () => {
     if (color === 'grinch' || isHero(color)) helmet = null;
     const changes = { jersey_color: color, helmet_color: helmet };
+    if (emotes.join() !== emotesOf(profile).join()) changes.emotes = emotes;
     if (anyBall) changes.ball_skin = ball;
     if (hasCape) { changes.cape_on = !!cape; if (cape) changes.cape_skin = cape; }
     if (metalKey) changes.medal_skin = medalSkin;
@@ -1427,8 +1569,8 @@ async function inventoryScreen() {
     const { error } = await sb.from('profiles').update(changes).eq('id', profile.id);
     if (error) {
       const m = error.message || '';
-      err.textContent = /DON'T OWN|NEON BALL|CAPE/.test(m) ? m.toUpperCase()
-        : /helmet_color|jersey_color|ball_skin|cape_on|cape_skin|medal_skin|crown_on/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+      err.textContent = /DON'T OWN|NEON BALL|CAPE|EMOTE/.test(m) ? m.toUpperCase()
+        : /helmet_color|jersey_color|ball_skin|cape_on|cape_skin|medal_skin|crown_on|emotes/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
       return;
     }
     profile = { ...profile, ...changes };
@@ -1450,6 +1592,8 @@ const GIVE_ITEMS = () => [
   ...STYLE_ORDER.map((k) => ['sk_' + k, `${HERO['sk_' + k].name} SKIN`]),
   ...STYLE_ORDER.map((k) => ['ball_' + k, STYLE_BALLS[k].name]),
   ...STYLE_ORDER.map((k) => ['cape_' + k, CAPES[k].name]),
+  ...EMOTE_SHOP.map((k) => ['em_' + k, `${EMOTES[k].name} EMOTE`]),
+  ...['em_robot', 'em_backflip', 'cape_hof', 'bg_legend'].map((k) => [k, `${badgeItemName(k)} (BADGE)`]),
 ];
 
 // ------------------------------------------------------------------ suggestions
@@ -1911,6 +2055,7 @@ async function joinMatch(matchId) {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked', gameMode,
+    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: true })),
     chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
     onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
@@ -2006,7 +2151,8 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     aiGid: gid,
     sb,
     me: meTeam,
-    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor },
+    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor, emotes: ['spike', 'flex', '67', 'griddy'] },
+    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: false, level })),
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); menuScreen(); },

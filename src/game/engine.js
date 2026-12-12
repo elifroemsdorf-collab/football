@@ -10,6 +10,11 @@ export const FIELD_H = 53.33;
 export const CY = FIELD_H / 2;
 
 const rand = (a, b) => a + Math.random() * (b - a);
+// Touchdown celebrations: the scorer's player has 5 seconds to pick an emote from their wheel; the emote plays for EMOTE_TIME
+export const CELEB_PICK_TIME = 5;
+export const EMOTE_TIME = 3.2;
+export const FREE_EMOTES = ['spike', 'flex'];
+const CPU_EMOTES = ['spike', 'flex', '67', 'griddy'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -85,9 +90,10 @@ export const WEATHER_ORDER = ['clear', 'rain', 'snow', 'wind', 'fog'];
 // brk = chance your runner breaks an AI tackle, kick = AI kicking accuracy bonus.
 export const AI_LEVELS = {
   // dive = diving tackles per second when close, jump = chance to leap for a pass, smart = follows the go-for-2 chart
-  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5 },
-  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85 },
-  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12, dive: 2.6, jump: 0.95, smart: 1 },
+  // read = chance the computer notices you keep calling the same thing
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.2, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.09, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75 },
+  hard: { spd: 1.07, miss: 0.4, react: 1.55, click: [7.8, 9.4], brk: 0.03, kick: 0.12, dive: 2.6, jump: 0.95, smart: 1, read: 1 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
@@ -135,6 +141,10 @@ export class Game {
     this.next = null;
     this.over = false;
     this.ai = { t: 0, plan: null, throwAt: 0 };
+    this.cel = null;        // touchdown celebration: { i: scorer, side, em: emote or null, t }
+    // Game stats for badges (per team)
+    const st0 = () => ({ tds: 0, longTd: 0, pick6: 0, twoPt: 0, fgLong: 0, hurdles: 0, hurdled: 0, spins: 0, celebrated: 0, maxBehind: 0 });
+    this.gstats = { A: st0(), B: st0() };
     this.timeouts = { A: TIMEOUTS, B: TIMEOUTS };
     this.runClock = false;  // clock keeps running between plays
     this.stamina = { A: 1, B: 1 };
@@ -164,6 +174,12 @@ export class Game {
   windX() { return this.wind ? this.wind.x * this.gustMul() * (this.offense === 'A' ? 1 : -1) : 0; }
 
   get defense() { return this.offense === 'A' ? 'B' : 'A'; }
+  // Count a stat for the team a player is on
+  statAdd(p, key, n = 1) {
+    const side = p.team === 'O' ? this.offense : this.defense;
+    this.gstats[side][key] = (this.gstats[side][key] || 0) + n;
+  }
+  statMax(side, key, v) { if (v > this.gstats[side][key]) this.gstats[side][key] = v; }
   isAI(side) { return this.aiSide === side; }
   other(side) { return side === 'A' ? 'B' : 'A'; }
 
@@ -174,6 +190,8 @@ export class Game {
     const inA = input.A || { keys: {}, intents: [] };
     const inB = input.B || { keys: {}, intents: [] };
     const inp = { A: inA, B: inB };
+    this.statMax('A', 'maxBehind', this.score.B - this.score.A);
+    this.statMax('B', 'maxBehind', this.score.A - this.score.B);
     this.phaseT += dt;
     this.wt += dt;
     if (this.msgT > 0) this.msgT -= dt;
@@ -325,6 +343,21 @@ export class Game {
         if (choice) this.fourthChoice(choice);
         break;
       }
+      case 'celebrate': {
+        // The scorer picks an emote from the wheel (5 seconds), then it plays; no pick = no celebration
+        const c = this.cel;
+        const allowed = (this.teams[c.side].em && this.teams[c.side].em.length ? this.teams[c.side].em : FREE_EMOTES);
+        if (!c.em) {
+          for (const it of inp[c.side].intents) if (it.type === 'emote' && allowed.includes(it.v)) c.em = it.v;
+          if (!c.em && this.isAI(c.side) && this.phaseT > 1.2) c.em = CPU_EMOTES[Math.floor(Math.random() * CPU_EMOTES.length)];
+          if (c.em) { c.t = 0; this.gstats[c.side].celebrated++; }
+          else if (this.phaseT > CELEB_PICK_TIME) { this.cel = null; this.setPhase('convert'); }
+        } else {
+          c.t += dt;
+          if (c.t > EMOTE_TIME) { this.cel = null; this.setPhase('convert'); }
+        }
+        break;
+      }
       case 'convert': {
         // After a touchdown: kick the extra point (+1) or go for 2 (one play from the 3)
         const side = this.convTeam;
@@ -412,9 +445,33 @@ export class Game {
     // One linebacker blitzes on some plays
     if (Math.random() < 0.3) this.players[Math.random() < 0.5 ? 9 : 10].blitz = true;
     this.callCoverage();
+    this.readHabits();
     this.cycleRank = -1;
     this.cycleAt = -9;
     if (this.down === 4 && this.phase === 'presnap') { /* going for it */ }
+  }
+
+  // ---------------------------------------------------------------- the computer learns your habits
+  // It remembers your last plays (run or pass, and who you threw to). Call the same thing 3 times
+  // in a row (or 4 of your last 5) and it starts expecting it: it reacts faster if you do it again,
+  // but it gets fooled if you switch it up. Throw to the same receiver 3 times and the safety shadows him.
+  readHabits() {
+    this.expect = null; this.readRun = false; this.slowRun = false;
+    const O = this.offense;
+    if (!this.aiSide || this.isAI(O) || !this.isAI(this.defense)) return;
+    const h = (this.habit && this.habit[O]) || [];
+    const last = h.slice(-5).map((x) => x.t);
+    let guess = null;
+    for (const k of ['run', 'pass']) {
+      const in3 = last.slice(-3).length === 3 && last.slice(-3).every((x) => x === k);
+      if (in3 || last.filter((x) => x === k).length >= 4) guess = k;
+    }
+    if (guess && Math.random() < this.lv.read) this.expect = guess;
+    // A favorite receiver: the deep safety follows him
+    const tg = h.filter((x) => x.t === 'pass' && x.r != null).slice(-3).map((x) => x.r);
+    if (tg.length === 3 && tg[0] === tg[1] && tg[1] === tg[2] && Math.random() < this.lv.read) {
+      this.players[13].cov = { kind: 'man', man: tg[0], shade: 0, cushion: rand(1, 2.2), react: rand(5, 7) * this.lv.react };
+    }
   }
 
   // Random routes for both receivers and the running back.
@@ -449,7 +506,9 @@ export class Game {
 
   // Kneel (F): the QB takes the snap and goes down right away. Loses a yard, but the clock keeps running.
   kneel() {
+    this.expect = null; // a kneel isn't a real play call
     this.snap('pass');
+    if (this.habit && !this.isAI(this.offense)) this.habit[this.offense].pop();
     this.kneelT = 1.2;
     this.banner('QB KNEEL', 'RUNNING OUT THE CLOCK', 1.2);
   }
@@ -469,6 +528,22 @@ export class Game {
     this.kneelT = 0;
     this.setPhase('live');
     this.playType = type;
+    if (!this.isAI(this.offense)) {
+      if (!this.habit) this.habit = { A: [], B: [] };
+      const hb = this.habit[this.offense];
+      hb.push({ t: type, r: null });
+      if (hb.length > 8) hb.shift();
+    }
+    if (this.expect) {
+      const P = this.players;
+      if (this.expect === type) {
+        this.banner(type === 'run' ? 'THEY SAW THE RUN COMING!' : 'THEY SAW THE PASS COMING!', 'MIX UP YOUR PLAYS', 1.1);
+        if (type === 'run') this.readRun = true;   // linebackers and safety fly to the ball right away
+        else for (let j = 9; j < 14; j++) if (P[j].cov) { P[j].cov.react *= 1.35; if (P[j].cov.cushion != null) P[j].cov.cushion *= 0.7; }
+      } else if (type === 'pass') {
+        for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= 0.7; // they bit on the run fake
+      } else this.slowRun = true;                  // they dropped back for the pass
+    }
     this.liveT = 0;
     this.thrown = false;
     this.fumbled = false;
@@ -506,6 +581,11 @@ export class Game {
     if (!dHuman) this.ctrlDef = -1;
     if (oHuman) for (const it of oIn.intents) if (it.type === 'e') this.pressE(O, oIn.keys || {});
     if (dHuman) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
+    if (oHuman && this.ball.st === 'held' && this.ball.c < 7) {
+      const c = this.players[this.ball.c];
+      const inPocket = this.ball.c === 0 && c.x <= this.lineX + 0.2;
+      for (const it of oIn.intents) if (it.type === 'juke' && !inPocket) this.startJuke(c, it.v, 1);
+    }
     if (!oHuman) this.aiOffense(dt);
     if (this.phase !== 'live') return;
     if (!oHuman || !dHuman) this.aiDiveJump(dt, !oHuman, !dHuman);
@@ -523,6 +603,9 @@ export class Game {
       const p = P[i];
       if (p.shed > 0) p.shed -= dt;
       if (p.jump > 0) p.jump -= dt;
+      if (p.jukeCd > 0) p.jukeCd -= dt;
+      if (p.risk > 0) p.risk -= dt;
+      if (p.juke && this.stepJuke(p, dt)) continue;
       if (this.stepDive(p, dt)) { if (p.dive <= 0 && carrier === p) diveDown = true; continue; }
       if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
       if (loose) { this.moveLoose(p, i, dt, oIn.keys || {}, dIn.keys || {}, oHuman, dHuman); continue; }
@@ -550,12 +633,13 @@ export class Game {
       if (carrier.x >= 110) return this.endPlay({ type: 'td' });
       if (carrier.y < 0 || carrier.y > FIELD_H) return this.endPlay({ type: 'oob', x: carrier.x });
       // The carrier's dive ends: he's down where he lands
-      if (diveDown) return this.endPlay({ type: 'tackle', x: carrier.x, dive: true });
+      if (diveDown) return this.endPlay({ type: 'tackle', x: carrier.x, dive: true, slide: !!carrier.slide });
       // Tackles (a diving defender reaches farther and can't be shrugged off)
       for (let i = 7; i < 14; i++) {
         const d = P[i];
         if (d.stun > 0 || d.eng >= 0) continue;
         if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
+          if (this.jukeDodge(carrier, d)) continue;
           const vsAI = this.isAI(this.defense) && !this.isAI(this.offense);
           const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.05 : (i === this.ctrlDef ? 0.06 : vsAI ? this.lv.brk : 0.09);
           if (Math.random() < breakChance) {
@@ -569,8 +653,11 @@ export class Game {
           const sack = b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX && !this.fumbled;
           let pf = 0.02 +Math.max(0, hit - 7) * 0.008 + (d.dive > 0 ? 0.025 : 0) + (sack ? 0.03 : 0);
           pf *= this.wx.fum; // wet or frozen balls are harder to hold on to
+          // A hurdle leaves the ball out in the open: hits during or just after one jar it loose much more often
+          const risky = carrier.risk > 0;
+          if (risky) pf = pf * 3 + 0.04;
           const fm = this.fumPct / 2; // the fumble vote: 2% = normal, 1% = half as often, none = never
-          if (fm > 0 && carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, 0.08 * this.wx.fum) * fm) return this.fumble(carrier, d);
+          if (fm > 0 && !carrier.slide && carrier.x < 110 && carrier.x > 10 && Math.random() < Math.min(pf, (risky ? 0.2 : 0.08) * this.wx.fum) * fm) return this.fumble(carrier, d);
           this.fallTogether(carrier, d);
           return this.endPlay({ type: 'tackle', x: carrier.x, sack });
         }
@@ -867,6 +954,14 @@ export class Game {
     this.brokenUp = false;
     this.aim = null;
     this.thrown = true;
+    if (this.habit && !this.isAI(this.offense)) {
+      const hb = this.habit[this.offense], last = hb[hb.length - 1];
+      if (last && last.t === 'pass') {
+        let r = null, rd = 1e9;
+        for (const i of [1, 2, 3]) { const d = Math.hypot(this.players[i].x - t.x, this.players[i].y - t.y); if (d < rd) { rd = d; r = i; } }
+        last.r = rd < 6 ? r : null;
+      }
+    }
   }
 
   completeCatch(i, label) {
@@ -920,6 +1015,7 @@ export class Game {
     this.battle = null;
     this.ret = true;
     this.retKind = kind;
+    this.retX = P[i].x; // where the return started (for the 99-yard touchdown badge)
     this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
     if (!this.isAI(this.defense)) this.ctrlDef = i;
@@ -949,6 +1045,7 @@ export class Game {
     this.sprinting = { A: false, B: false };
     const carrier = P[b.c];
     if (!this.isAI(D)) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
+    if (!this.isAI(D) && b.st === 'held') for (const it of dIn.intents) if (it.type === 'juke') this.startJuke(P[b.c], it.v, -1);
     if (this.isAI(O)) this.aiTackleDive(dt, P[b.c], 0, 7, -1);
 
     let diveDown = false;
@@ -956,6 +1053,9 @@ export class Game {
       const p = P[i];
       if (p.blk > 0) p.blk -= dt;
       if (p.blkCd > 0) p.blkCd -= dt;
+      if (p.jukeCd > 0) p.jukeCd -= dt;
+      if (p.risk > 0) p.risk -= dt;
+      if (p.juke && this.stepJuke(p, dt)) continue;
       if (this.stepDive(p, dt)) { if (p.dive <= 0 && p === carrier) diveDown = true; continue; }
       if (p.stun > 0) { p.stun -= dt; this.steer(p, 0, 0, 0, dt); continue; }
       if (i === b.c) {
@@ -1004,6 +1104,7 @@ export class Game {
       const o = P[i];
       if (o.stun > 0 || o.blk > 0) continue;
       if (dist(o, carrier) < (o.dive > 0 ? 1.5 : 0.85)) {
+        if (this.jukeDodge(carrier, o)) continue;
         if (!(o.dive > 0) && Math.random() < 0.08) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
         this.fallTogether(carrier, o);
         return this.endPlay({ type: 'retdown', x: carrier.x });
@@ -1049,6 +1150,59 @@ export class Game {
     } else if (!this.ret && this.ctrlDef >= 0) {
       this.startDive(P[this.ctrlDef], keys, -1, carrier);
     }
+  }
+
+  // ---------------------------------------------------------------- jukes (ball carrier only)
+  // I = hurdle: jump over a tackler. Only works about 1 in 3 times, and any hit during or right after it
+  //     knocks the ball loose much more often. A bad hurdle slows you down.
+  // J / L = spin move to the runner's left / right: a quick cut that shakes the next tackle about half the time.
+  // K = slide: go down safely a couple of yards ahead (no fumble).
+  // fwd = which way the carrier runs (1 = offense, -1 = a returner)
+  startJuke(p, v, fwd) {
+    if (!p || p.juke || p.dive > 0 || p.stun > 0 || p.fallT > 0 || p.jukeCd > 0) return;
+    if (v === 'up') {
+      p.juke = { k: 'hurdle', t: 0.55, ok: Math.random() < 0.35, dir: fwd };
+      p.risk = 1.2;
+      this.statAdd(p, 'hurdles');
+    } else if (v === 'left' || v === 'right') {
+      // the runner's left when running right is up the screen
+      p.juke = { k: 'spin', t: 0.42, lat: (v === 'left' ? -1 : 1) * fwd, dir: fwd, used: false };
+    } else if (v === 'down') {
+      p.dive = 0.32; p.dove = true; p.slide = true;
+      p.dvx = fwd * 6.5; p.dvy = p.vy * 0.2;
+    }
+  }
+
+  // Moves a player in the middle of a juke. Returns true while the juke steers him.
+  stepJuke(p, dt) {
+    const j = p.juke;
+    j.t -= dt;
+    if (j.k === 'hurdle') {
+      const sp = Math.max(Math.abs(p.vx), 5.5) * (j.ok ? 1 : 0.5);
+      p.vx = j.dir * sp; p.vy *= 0.9;
+    } else {
+      p.vx = j.dir * 4.2; p.vy = j.lat * 5;
+    }
+    if (j.t <= 0) {
+      p.juke = null; p.jukeCd = 0.8;
+      if (j.k === 'hurdle' && !j.ok) { p.vx *= 0.3; this.banner('BAD HURDLE!', '', 0.8); }
+    }
+    return true;
+  }
+
+  // A tackler reaches a juking carrier: a good hurdle goes right over him, a spin can shake him.
+  jukeDodge(carrier, d) {
+    const j = carrier.juke;
+    if (!j || d.dive > 0) return false;
+    if (j.k === 'hurdle' && j.ok) {
+      if (!j.shown) { j.shown = true; d.stun = 0.6; this.banner('HURDLE!', '', 0.9); this.statAdd(carrier, 'hurdled'); }
+      return true;
+    }
+    if (j.k === 'spin' && !j.used) {
+      j.used = true;
+      if (Math.random() < 0.55) { d.stun = 0.9; this.banner('SPIN MOVE!', '', 0.9); this.statAdd(carrier, 'spins'); return true; }
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- the computer dives and jumps
@@ -1323,9 +1477,11 @@ export class Game {
     const runnerMode = !(qbHolding && this.playType === 'pass') && !(b.c === 0 && qbHolding);
     if (runnerMode) {
       // Run play / after the catch / QB scramble: pursue with a lead
-      if (p.role === 'CB' && this.playType === 'run' && t < 0.4) return this.guard(p, i, dt, engMul);
-      if (p.role === 'S' && t < 0.5) return this.steer(p, 0, 0, 0, dt);
-      if (p.role === 'LB' && this.playType === 'run' && t < 0.7) return this.steer(p, 0, 0, 0, dt);
+      // A run they read: nobody waits. A run when they expected a pass: everyone is slow to come up.
+      const wait = this.readRun ? 0 : this.slowRun ? 1.6 : 1;
+      if (p.role === 'CB' && this.playType === 'run' && t < 0.4 * wait) return this.guard(p, i, dt, engMul);
+      if (p.role === 'S' && t < 0.5 * wait) return this.steer(p, 0, 0, 0, dt);
+      if (p.role === 'LB' && this.playType === 'run' && t < 0.7 * wait) return this.steer(p, 0, 0, 0, dt);
       return this.pursue(p, carrier, dt, engMul);
     }
     // Pass play, QB holding the ball behind the line
@@ -1334,7 +1490,7 @@ export class Game {
         return this.seek(p, P[0].x, P[0].y, engMul, dt);
       case 'LB':
         if (p.blitz && t > 0.3) return this.seek(p, P[0].x, P[0].y, engMul, dt);
-        if (t < 0.5) return this.steer(p, 0, 0, 0, dt);
+        if (t < (p.cov && p.cov.rb ? 0.1 : 0.5)) return this.steer(p, 0, 0, 0, dt);
         return this.guard(p, i, dt, engMul);
       case 'CB':
       case 'S':
@@ -1364,15 +1520,18 @@ export class Game {
       if (Math.random() < 0.15) p.cov.react *= 0.45; // sometimes he gets turned around
       if (Math.random() < 0.14) p.cov.biteAt = rand(0.8, 1.6); // sometimes he bites on a fake and gets beat
     }
-    const rbSide = P[1].route && P[1].route.length ? (P[1].route[P[1].route.length - 1][1] < CY ? 9 : 10) : 9;
+    // The running back always has a linebacker on him (the other one if the first blitzes), and he
+    // reacts quickly, so dump-offs to the back get covered fast
+    let rbSide = P[1].route && P[1].route.length ? (P[1].route[P[1].route.length - 1][1] < CY ? 9 : 10) : 9;
+    if (P[rbSide].blitz) rbSide = rbSide === 9 ? 10 : 9;
     for (const i of [9, 10]) {
       const p = P[i];
-      if (!p.blitz && i === rbSide && Math.random() < 0.5) p.cov = { kind: 'man', man: 1, shade: 0, cushion: rand(0.5, 2), react: rand(3, 6) };
+      if (!p.blitz && i === rbSide) p.cov = { kind: 'man', man: 1, shade: 0, cushion: rand(0.3, 1.2), react: rand(5.5, 8), rb: true };
       else p.cov = { kind: 'hook', react: rand(3, 6) };
     }
     P[13].cov = { kind: 'deep', react: rand(2.5, 4.5) };
     if (this.isAI(this.defense)) for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= this.lv.react;
-    for (let j = 7; j < 14; j++) { P[j].gx = P[j].x; P[j].gy = P[j].y; P[j].breakDelay = rand(0.1, 0.45); }
+    for (let j = 7; j < 14; j++) { P[j].gx = P[j].x; P[j].gy = P[j].y; P[j].breakDelay = P[j].cov && P[j].cov.rb ? rand(0.05, 0.2) : rand(0.1, 0.45); }
   }
 
   guard(p, i, dt, mul) {
@@ -1608,6 +1767,7 @@ export class Game {
       this.next = { kind: 'possession', team: other, los: 25, kickoff: side };
     } else if (good) {
       this.score[side] += 3;
+      this.statMax(side, 'fgLong', k.dist);
       this.banner('FIELD GOAL IS GOOD!', `${k.dist} YARDS · +3`, 2.2);
       this.next = { kind: 'possession', team: other, los: 25, kickoff: side };
     } else {
@@ -1742,12 +1902,19 @@ export class Game {
     switch (r.type) {
       case 'td':
         this.score[O] += 6;
+        this.gstats[O].tds++;
+        this.statMax(O, 'longTd', Math.round(100 - this.los));
+        this.celebBy = { i: this.ball.c, side: O };
         this.banner('TOUCHDOWN!', `${this.teams[O].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: O };
         break;
       case 'pick6':
         this.score[D] += 6;
+        this.gstats[D].tds++;
+        if (this.retKind === 'int') this.gstats[D].pick6++;
+        this.statMax(D, 'longTd', Math.round(Math.min(100, (this.retX || 10) - 10)));
+        this.celebBy = { i: this.ball.c, side: D };
         this.banner(this.retKind === 'ko' ? 'KICK RETURN TOUCHDOWN!' : this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: D };
@@ -1792,7 +1959,7 @@ export class Game {
         const newLos = clamp(Math.round(spotLos(r.x) * 2) / 2, 1, 99);
         const gain = Math.round(newLos - this.los);
         const label = r.fumble ? (r.type === 'oob' ? 'FUMBLE OUT OF BOUNDS' : 'BALL IS DEAD')
-          : r.sack ? 'SACKED!' : r.dive ? 'DIVE!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
+          : r.sack ? 'SACKED!' : r.slide ? 'SLIDE' : r.dive ? 'DIVE!' : r.type === 'oob' ? 'OUT OF BOUNDS' : 'TACKLED';
         this.advance(newLos, label, `${gain >= 0 ? '+' : ''}${gain} YDS`);
         break;
       }
@@ -1854,6 +2021,7 @@ export class Game {
     this.deadHold = 2.4;
     if (r.type === 'td') {
       this.score[O] += 2;
+      this.gstats[O].twoPt++;
       this.banner('2-POINT CONVERSION IS GOOD!', `${this.teams[O].name.toUpperCase()} +2`, 2.4);
     } else if (r.type === 'pick6') {
       this.score[D] += 2;
@@ -2020,6 +2188,10 @@ export class Game {
       this.convTeam = this.next.team;
       this.next = null;
       this.ctrlDef = -1;
+      // First the celebration: zoom in on the scorer, who picks an emote
+      const cb = this.celebBy;
+      this.celebBy = null;
+      if (cb && this.players[cb.i]) { this.cel = { i: cb.i, side: cb.side, em: null, t: 0 }; return this.setPhase('celebrate'); }
       return this.setPhase('convert');
     }
     if (this.next && this.next.kind === 'possession' && this.next.kickoff && this.half >= 2 && this.clock > 0) {
@@ -2066,10 +2238,10 @@ export class Game {
       lx: this.lineX,
       ty: this.playType,
       // [x, y, vx, vy, down, pose, fall progress, fall direction]
-      // pose: 1 = diving, 2 = jumping, 3 = falling from a tackle
+      // pose: 1 = diving, 2 = jumping, 3 = falling from a tackle, 4 = spin move, 5 = slide, 6 = hurdle
       p: this.players.map((p) => {
         const falling = p.fallT > 0;
-        const pose = p.dive > 0 ? 1 : falling ? 3 : p.jump > 0 ? 2 : 0;
+        const pose = p.dive > 0 ? (p.slide ? 5 : 1) : falling ? 3 : p.juke ? (p.juke.k === 'spin' ? 4 : 6) : p.jump > 0 ? 2 : 0;
         return [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 && !pose ? 1 : 0, pose,
           falling ? r2(Math.min(1, p.fallT / 0.4)) : 0, falling ? p.fallDir : 0];
       }),
@@ -2097,6 +2269,8 @@ export class Game {
       fg: this.canFG(),
       over: this.over,
       t: this.teams,
+      cel: this.cel ? { i: this.cel.i, s: this.cel.side, em: this.cel.em, t: r2(this.cel.t) } : null,
+      gs: this.over ? this.gstats : null,
       to: { ...this.timeouts },
       rc: this.runClock,
       st: { A: r2(this.stamina.A), B: r2(this.stamina.B) },
