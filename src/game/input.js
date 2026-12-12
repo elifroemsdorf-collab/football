@@ -115,6 +115,14 @@ export class Input {
       }
       return;
     }
+    if (s.ph === 'live' && s.ko && s.kp && s.kp.s === me && !s.kp.done) {
+      // Kickoff power bar
+      if (this.kpSent !== s.kp.id) {
+        const p = this.r.kpPos(s);
+        if (p != null) { this.kpSent = s.kp.id; this.r.freezeKp(p); this.push({ type: 'kpow', id: s.kp.id, pos: p }); }
+      }
+      return;
+    }
     if (s.o !== me) return;
     const pos = this.canvasPos(e);
     const touch = e.pointerType === 'touch';

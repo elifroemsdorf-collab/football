@@ -68,7 +68,10 @@ const BATTLE_CLICK = 3;     // seconds of clicking
 const KICK_GREEN = 0.18;  // width of the green zone on the kick bar
 const ONSIDE_CHANCE = 0.05; // onside kicks (2nd half only) are recovered about 1 time in 20
 const TWO_PT_LOS = 97;      // 2-point tries are one play from the 3-yard line
-const KO_SPOT = 35;         // kickoffs are from the kicking team's 35
+const KO_SPOT = 35;
+const HURDLE_OK = 0.07;    // hurdles work about 1 time in 15 (maybe once a half)
+const KPOW_SPEED = 0.8;    // kick power bar: trips up (or down) per second
+const KPOW_WAIT = 6;       // seconds to pick the power before a weak kick goes off         // kickoffs are from the kicking team's 35
 const KICK_WIND = 0.35;     // kickoffs feel the wind less than passes (they're in the air longer)
 export const WHEEL_TIME = 5.2; // seconds the weather wheel spins before the coin toss
 export const WX_VOTE_TIME = 8;  // seconds both players get to vote on switching the weather to clear
@@ -1155,7 +1158,7 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- jukes (ball carrier only)
-  // I = hurdle: jump over a tackler. Only works about 1 in 3 times, and any hit during or right after it
+  // I = hurdle: jump over a tackler. Very rare: works about 1 in 15 times, and any hit during or right after it
   //     knocks the ball loose much more often. A bad hurdle slows you down.
   // J / L = spin move to the runner's left / right: a quick cut that shakes the next tackle about half the time.
   // K = slide: go down safely a couple of yards ahead (no fumble).
@@ -1163,7 +1166,7 @@ export class Game {
   startJuke(p, v, fwd) {
     if (!p || p.juke || p.dive > 0 || p.stun > 0 || p.fallT > 0 || p.jukeCd > 0) return;
     if (v === 'up') {
-      p.juke = { k: 'hurdle', t: 0.55, ok: Math.random() < 0.35, dir: fwd };
+      p.juke = { k: 'hurdle', t: 0.55, ok: Math.random() < HURDLE_OK, dir: fwd };
       p.risk = 1.2;
       this.statAdd(p, 'hurdles');
     } else if (v === 'left' || v === 'right') {
@@ -2056,7 +2059,9 @@ export class Game {
 
   // Kickoff: the kicker kicks it to the middle of the end zone and the receiving team returns it.
   // Played in the kicking team's direction (they're "offense" until the return ends).
-  startKickoff(K) {
+  // onside = a short kick along the ground the kicking team tries to get back.
+  // Before every kickoff the kicker picks the power on a bar (top of the bar = max power).
+  startKickoff(K, onside = false) {
     this.offense = K;
     this.conv = false;
     this.startPossession(KO_SPOT);
@@ -2074,8 +2079,18 @@ export class Game {
     const wall = [[84, 10], [84, 43.3], [78, 19], [78, 34.3], [94, 22], [94, 31.3]];
     for (let j = 0; j < 6; j++) Object.assign(P[7 + j], { role: 'KR', x: wall[j][0], y: wall[j][1], spd: 6.6 });
     Object.assign(P[13], { role: 'KR', x: 114, y: CY, spd: 7.4 });
+    if (onside) {
+      // Onside: the cover team bunches up, the receiving "hands team" waits 10-15 yards away
+      const ol = [12, 17.5, 23, 30.3, 35.8, 41.3];
+      for (let i = 1; i < 7; i++) Object.assign(P[i], { x: L - 1, y: ol[i - 1] });
+      const hw = [[L + 11, 12], [L + 11, 20], [L + 11, 26.6], [L + 11, 33.3], [L + 11, 41.3], [L + 16, 22]];
+      for (let j = 0; j < 6; j++) Object.assign(P[7 + j], { x: hw[j][0], y: hw[j][1] });
+      Object.assign(P[13], { x: L + 16, y: 31.3 });
+    }
     for (const p of P) { p.route = null; p.cov = null; p.blitz = false; p.assign = null; }
     this.ball = { st: 'tee', c: -1, x: L, y: CY, h: 0.25 };
+    this.onside = onside;
+    this.kpow = { id: ++this.kickId, side: K, onside, spd: KPOW_SPEED, pos: null, aiAt: rand(0.8, 1.4) };
     this.koT = 0;
     this.ctrlKick = -1;
     this.ctrlDef = this.isAI(this.defense) ? -1 : 13; // the returner is yours
@@ -2104,18 +2119,47 @@ export class Game {
     this.sprinting = { A: false, B: false };
     const kHuman = !this.isAI(O);
     const R = P[13];
+    const kp = this.kpow;
+    if (b.st === 'tee' && kp && kp.pos == null) {
+      // Everyone waits while the kicker picks the power
+      let pos = null;
+      if (this.isAI(O)) {
+        if (this.koT >= kp.aiAt) {
+          const lo = this.aiLevel === 'hard' ? 0.85 : this.aiLevel === 'easy' ? 0.45 : 0.7;
+          pos = kp.onside ? rand(0.3, 0.55) : rand(lo, 1);
+        }
+      } else {
+        for (const it of oIn.intents) if (it.type === 'kpow' && it.id === kp.id && Number.isFinite(+it.pos)) { pos = clamp(+it.pos, 0, 1); break; }
+      }
+      if (pos === null && this.koT > KPOW_WAIT) { pos = 0.35; this.banner('TOO SLOW!', 'A WEAK KICK', 1.2); }
+      for (const p of P) this.steer(p, 0, 0, 0, dt);
+      if (pos === null) return;
+      kp.pos = pos;
+      this.koT = 0;
+      return;
+    }
     if (b.st === 'tee') {
       // The kicker runs up to the ball; the cover team starts with him
       this.seek(P[0], L, CY, 0.95, dt);
       for (let i = 1; i < 7; i++) this.steer(P[i], 1, 0, this.koT > 0.5 ? 0.45 : 0, dt);
       for (let j = 7; j < 14; j++) this.steer(P[j], 0, 0, 0, dt);
       if (this.koT > 0.8 && (dist(P[0], b) < 0.8 || this.koT > 1.6)) {
-        // Boom: aimed at the middle of the end zone, high and long
-        const tx = 115 + rand(-1.5, 1.5), ty = CY + rand(-3, 3), T = rand(3.0, 3.4), h0 = 0.25;
+        const pw = kp && kp.pos != null ? kp.pos : 1;
+        if (this.onside) {
+          // A short kick along the ground: the bar picks how far it rolls (6-20 yards)
+          const d = 6 + 14 * pw;
+          this.ball = { st: 'onside', c: -1, x: L, y: CY, h: 0.25, t: 0, T: 0.9 + d * 0.05, sx: L, ex: L + d, ey: clamp(CY + rand(-5, 5), 4, FIELD_H - 4), tx: L + d, ty: CY };
+          this.ball.ty = this.ball.ey;
+          return;
+        }
+        // Boom: the power bar picks how deep (full power = the middle of the end zone, high and long)
+        const tx = Math.min(117, 75 + 40 * pw + rand(-1.5, 1.5)), ty = CY + rand(-3, 3), T = rand(2.2, 2.5) + 0.9 * pw, h0 = 0.25;
         this.ball = { st: 'air', c: -1, x: L, y: CY, h: h0, vx: (tx - L) / T, vy: (ty - CY) / T,
           vz: (CATCH_H - h0 + 0.5 * GRAVITY * T * T) / T, tx, ty, ft: 0, T, tried: {} };
         if (kHuman) this.ctrlKick = 3; // start on a cover man in the middle of the field
       }
+    } else if (b.st === 'onside') {
+      return this.stepOnside(dt);
     } else {
       if (kHuman) for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
       // Ball in flight (or rolling after it lands)
@@ -2164,10 +2208,55 @@ export class Game {
     this.separate(-1);
   }
 
+  // Onside kick: the ball hops along the ground, both teams crash in, then a pile-up decides it
+  stepOnside(dt) {
+    const P = this.players, b = this.ball;
+    b.t += dt;
+    const u = Math.min(1, b.t / b.T), e = 1 - (1 - u) * (1 - u);
+    b.x = b.sx + (b.ex - b.sx) * e;
+    b.y = CY + (b.ey - CY) * e;
+    b.h = 0.15 + Math.abs(Math.sin(u * Math.PI * 3.5)) * 1.3 * (1 - u);   // bouncing hops that die down
+    const spot = { x: b.ex, y: b.ey };
+    this.seek(P[0], b.sx + 3, CY, 0.6, dt);
+    for (let i = 1; i < 14; i++) {
+      const p = P[i];
+      const ang = (i / 13) * Math.PI * 2;   // everyone dives into a pile around the ball
+      this.seek(p, spot.x + Math.cos(ang) * 1.1, spot.y + Math.sin(ang) * 1.1, 1, dt);
+    }
+    for (const p of P) {
+      p.x = clamp(p.x + p.vx * dt, 0.3, FIELD_W - 0.3);
+      p.y = clamp(p.y + p.vy * dt, 0.4, FIELD_H - 0.4);
+    }
+    this.separate(-1);
+    if (b.t > b.T + 0.7) this.resolveOnside();
+  }
+
+  resolveOnside() {
+    const b = this.ball, side = this.offense, other = this.defense;
+    const fx = b.ex, d = Math.round(b.ex - b.sx);
+    const keep = d >= 10 && Math.random() < ONSIDE_CHANCE;
+    this.ko = false; this.ret = false; this.onside = false; this.kpow = null;
+    this.ctrlKick = -1;
+    this.runClock = false;
+    this.deadHold = 2.4;
+    this.clock = Math.max(0, this.clock - 4);
+    b.st = 'dead'; b.h = 0;
+    for (const p of this.players) { p.fallT = 0.001; p.fallDir = Math.sign(fx - p.x) || 1; }   // the pile goes down
+    if (keep) {
+      this.next = { kind: 'possession', team: side, los: clamp(Math.round(fx - 10), 1, 99) };
+      this.banner('ONSIDE KICK RECOVERED!', `${this.teams[side].name.toUpperCase()} KEEPS THE BALL!`, 2.6);
+    } else {
+      this.next = { kind: 'possession', team: other, los: clamp(Math.round(110 - fx), 1, 99) };
+      this.banner(d < 10 ? "IT DIDN'T GO 10 YARDS" : 'ONSIDE KICK FAILED', `${this.teams[other].name.toUpperCase()} RECOVERS AFTER ${d} YARDS`, 2.6);
+    }
+    this.setPhase('dead');
+  }
+
   // The returner has it: now it plays like any return
   koCatch() {
     const P = this.players, R = P[13];
     this.ball = { st: 'held', c: 13, x: R.x, y: R.y, h: 0.9 };
+    this.kpow = null;
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
     if (!this.isAI(this.defense)) this.ctrlDef = 13;
     if (!this.isAI(this.offense)) { this.ctrlKick = -1; this.cycleKick(); }
@@ -2182,23 +2271,9 @@ export class Game {
   kickOff(side, onside) {
     const other = this.other(side);
     this.runClock = false;
-    this.deadHold = 2.4;
-    if (!onside) {
-      this.startKickoff(side);
-      this.banner('KICKOFF', `${this.teams[side].name.toUpperCase()} KICKS TO ${this.teams[other].name.toUpperCase()}`, 1.4);
-      return;
-    } else if (Math.random() < ONSIDE_CHANCE) {
-      // Recovered! The kicking team keeps it about 10 yards downfield (their own 45)
-      this.clock = Math.max(0, this.clock - 4);
-      this.next = { kind: 'possession', team: side, los: 45 };
-      this.banner('ONSIDE KICK RECOVERED!', `${this.teams[side].name.toUpperCase()} KEEPS THE BALL!`, 2.6);
-    } else {
-      // The receiving team gets it right there: a short field for them
-      this.clock = Math.max(0, this.clock - 4);
-      this.next = { kind: 'possession', team: other, los: 55 };
-      this.banner('ONSIDE KICK FAILED', `${this.teams[other].name.toUpperCase()} RECOVERS · GREAT FIELD POSITION`, 2.6);
-    }
-    this.setPhase('dead');
+    this.startKickoff(side, onside);
+    if (onside) this.banner('ONSIDE KICK!', `${this.teams[side].name.toUpperCase()} TRIES TO GET IT BACK`, 1.4);
+    else this.banner('KICKOFF', `${this.teams[side].name.toUpperCase()} KICKS TO ${this.teams[other].name.toUpperCase()}`, 1.4);
   }
 
   afterPlay() {
@@ -2275,6 +2350,7 @@ export class Game {
       cd: this.ctrlDef,
       cv: this.conv ? 1 : 0, // 2-point try in progress
       ko: this.ko ? 1 : 0,   // kickoff in progress
+      kp: this.ko && this.kpow ? { id: this.kpow.id, s: this.kpow.side, spd: this.kpow.spd, on: this.kpow.onside ? 1 : 0, done: this.kpow.pos != null, pos: this.kpow.pos != null ? r2(this.kpow.pos) : null } : null,
       kc: this.ko ? this.ctrlKick : -1, // kicking team player the human steers
       wx: this.weather,
       fv: this.phase === 'fum_vote' ? { A: this.fumVote.A !== null, B: this.fumVote.B !== null } : null,

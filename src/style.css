@@ -883,3 +883,18 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .badge-toast span.hi { color: #ffe14d; }
 .badge-toast.out { opacity: 0; transform: translateY(-10px); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+
+/* Draw offer from the other player (online games) */
+.draw-offer {
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 6;
+  background: #111a2e; border: 3px solid #ffe14d; padding: 10px 14px; text-align: center;
+  display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 0 #000;
+}
+.draw-offer.hidden { display: none; }
+.draw-offer b { color: #ffe14d; font-size: 12px; }
+.draw-offer span { font-size: 9px; color: #cfd6e4; }
+.draw-offer .row { justify-content: center; gap: 8px; }
+
+/* Food Fight shop section (reuses the Style collection layout) */
+.food-sec { border-color: #e53935; background: linear-gradient(180deg, rgba(242,182,51,0.12), rgba(229,57,53,0.08)); }
+.food-title { color: #ffd56a; text-shadow: 2px 2px 0 #e53935, 4px 4px 0 #5a3218; }

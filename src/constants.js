@@ -84,6 +84,13 @@ export const HERO = {
   sk_camo: { name: 'CAMO', hex: '#5b6b3a', helmet: '#5b6b3a', main: '#5b6b3a', alt: '#3a4524', trim: '#8a7a4a', eye: '#111111', pants: '#4a5730', style: true },
   sk_chrome: { name: 'GOLD CHROME', hex: '#d4af38', helmet: '#d4af38', main: '#d4af38', alt: '#fff3b0', trim: '#9c7a17', eye: '#3a2a00', pants: '#b8941f', style: true },
   sk_zebra: { name: 'ZEBRA', hex: '#f4f4f2', helmet: '#f4f4f2', main: '#f4f4f2', alt: '#111111', trim: '#111111', eye: '#111111', pants: '#dcdcdc', style: true },
+  // Food Fight (shop, 40 gold each): silly food mascot costumes, head included
+  ff_taco: { name: 'TACO', hex: '#f2b633', helmet: '#f2b633', main: '#f2b633', alt: '#4caf3a', trim: '#e53935', eye: '#111111', pants: '#c98a1e', food: true },
+  ff_donut: { name: 'DONUT', hex: '#ff7eb7', helmet: '#d9a066', main: '#d9a066', alt: '#ff7eb6', trim: '#5ad1ff', eye: '#111111', pants: '#b97f44', food: true },
+  ff_pizza: { name: 'PIZZA', hex: '#ffd56b', helmet: '#ffd56a', main: '#ffd56a', alt: '#c0392b', trim: '#c98a3c', eye: '#111111', pants: '#d9a04a', food: true },
+  ff_burger: { name: 'BURGER', hex: '#c98a3d', helmet: '#c98a3c', main: '#c98a3c', alt: '#5a3218', trim: '#4caf50', eye: '#111111', pants: '#7a4a24', food: true },
+  ff_hotdog: { name: 'HOT DOG', hex: '#c4472e', helmet: '#e0a25a', main: '#e0a25a', alt: '#c4472d', trim: '#ffd400', eye: '#111111', pants: '#b8803f', food: true },
+  ff_icecream: { name: 'ICE CREAM', hex: '#f7c9da', helmet: '#f7c9d9', main: '#d9a15a', alt: '#f7c9d9', trim: '#e0203a', eye: '#111111', pants: '#b8803f', food: true },
   // Buddies (shop, 50 gold each or all 7 for 280): jelly-blob bodies instead of a player.
   // main = top color, mid (optional) = middle, alt = bottom, fx = the specks/bubbles color.
   bd_water: { name: 'WATER BUDDY', hex: '#2fb5d7', helmet: '#2fb5d7', main: '#3d8fe3', alt: '#36dccb', trim: '#1d63a8', eye: '#111111', fx: '#2aa9dc', buddy: true },
@@ -161,6 +168,15 @@ export const STYLE_BALLS = {
   lava: { name: 'LAVA BALL' }, ice: { name: 'ICE BALL' }, galaxy: { name: 'GALAXY BALL' },
   camo: { name: 'CAMO BALL' }, chrome: { name: 'GOLD CHROME BALL' }, zebra: { name: 'ZEBRA BALL' },
 };
+// ---- Food Fight (shop; replaces the Style collection, which is no longer sold: owners keep theirs)
+// Skins 40, balls 20, capes 30, or a full set (skin + ball + cape) for 80. Same rules in buy_item().
+// Owned as 'ff_taco', 'ball_taco', 'cape_taco'; the set is 'pack_food_taco'.
+export const FOOD_ORDER = ['taco', 'donut', 'pizza', 'burger', 'hotdog', 'icecream'];
+export const FOOD_SKIN_PRICE = 40, FOOD_BALL_PRICE = 20, FOOD_CAPE_PRICE = 30, FOOD_SET_PRICE = 80;
+export const FOOD_BALLS = {
+  taco: { name: 'TACO BALL' }, donut: { name: 'DONUT BALL' }, pizza: { name: 'PIZZA BALL' },
+  burger: { name: 'BURGER BALL' }, hotdog: { name: 'HOT DOG BALL' }, icecream: { name: 'ICE CREAM BALL' },
+};
 // Capes: pick one in the inventory (profiles.cape_skin; null = the Christmas cape)
 export const CAPES = {
   xmas: { name: 'CHRISTMAS CAPE' },
@@ -170,9 +186,15 @@ export const CAPES = {
   camo: { name: 'CAMO CAPE', main: '#5b6b3a', dark: '#3e4a26', trim: '#2c3320', spot: '#8a7a4a' },
   chrome: { name: 'GOLD CHROME CAPE', main: '#d4af37', dark: '#a8861f', trim: '#fff6c2', spot: '#fffbe0' },
   zebra: { name: 'ZEBRA CAPE', main: '#f4f4f4', dark: '#d0d0d0', trim: '#111111', spot: '#111111' },
+  taco: { name: 'TACO CAPE', main: '#f2b632', dark: '#c98a1e', trim: '#4caf3a', spot: '#e53935', food: true },
+  donut: { name: 'DONUT CAPE', main: '#ff7eb6', dark: '#d9a066', trim: '#d9a066', spot: '#5ad1ff', food: true },
+  pizza: { name: 'PIZZA CAPE', main: '#ffd56a', dark: '#e8b84a', trim: '#c98a3c', spot: '#c0392b', food: true },
+  burger: { name: 'BURGER CAPE', main: '#c98a3c', dark: '#5a3218', trim: '#4caf50', spot: '#fff1c2', food: true },
+  hotdog: { name: 'HOT DOG CAPE', main: '#e0a25a', dark: '#c4472d', trim: '#ffd400', spot: '#ffd400', food: true },
+  icecream: { name: 'ICE CREAM CAPE', main: '#f7c9d9', dark: '#d9a15a', trim: '#d9a15a', spot: '#e0203a', food: true },
   hof: { name: 'HALL OF FAME CAPE', main: '#1c160a', dark: '#0d0a04', trim: '#ffd23f', spot: '#ffd23f' }, // badge: 99-yard touchdown
 };
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, 'hof'];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof'];
 
 // ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
 // Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
@@ -242,6 +264,7 @@ export function ballSkinOf(p) {
   if (p.ball_skin === 'xmas') return { k: 'xmas' }; // candy-cane Christmas ball (from a present)
   if (XMAS_BALLS[p.ball_skin]) return { k: p.ball_skin }; // Christmas Ball Crate
   if (STYLE_BALLS[p.ball_skin]) return { k: p.ball_skin }; // style collection
+  if (FOOD_BALLS[p.ball_skin]) return { k: p.ball_skin };  // Food Fight
   return null;
 }
 // The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.

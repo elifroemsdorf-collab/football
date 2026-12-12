@@ -205,7 +205,11 @@ alter table public.matches add constraint matches_mode_valid check (mode in ('fu
 update public.matches set mode = 'ot' where kind = 'showdown' and mode <> 'ot';
 -- false when a challenge win gave no rank/gold (daily limit against the same player)
 alter table public.matches add column if not exists rewarded boolean not null default true;
-alter table public.matches add column if not exists boost int not null default 1;  -- 2 = settled during a 2x weekend
+alter table public.matches add column if not exists boost int not null default 1;
+-- Draws: each player's last "offer a draw" time; both within 30 seconds = the game ends as a draw
+alter table public.matches add column if not exists p1_draw timestamptz;
+alter table public.matches add column if not exists p2_draw timestamptz;
+alter table public.matches add column if not exists drawn boolean not null default false;  -- 2 = settled during a 2x weekend
 
 -- 2x rank weekends: from Friday 4 PM to Sunday midnight (US Central) every rank and gold
 -- reward is doubled, and so is the rank you lose.
@@ -267,7 +271,7 @@ returns json language sql security definer set search_path = public as $$
     'p2_rank', (select rank from profiles where id = m.p2),
     'gold', case when m.winner is null or not m.rewarded then 0 else 10 * coalesce(m.boost, 1) end,
     'boost', coalesce(m.boost, 1),
-    'kind', m.kind, 'capped', not m.rewarded)
+    'kind', m.kind, 'capped', not m.rewarded and not m.drawn, 'drawn', m.drawn)
   from matches m where m.id = mid;
 $$;
 revoke execute on function public._result(uuid) from public, anon, authenticated;
@@ -361,6 +365,26 @@ begin
   end if;
   return _result(mid);
 end $$;
+
+-- Offer (or accept) a draw. When both players have offered within 30 seconds the game ends:
+-- no rank, gold, win or loss for either player. Returns the result once it's a draw, else null.
+create or replace function public.offer_draw(mid uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare m matches; me uuid := auth.uid(); theirs timestamptz;
+begin
+  select * into m from matches where id = mid for update;
+  if m.id is null or me not in (m.p1, m.p2) then raise exception 'not allowed'; end if;
+  if m.status <> 'active' then return _result(mid); end if;
+  if me = m.p1 then update matches set p1_draw = now() where id = mid; theirs := m.p2_draw;
+  else update matches set p2_draw = now() where id = mid; theirs := m.p1_draw;
+  end if;
+  if theirs is null or theirs < now() - interval '30 seconds' then return null; end if;
+  update matches set status = 'finished', winner = null, rank_moved = 0, rank_lost = 0, rewarded = false,
+         drawn = true, finished_at = now() where id = mid;
+  return _result(mid);
+end $$;
+revoke execute on function public.offer_draw(uuid) from public, anon;
+grant execute on function public.offer_draw(uuid) to authenticated;
 
 -- The opponent disappeared (no heartbeat for 20+ seconds): claim the win.
 create or replace function public.claim_forfeit(mid uuid)
@@ -886,6 +910,18 @@ create or replace function public._style_capes() returns text[] language sql imm
   select array['cape_lava','cape_ice','cape_galaxy','cape_camo','cape_chrome','cape_zebra']
 $$;
 
+-- Food Fight (shop, replaces the Style collection): taco, donut, pizza, burger, hot dog, ice cream.
+-- Skins 40 gold, balls 20, capes 30, or a full set (skin + ball + cape, 'pack_food_taco') for 80.
+create or replace function public._food_skins() returns text[] language sql immutable as $$
+  select array['ff_taco','ff_donut','ff_pizza','ff_burger','ff_hotdog','ff_icecream']
+$$;
+create or replace function public._food_balls() returns text[] language sql immutable as $$
+  select array['ball_taco','ball_donut','ball_pizza','ball_burger','ball_hotdog','ball_icecream']
+$$;
+create or replace function public._food_capes() returns text[] language sql immutable as $$
+  select array['cape_taco','cape_donut','cape_pizza','cape_burger','cape_hotdog','cape_icecream']
+$$;
+
 -- Super hero footballs (30 gold each, or 70 with the matching hero skin as a pack)
 create or replace function public._hero_balls() returns text[] language sql immutable as $$
   select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc']
@@ -909,7 +945,7 @@ alter table public.profiles add constraint profiles_jersey_color_check check (
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
   or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
-  or jersey_color = any (public._badge_skins()));
+  or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -945,14 +981,14 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
   and emotes <@ array['spike','flex','67','griddy','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -966,7 +1002,7 @@ begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
           or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
-          or new.jersey_color = any (_badge_skins()))
+          or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -977,7 +1013,7 @@ begin
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
      or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
-     or new.jersey_color = any (_badge_skins()) then
+     or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -985,7 +1021,7 @@ begin
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls())
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls())
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1020,18 +1056,21 @@ begin
   select gold into have from profiles where id = me for update;
   if item_id = 'pack_neon' or item_id = any (_neon_skins()) then
     raise exception 'NEON SKINS AREN''T SOLD ANYMORE';   -- players who bought them keep them
-  elsif item_id = any (_style_skins()) then
+  elsif item_id = any (_style_skins() || _style_balls() || _style_capes())
+     or (item_id like 'pack\_set\_%' and ('sk_' || substr(item_id, 10)) = any (_style_skins())) then
+    raise exception 'THE STYLE COLLECTION ISN''T SOLD ANYMORE';   -- owners keep theirs
+  elsif item_id = any (_food_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 40;
-  elsif item_id = any (_style_balls()) then
+  elsif item_id = any (_food_balls()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT BALL'; end if;
     price := 20;
-  elsif item_id = any (_style_capes()) then
+  elsif item_id = any (_food_capes()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT CAPE'; end if;
     price := 30;
-  elsif item_id like 'pack\_set\_%' and ('sk_' || substr(item_id, 10)) = any (_style_skins()) then
-    sset := substr(item_id, 10);               -- pack_set_lava -> lava
-    if (select count(*) from owned_items where user_id = me and item in ('sk_' || sset, 'ball_' || sset, 'cape_' || sset)) = 3 then
+  elsif item_id like 'pack\_food\_%' and ('ff_' || substr(item_id, 11)) = any (_food_skins()) then
+    sset := substr(item_id, 11);               -- pack_food_taco -> taco
+    if (select count(*) from owned_items where user_id = me and item in ('ff_' || sset, 'ball_' || sset, 'cape_' || sset)) = 3 then
       raise exception 'YOU ALREADY OWN THAT WHOLE SET';
     end if;
     price := 80;                               -- always 80, even if you own part of it
@@ -1072,7 +1111,7 @@ begin
   update profiles set gold = gold - price where id = me returning gold into left_gold;
   if sset is not null then
     insert into owned_items (user_id, item, source)
-      values (me, 'sk_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
+      values (me, 'ff_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
   elsif hero is not null then
     insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
   elsif bpack then
@@ -1441,6 +1480,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
       || _emote_shop() || _badge_items()
+      || _food_skins() || _food_balls() || _food_capes()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$

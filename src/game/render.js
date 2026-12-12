@@ -1,4 +1,4 @@
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, capeKind } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, capeKind } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -46,6 +46,16 @@ export class Renderer {
     return u <= 1 ? u : 2 - u;
   }
   freezeKick(pos) { this.kickFrozen = pos; }
+  // Kickoff power bar: same local timing as the kick bar
+  kpPos(s) {
+    if (!s || !s.kp) return null;
+    if (s.kp.id !== this.kpId) { this.kpId = s.kp.id; this.kpT0 = performance.now() / 1000; this.kpFrozen = null; }
+    if (s.kp.done) return s.kp.pos != null ? s.kp.pos : 0;
+    if (this.kpFrozen != null) return this.kpFrozen;
+    const u = ((performance.now() / 1000 - this.kpT0) * s.kp.spd) % 2;
+    return u <= 1 ? u : 2 - u;
+  }
+  freezeKp(pos) { this.kpFrozen = pos; }
   mashFx(side) { this.mash.push({ side, t: 0.35, x: (Math.random() - 0.5) * 60 }); }
 
   toScreen(x, y) { return { sx: (x - this.camX) * XS + W / 2, sy: TOP + y * YS }; }
@@ -252,6 +262,7 @@ export class Renderer {
     this.drawHUD(s, me);
     if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
     if (s.kk && (s.ph === 'kick' || (s.ph === 'dead' && s.kk.done))) this.drawKick(s, me);
+    if (s.ko && s.kp && s.ph === 'live' && s.b.st === 'tee') this.drawKickPower(s, me);
 
     // Banner
     if (s.m && s.ph !== 'battle') {
@@ -277,6 +288,8 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
+      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'TAP TO SET HOW FAR THE ONSIDE KICK GOES' : 'TAP WHEN THE BAR IS FULL FOR MAX POWER') : 'WAITING FOR THE KICKER...';
+      if (s.ko && s.b.st === 'onside') return 'ONSIDE KICK!  ·  EVERYONE DIVES FOR THE BALL...';
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  SWITCH = NEAREST PLAYER  ·  STICK = CHASE THE RETURNER  ·  DIVE = TACKLE';
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
@@ -301,6 +314,8 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
+      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'CLICK TO SET HOW FAR THE ONSIDE KICK GOES' : 'CLICK WHEN THE BAR IS FULL FOR MAX POWER') : 'WAITING FOR THE KICKER...';
+      if (s.ko && s.b.st === 'onside') return 'ONSIDE KICK!  ·  EVERYONE DIVES FOR THE BALL...';
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  Q = SWITCH  ·  WASD = CHASE THE RETURNER  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
         if (s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
@@ -397,6 +412,33 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     this.mash = this.mash.filter((m) => m.t > 0);
+  }
+
+  // Kickoff / onside power bar: it fills up and drains; click at the very top for max power
+  drawKickPower(s, me) {
+    const ctx = this.x, k = s.kp;
+    const w = 420, h = 24, x = (W - w) / 2, y = H - 26 - h - 22;
+    const mine = k.s === me;
+    const title = k.on ? 'ONSIDE KICK · HOW FAR?' : 'KICKOFF POWER';
+    this.text(k.done ? title : mine ? (k.on ? 'ONSIDE KICK · CLICK TO SET HOW FAR (PAST 10 YARDS!)' : 'KICKOFF · CLICK AT THE TOP FOR MAX POWER') : `${title} · WAITING FOR THE KICKER...`, W / 2, y - 14, 11, '#fff', true);
+    ctx.fillStyle = '#000'; ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = '#222'; ctx.fillRect(x, y, w, h);
+    let pos = this.kpPos(s); if (pos == null) pos = 0;
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, '#2ecc40'); g.addColorStop(0.65, '#ffe14d'); g.addColorStop(1, '#ff5a2a');
+    ctx.fillStyle = g; ctx.fillRect(x, y, Math.round(w * pos), h);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x, y, w, 5);
+    if (k.on) {
+      // onside: the ball has to go 10 yards (6 + 14 x power)
+      const tx = Math.round(x + w * (4 / 14));
+      ctx.fillStyle = '#fff'; ctx.fillRect(tx - 1, y - 6, 3, h + 12);
+      this.text('10 YDS', tx, y + h + 14, 8, '#fff');
+    } else {
+      ctx.fillStyle = '#ffe14d'; ctx.fillRect(x + w - 6, y - 6, 6, h + 12);
+      this.text('MAX', x + w - 3, y + h + 14, 8, '#ffe14d');
+    }
+    if (pos >= 0.97 && !k.on) this.text('MAX!', x + w + 30, y + h / 2 + 4, 11, '#ffe14d', true);
   }
 
   drawKick(s, me) {
@@ -1225,6 +1267,67 @@ export class Renderer {
     px(f > 0 ? 4 : -6, -25, 2, 5, k === 'chrome' ? '#fff3b0' : k === 'zebra' ? '#111' : '#9e9e9e');
   }
 
+  // Food Fight mascots: the body is painted like the food and the head is a big food head with a face
+  foodDetails(sx, sy, f, h, armOff, px) {
+    const k = h.key.slice(3), time = this.time || 0;
+    const face = (y, smile = true) => {
+      const ex = f > 0 ? -2 : -3;
+      px(ex, y, 2, 2, '#ffffff'); px(ex + 3, y, 2, 2, '#ffffff');
+      px(ex + (f > 0 ? 1 : 0), y + 1, 1, 1, h.eye); px(ex + 3 + (f > 0 ? 1 : 0), y + 1, 1, 1, h.eye);
+      if (smile) { px(ex, y + 3, 1, 1, h.eye); px(ex + 1, y + 4, 3, 1, h.eye); px(ex + 4, y + 3, 1, 1, h.eye); }
+    };
+    if (k === 'taco') {
+      px(-6, -19, 12, 2, h.alt); px(-5, -17, 2, 1, h.trim); px(1, -17, 3, 1, h.trim);      // lettuce + tomato
+      px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
+      // half-moon shell head with lettuce and cheese peeking out
+      px(-5, -27, 10, 8, h.main); px(-4, -28, 8, 1, h.main); px(-6, -26, 1, 5, h.main); px(5, -26, 1, 5, h.main);
+      px(-4, -30, 8, 2, h.alt); px(-2, -31, 2, 1, h.alt); px(1, -31, 2, 1, h.alt); px(-3, -29, 2, 1, h.trim); px(1, -29, 2, 1, '#ffd23f');
+      px(-6, -21, 12, 1, '#c98a1e');
+      face(-26);
+    } else if (k === 'donut') {
+      px(-6, -19, 12, 3, h.alt); px(-5, -16, 2, 2, h.alt); px(1, -16, 2, 1, h.alt); px(4, -16, 2, 2, h.alt);  // frosting drips
+      [[-4, -18, '#5ad1ff'], [0, -19, '#ffe14d'], [3, -18, '#ffffff'], [-2, -17, '#7be36a']].forEach(([x, y, c]) => px(x, y, 1, 1, c));
+      // round donut head: dough ring, pink frosting with sprinkles
+      px(-5, -29, 10, 10, h.main); px(-6, -27, 1, 6, h.main); px(5, -27, 1, 6, h.main);
+      px(-5, -29, 10, 6, h.alt); px(-4, -23, 2, 1, h.alt); px(2, -23, 2, 1, h.alt);
+      [[-4, -28, '#5ad1ff'], [2, -29, '#ffe14d'], [3, -27, '#7be36a'], [-1, -29, '#ffffff'], [-5, -26, '#ffe14d']].forEach(([x, y, c]) => px(x, y, 1, 1, c));
+      face(-27);
+    } else if (k === 'pizza') {
+      [[-4, -17], [2, -15], [-2, -12]].forEach(([x, y]) => px(x, y, 2, 2, h.alt));        // pepperoni
+      px(-6, -10, 12, 1, h.trim);
+      // slice head: crust on top, cheese narrowing to a point
+      px(-6, -30, 12, 2, h.trim); px(-5, -28, 10, 2, h.main); px(-4, -26, 8, 2, h.main); px(-3, -24, 6, 2, h.main); px(-2, -22, 4, 2, h.main); px(-1, -20, 2, 1, h.main);
+      px(-4, -27, 2, 1, h.alt); px(2, -25, 2, 1, h.alt);
+      const drip = Math.sin(time * 3 + sx * 0.05) > 0 ? 1 : 0;
+      px(3, -24, 1, 2 + drip, h.main);                                                         // melty cheese drip
+      face(-28, false); px(-1, -24, 2, 1, h.eye);
+    } else if (k === 'burger') {
+      px(-6, -14, 12, 2, h.alt); px(-6, -15, 12, 1, h.trim); px(-6, -12, 12, 1, '#ffcf3a');   // patty + lettuce + cheese
+      // stacked burger head: sesame bun, lettuce, cheese, patty, bottom bun
+      px(-5, -30, 10, 4, h.main); px(-6, -29, 1, 3, h.main); px(5, -29, 1, 3, h.main);
+      [[-3, -29], [0, -30], [2, -28]].forEach(([x, y]) => px(x, y, 1, 1, '#fff1c2'));
+      px(-6, -26, 12, 1, h.trim); px(-5, -25, 10, 1, '#ffcf3a'); px(-6, -24, 12, 2, h.alt); px(-5, -22, 10, 2, h.main);
+      const ex = f > 0 ? -2 : -3;
+      px(ex, -28, 2, 1.5, '#ffffff'); px(ex + 3, -28, 2, 1.5, '#ffffff'); px(ex + (f > 0 ? 1 : 0), -28, 1, 1, h.eye); px(ex + 3 + (f > 0 ? 1 : 0), -28, 1, 1, h.eye);
+    } else if (k === 'hotdog') {
+      px(-3, -19, 6, 11, h.alt); px(-6, -19, 3, 11, h.main); px(3, -19, 3, 11, h.main);     // sausage in a bun
+      for (let i = 0; i < 5; i++) px(-2 + (i % 2) * 2, -18 + i * 2, 2, 1, h.trim);          // mustard zigzag
+      // tall bun head with the sausage poking out the top
+      px(-5, -29, 10, 10, h.main); px(-2, -32, 4, 13, h.alt); px(-1, -33, 2, 1, h.alt);
+      for (let i = 0; i < 4; i++) px(-1 + (i % 2), -31 + i * 2, 1, 1, h.trim);
+      face(-26);
+    } else if (k === 'icecream') {
+      // waffle cone body
+      for (let i = 0; i < 4; i++) { px(-6 + i * 3, -19, 1, 11, '#b07a3a'); px(-6, -18 + i * 3, 12, 1, '#b07a3a'); }
+      // scoop head with a cherry on top and a drip
+      px(-5, -29, 10, 9, h.alt); px(-6, -27, 1, 6, h.alt); px(5, -27, 1, 6, h.alt); px(-6, -21, 12, 2, h.alt);
+      px(-3, -20, 2, 2, h.alt); px(2, -20, 1, 3, h.alt);
+      px(-1, -32, 2, 2, h.trim); px(0, -34, 1, 2, '#3c7a2a');
+      [[-4, -27, '#5ad1ff'], [3, -28, '#ffe14d'], [-2, -29, '#7be36a']].forEach(([x, y, c]) => px(x, y, 1, 1, c));
+      face(-26);
+    }
+  }
+
   // Hero costumes: drawn over the normal body + helmet
   heroDetails(sx, sy, facing, h, armOff) {
     const ctx = this.x;
@@ -1324,6 +1427,8 @@ export class Renderer {
       ctx.fillStyle = '#20304a'; ctx.fillRect(ex, sy - 24, 1, 1); ctx.fillRect(ex + 3, sy - 24, 1, 1);
     } else if (h.style) {
       this.styleDetails(sx, sy, f, h, armOff, px);
+    } else if (h.food) {
+      this.foodDetails(sx, sy, f, h, armOff, px);
     } else if (h.key === 'xs_candy') {
       // White suit with red candy-cane stripes, striped head with a black visor
       for (const y of [-18, -15, -12, -9]) px(-6, y, 12, 1.5, h.alt);
@@ -1523,6 +1628,7 @@ export class Renderer {
     if (skin && skin.k === 'xmas') return this.xmasBall(sx, sy, spin);
     if (skin && XMAS_BALLS[skin.k]) return this.crateBall(skin.k, sx, sy, spin, flying);
     if (skin && STYLE_BALLS[skin.k]) return this.styleBall(skin.k, sx, sy, spin);
+    if (skin && FOOD_BALLS[skin.k]) return this.foodBall(skin.k, sx, sy, spin);
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);
@@ -1664,6 +1770,33 @@ export class Renderer {
     // laces
     r(-2, -0.5, 4, 1, k === 'zebra' || k === 'ice' || k === 'chrome' ? '#5a4a3a' : '#ffffff');
     for (const x of [-1.5, -0.25, 1]) r(x, -1.2, 0.5, 2.4, k === 'zebra' || k === 'ice' || k === 'chrome' ? '#5a4a3a' : '#ffffff');
+    ctx.restore();
+  }
+
+  // Food Fight balls: a football made of food
+  foodBall(k, sx, sy, spin) {
+    const ctx = this.x;
+    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(spin) * 0.3);
+    const base = { taco: '#f2b632', donut: '#d9a066', pizza: '#ffd56a', burger: '#c98a3c', hotdog: '#e0a25a', icecream: '#f7c9d9' }[k];
+    ctx.fillStyle = base; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.clip();
+    let lace = '#ffffff';
+    if (k === 'taco') { r(-6, -4, 12, 1.6, '#4caf3a'); r(-3, -2.4, 1.5, 1, '#e53935'); r(2, -2.4, 1.5, 1, '#e53935'); r(-6, 2.5, 12, 1, '#c98a1e'); lace = '#8a5a14'; }
+    else if (k === 'donut') {
+      r(-6, -4, 12, 4, '#ff7eb6'); r(-4, 0, 2, 1, '#ff7eb6'); r(2, 0, 2, 1.4, '#ff7eb6');
+      [[-4, -2.5, '#5ad1ff'], [3, -2, '#ffe14d'], [0, -3, '#7be36a'], [-1, -1, '#ffffff']].forEach(([x, y, c]) => r(x, y, 1, 0.8, c));
+    } else if (k === 'pizza') { r(-6, -4, 12, 1.4, '#c98a3c'); [[-4, -1.5], [1.5, 0.5], [3, -2]].forEach(([x, y]) => r(x, y, 1.6, 1.6, '#c0392b')); lace = '#8a5a14'; }
+    else if (k === 'burger') { r(-6, -1, 12, 1, '#4caf50'); r(-6, 0, 12, 1.6, '#5a3218'); r(-6, -1.6, 12, 0.6, '#ffcf3a'); [[-3, -3], [1, -2.6], [3, -3.2]].forEach(([x, y]) => r(x, y, 0.8, 0.6, '#fff1c2')); }
+    else if (k === 'hotdog') { r(-6, -1.4, 12, 2.8, '#c4472d'); for (let x = -5; x < 5; x += 2) r(x, (x / 2) % 2 ? -0.6 : 0, 1.6, 0.6, '#ffd400'); }
+    else if (k === 'icecream') { r(-6, 1, 12, 3, '#d9a15a'); r(-6, 0.4, 12, 0.8, '#f7c9d9'); [[-4, -2.5, '#5ad1ff'], [2, -2.8, '#ffe14d'], [-1, -1.5, '#7be36a']].forEach(([x, y, c]) => r(x, y, 1, 0.8, c)); r(4, -3.5, 1.5, 1.5, '#e0203a'); lace = '#c2185b'; }
+    ctx.restore();
+    if (k !== 'burger' && k !== 'hotdog') {
+      r(-2, -0.5, 4, 1, lace);
+      for (const x of [-1.5, -0.25, 1]) r(x, -1.2, 0.5, 2.4, lace);
+    }
     ctx.restore();
   }
 

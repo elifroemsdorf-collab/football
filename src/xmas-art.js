@@ -41,6 +41,7 @@ function capeColor(kind, C, i, t) {
   if (kind === 'zebra') return i % 2 ? C.spot : C.main;
   if (kind === 'chrome') return i === Math.floor(t * 9) % 14 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (kind === 'ice') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;
+  if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;   // Food Fight: sprinkles/toppings
   return i % 3 === 0 ? C.dark : C.main;
 }
 
@@ -106,6 +107,15 @@ function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
     dot(Math.floor(len / 2), 0.4, 'rgba(199,125,255,0.55)', 3);
   } else if (kind === 'camo') {
     for (let row = 1; row < len - 1; row += 2) { dot(row, ((row * 29) % 10) / 10, row % 4 === 1 ? C.dark : C.spot, 3); dot(row, ((row * 61) % 10) / 10, C.trim, 2); }
+  } else if (C.food) {
+    // toppings: pepperoni, sprinkles, seeds...
+    const sprinkle = kind === 'donut' ? ['#5ad1ff', '#ffe14d', '#ffffff', '#7be36a'] : [C.spot];
+    for (let k = 0; k < 9; k++) {
+      const row = 1 + ((k * 5) % (len - 2)), f = ((k * 37) % 10) / 10;
+      dot(row, f, sprinkle[k % sprinkle.length], kind === 'pizza' ? 2 : 1);
+    }
+    if (kind === 'burger') for (let row = 2; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); }
+    if (kind === 'hotdog') for (let row = 1; row < len - 1; row++) dot(row, 0.5 + Math.sin(row * 1.3) * 0.15, C.spot);
   } else if (kind === 'chrome') {
     const r0 = Math.floor(((t * 0.8 + phase * 0.05) % 1.6) * len);
     for (let k = 0; k < 3; k++) { const row = r0 - k; if (row >= 1 && row < len) { const [x0, wd] = rows[row]; ctx.fillStyle = C.spot; ctx.fillRect(x0 + Math.floor(wd * 0.15) + k, top + row, 2, 1); } }

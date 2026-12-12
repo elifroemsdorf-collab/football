@@ -69,11 +69,13 @@ export function startMatch(root, opts) {
         <div class="overlay hidden"></div>
         <div class="netstatus hidden"></div>
         <div class="watching hidden">ADMIN WATCHING</div>
+        <div class="draw-offer hidden"></div>
       </div>
       <div class="game-bar">
         <span class="mode-tag">${MODE_TAG[gameMode] || ''}${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
+          ${online ? '<button class="btn small draw-btn" title="Offer a draw: if they accept, nobody loses rank">DRAW</button>' : ''}
           <button class="btn small quit">QUIT</button>
         </div>
       </div>
@@ -195,6 +197,9 @@ export function startMatch(root, opts) {
       channel.on('broadcast', { event: 'result' }, ({ payload }) => { heard(); showResult(payload); });
     }
     channel.on('broadcast', { event: 'quit' }, () => { heard(); opponentQuit(); });
+    channel.on('broadcast', { event: 'draw' }, () => { heard(); drawOffered(); });
+    channel.on('broadcast', { event: 'drawn' }, ({ payload }) => { heard(); if (payload) showResult(payload); });
+    channel.on('broadcast', { event: 'drawno' }, () => { heard(); drawAnswer('DRAW DECLINED'); });
     // The admin is spectating (spectate.js says so every 2 seconds)
     channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
     channel.subscribe();
@@ -259,7 +264,7 @@ export function startMatch(root, opts) {
   async function opponentQuit() {
     if (ended) return;
     const res = await fetchResult();
-    showResult(res, 'OPPONENT QUIT');
+    showResult(res, res && res.drawn ? '' : 'OPPONENT QUIT');
   }
 
   async function fetchResult() {
@@ -268,7 +273,51 @@ export function startMatch(root, opts) {
     const ids = [data.p1, data.p2];
     const { data: profs } = await sb.from('profiles').select('id, rank').in('id', ids);
     const rankOf = (id) => (profs || []).find((p) => p.id === id)?.rank;
-    return { winner: data.winner, amount: data.rank_moved || 0, lost: data.rank_lost ?? data.rank_moved ?? 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2), gold: 10 * (data.boost || 1), boost: data.boost || 1 };
+    return { winner: data.winner, amount: data.rank_moved || 0, lost: data.rank_lost ?? data.rank_moved ?? 0, p1: data.p1, p2: data.p2, p1_score: data.p1_score, p2_score: data.p2_score, p1_rank: rankOf(data.p1), p2_rank: rankOf(data.p2), gold: 10 * (data.boost || 1), boost: data.boost || 1, drawn: !!data.drawn, capped: !data.rewarded && !data.drawn };
+  }
+
+  // ------------------------------------------------------------ draw (online only)
+  // Offer a draw once per half. If the other player accepts, the game ends: no rank, gold, win or loss.
+  const drawBtn = root.querySelector('.draw-btn');
+  const drawEl = root.querySelector('.draw-offer');
+  let drawUsedHalf = 0, drawWaitT = null, drawInT = null;
+  const half = () => (snap && snap.h) || 1;
+  function drawAnswer(text) {
+    clearTimeout(drawWaitT);
+    if (!drawBtn || ended) return;
+    drawBtn.textContent = text; drawBtn.disabled = true;
+    drawWaitT = setTimeout(() => { if (!ended) { drawBtn.textContent = 'DRAW'; drawBtn.disabled = drawUsedHalf === half(); } }, 2500);
+  }
+  async function acceptDraw() {
+    drawEl.classList.add('hidden'); clearTimeout(drawInT);
+    const { data, error } = await sb.rpc('offer_draw', { mid: matchId });
+    if (error || !data) return drawAnswer('DRAW EXPIRED');
+    send('drawn', data);
+    showResult(data);
+  }
+  function drawOffered() {
+    if (ended) return;
+    drawEl.innerHTML = `<b>${esc(opp.name || 'OPPONENT')} OFFERS A DRAW</b><span>NOBODY LOSES RANK · NO WIN OR LOSS</span>
+      <div class="row"><button class="btn small yes">ACCEPT</button><button class="btn small alt no">NO</button></div>`;
+    drawEl.classList.remove('hidden');
+    drawEl.querySelector('.yes').onclick = acceptDraw;
+    drawEl.querySelector('.no').onclick = () => { drawEl.classList.add('hidden'); clearTimeout(drawInT); send('drawno', 1); };
+    clearTimeout(drawInT);
+    drawInT = setTimeout(() => drawEl.classList.add('hidden'), 25000);
+  }
+  if (drawBtn) {
+    timers.push(setInterval(() => { if (!ended && drawBtn.textContent === 'DRAW') drawBtn.disabled = drawUsedHalf === half(); }, 1000));
+    drawBtn.addEventListener('click', async () => {
+      if (ended || drawUsedHalf === half()) return;
+      drawUsedHalf = half();
+      drawBtn.disabled = true; drawBtn.textContent = 'DRAW OFFERED...';
+      const { data, error } = await sb.rpc('offer_draw', { mid: matchId });
+      if (error) return drawAnswer(/offer_draw|function/i.test(error.message) ? 'DRAWS NOT SET UP' : 'COULD NOT OFFER');
+      if (data) { send('drawn', data); return showResult(data); }   // they had offered too
+      send('draw', 1);
+      clearTimeout(drawWaitT);
+      drawWaitT = setTimeout(() => drawAnswer('NO ANSWER'), 25000);
+    });
   }
 
   // ------------------------------------------------------------ quit
@@ -499,7 +548,7 @@ export function startMatch(root, opts) {
         if (s.ct === mySide) {
           return setOverlay('ko-me', `<div class="panel"><h2>KICKOFF</h2><p>KICK IT DEEP OR TRY AN ONSIDE KICK?</p>
             <div class="row"><button class="btn" data-v="kick">KICK OFF</button><button class="btn alt" data-v="onside">ONSIDE KICK</button></div>
-            <p class="dim">ONSIDE KICKS ALMOST NEVER WORK (ABOUT 1 IN 20). IF IT FAILS, THEY GET THE BALL ON YOUR 45.</p></div>`,
+            <p class="dim">ONSIDE KICKS ALMOST NEVER WORK (ABOUT 1 IN 20). A POWER BAR SETS HOW FAR IT GOES: IT MUST GO 10 YARDS. IF YOU DON'T GET IT BACK, THEY GET THE BALL WHERE IT STOPS.</p></div>`,
           (el) => intentBtn(el, 'button', { type: 'kickoff' }));
         }
         return setOverlay('ko-wait', `<div class="panel"><h2>KICKOFF</h2><p>${name(s.ct)} IS CHOOSING: KICK OFF OR ONSIDE KICK...</p></div>`);
@@ -569,7 +618,8 @@ export function startMatch(root, opts) {
       const myScore = myId === res.p1 ? res.p1_score : res.p2_score;
       const oppScore = myId === res.p1 ? res.p2_score : res.p1_score;
       const myRank = myId === res.p1 ? res.p1_rank : res.p2_rank;
-      title = !res.winner ? 'TIE GAME' : res.winner === myId ? 'YOU WIN!' : 'YOU LOSE';
+      title = res.drawn ? 'DRAW' : !res.winner ? 'TIE GAME' : res.winner === myId ? 'YOU WIN!' : 'YOU LOSE';
+      if (res.drawn) lines.push('BOTH PLAYERS AGREED TO A DRAW');
       if (note) lines.push(note);
       lines.push(`${myScore} - ${oppScore}`);
       const amt = Number(res.amount || 0);
@@ -622,7 +672,7 @@ export function startMatch(root, opts) {
         }
       } else {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
-        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote', 'emote'].includes(i.type));
+        input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote', 'emote', 'kpow'].includes(i.type));
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
