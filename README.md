@@ -10,7 +10,7 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 |---|---|
 | **Run** | Before the snap, click the running back highlighted in **blue**. Steer with **WASD**: he only moves while you hold a key. Moving diagonally is slower than running straight. |
 | **New play (R)** | Before the snap, the offense can press **NEW PLAY** (top right of the field, or **R**) to get different receiver routes and flip the running back's route. You get **3 per down**. |
-| **Dive (E)** | Ball carrier: dive ahead for extra yards (you're down where you land). Defender: dive at the ball carrier for a longer-reach tackle, but you're on the ground if you miss. Hold a direction while pressing E to dive that way. |
+| **Dive (E)** | Ball carrier: dive ahead for extra yards (you're down where you land). Defender: dive at the ball carrier for a longer-reach tackle, but you're on the ground if you miss. Hold a direction while pressing E to dive that way. A defender who dives in the first **1.5 seconds** after the snap (or while he's being blocked) gets **BLOCKED!** by the offensive line and goes down for a moment, so you can't dive through the line (`EARLY_DIVE` in `src/game/engine.js`). |
 | **Jump (E)** | While a pass is in the air, press **E** when it's coming down over your player to leap for it. Jumping reaches farther and wins more contested balls. |
 | **Sprint** | Hold **Shift**. The blue bar under your player is your sprint; it drains while you hold Shift and refills when you let go. |
 | **Pass** | Click and **hold the quarterback**, drag the mouse **left (back)** for power. Aim is flipped like a slingshot: move the mouse **down to throw up** the screen and **up to throw down**. **Release** to throw. |

@@ -4,6 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'no-line-dives',
+    title: 'NO DIVING THROUGH THE LINE',
+    items: [
+      'DEFENDERS CAN NO LONGER DIVE STRAIGHT THROUGH THE OFFENSIVE LINE AT THE SNAP. DIVE IN THE FIRST 1.5 SECONDS AND A LINEMAN BLOCKS YOU: YOU GO DOWN FOR A MOMENT. DIVING WHILE A LINEMAN IS ALREADY BLOCKING YOU DOES THE SAME.',
+    ],
+  },
+  {
     id: 'celebrations',
     title: 'CELEBRATE, JUKE AND EARN BADGES',
     items: [

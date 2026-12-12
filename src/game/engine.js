@@ -11,6 +11,8 @@ export const CY = FIELD_H / 2;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 // Touchdown celebrations: the scorer's player has 5 seconds to pick an emote from their wheel; the emote plays for EMOTE_TIME
+// Defenders who dive within this many seconds of the snap get stopped by the offensive line
+export const EARLY_DIVE = 1.5;
 export const CELEB_PICK_TIME = 5;
 export const EMOTE_TIME = 3.2;
 export const FREE_EMOTES = ['spike', 'flex'];
@@ -1268,6 +1270,10 @@ export class Game {
       else dx = fwd;
     }
     const m = Math.hypot(dx, dy) || 1;
+    // A defender who dives right after the snap (EARLY_DIVE seconds) runs into the offensive line
+    const early = p.team === 'D' && !this.ret && this.phase === 'live' && this.phaseT < EARLY_DIVE;
+    if (early && p.eng >= 0) return this.diveBlocked(p, this.players[p.eng]);   // already in a block: the blocker holds you
+    p.earlyDive = early;
     p.dive = 0.42;
     p.dove = true;
     p.dvx = (dx / m) * 9.5;
@@ -1287,13 +1293,28 @@ export class Game {
     tackler.vx = carrier.vx; tackler.vy = carrier.vy * 0.5;
   }
 
+  // An early dive into the offensive line: the lineman stops you and you go down.
+  diveBlocked(p, bl) {
+    p.dive = 0; p.vx = 0; p.vy = 0; p.dvx = 0; p.dvy = 0; p.earlyDive = false;
+    p.stun = 1.4;   // longer than a normal missed dive
+    if (p.eng >= 0) { this.players[p.eng].eng = -1; p.eng = -1; }
+    if (bl) { bl.vx = 0; bl.vy = 0; }
+    this.banner('BLOCKED!', 'NO DIVING THROUGH THE LINE', 1.1);
+  }
+
   // Returns true while a player is in a dive (and handles landing).
   stepDive(p, dt) {
     if (!(p.dive > 0)) return false;
+    if (p.earlyDive) {
+      for (const i of [4, 5, 6]) {   // the offensive linemen
+        const bl = this.players[i];
+        if (bl && bl.stun <= 0 && dist(p, bl) < 1.25) { this.diveBlocked(p, bl); return true; }
+      }
+    }
     p.dive -= dt;
     p.vx = p.dvx; p.vy = p.dvy;
     if (p.dive <= 0) {
-      p.dive = 0; p.vx = 0; p.vy = 0;
+      p.dive = 0; p.vx = 0; p.vy = 0; p.earlyDive = false;
       p.stun = 0.8; // on the ground after a dive
     }
     return true;
