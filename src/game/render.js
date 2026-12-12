@@ -181,7 +181,7 @@ export class Renderer {
         const p = this.playerScreen(s.cd);
         this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
       }
-      if (s.ko && s.kc >= 0 && this.disp[s.kc]) {
+      if (s.ret && s.kc >= 0 && this.disp[s.kc]) {
         const p = this.playerScreen(s.kc);
         this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
       }
@@ -225,6 +225,8 @@ export class Renderer {
       if (s.ko && s.ph === 'live') {
         if (me === s.o && s.kc >= 0 && this.disp[s.kc]) { const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
         if (me === def && this.dball.st !== 'held' && this.disp[13]) { const p = this.playerScreen(13); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+      } else if (s.ret && s.ph === 'live' && me === s.o && s.kc >= 0 && this.disp[s.kc]) {
+        const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d');   // chasing an interception
       }
       // Fumble: the offense steers whoever is closest to the ball
       if (s.lc >= 0 && s.ph === 'live' && me === s.o && this.disp[s.lc]) {
@@ -236,7 +238,7 @@ export class Renderer {
       if (s.ph === 'live' && s.st) {
         let ctl = -1;
         if (me === carrierTeam && this.dball.st === 'held') ctl = this.dball.c;
-        else if (me === s.o && s.ko && s.kc >= 0) ctl = s.kc;
+        else if (me === s.o && s.ret && s.kc >= 0) ctl = s.kc;
         else if (me === s.o && s.lc >= 0) ctl = s.lc;
         else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
@@ -294,7 +296,7 @@ export class Renderer {
         if (me === s.o) return 'KICKOFF!  ·  SWITCH = NEAREST PLAYER  ·  STICK = CHASE THE RETURNER  ·  DIVE = TACKLE';
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
       }
-      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
+      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'CHASE HIM DOWN!  ·  STICK = RUN  ·  HOLD SPRINT  ·  DIVE = TACKLE  ·  SWITCH';
       if (s.b.st === 'air') return 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  RUN TO THE LOOSE BALL TO PICK IT UP  ·  HOLD SPRINT';
       if (off) {
@@ -318,11 +320,11 @@ export class Renderer {
       if (s.ko && s.b.st === 'onside') return 'ONSIDE KICK!  ·  EVERYONE DIVES FOR THE BALL...';
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  Q = SWITCH  ·  WASD = CHASE THE RETURNER  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
-        if (s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
+        if (s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return s.ro ? 'YOU LEFT THE END ZONE!  ·  GOING DOWN IN HERE NOW IS A SAFETY · RUN IT OUT!' : 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
       }
-      if (s.ret && me !== s.o && s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
-      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'INTERCEPTED!  ·  YOUR TEAM IS CHASING THE RETURNER';
+      if (s.ret && me !== s.o && s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return s.ro ? 'YOU LEFT THE END ZONE!  ·  GOING DOWN IN HERE NOW IS A SAFETY · RUN IT OUT!' : 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
+      if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'CHASE HIM DOWN!  ·  WASD = RUN  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE  ·  Q = SWITCH';
       if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  WASD = RUN TO THE LOOSE BALL TO PICK IT UP  ·  SHIFT = SPRINT' + (off ? '' : '  ·  Q = SWITCH');
       if (off) {
@@ -1022,6 +1024,76 @@ export class Renderer {
         limb(R.x, R.y - b, R.x + 2 - st * 5, R.y + 7 - b); hand(R.x + 2 - st * 5, R.y + 8 - b);
       }
       title('THE GRIDDY', sx, sy - 46, '#ffffff');
+    } else if (em === 'takel') {
+      // hopping from foot to foot with an L on the forehead
+      shadow();
+      const st = Math.floor(e * 4) % 2 ? 1 : -1;
+      const b = Math.abs(Math.sin(e * Math.PI * 4)) * 3;
+      const pants = '#e8e8e8';
+      const plant = st > 0 ? -4 : 1;
+      ctx.fillStyle = pants; ctx.fillRect(sx + plant, sy - 8 - b, 4, 8 + b);
+      ctx.fillStyle = '#111'; ctx.fillRect(sx + plant, sy - 2, 4, 2);
+      const kx = sx - plant - 1 + st * 6;                                 // the other leg kicks out to the side
+      limb(sx - plant + 1, sy - 8 - b, kx, sy - 5 - b, pants);
+      ctx.fillStyle = '#111'; ctx.fillRect(kx - 1, sy - 6 - b, 3, 2);
+      body(sx, sy - b, 0, false);
+      const F = f > 0 ? R : L, B2 = f > 0 ? L : R;
+      // front hand up on the forehead making an L
+      const hx = sx + f * 3, hy = sy - 27 - b;
+      limb(F.x, F.y - b, F.x + f * 4, F.y - 6 - b); limb(F.x + f * 4, F.y - 6 - b, hx, hy + 2);
+      ctx.fillStyle = glove; ctx.fillRect(hx - 1, hy - 5, 2, 7); ctx.fillRect(Math.min(hx, hx + f * 5), hy, 5, 2);
+      // other arm swings with the hop
+      limb(B2.x, B2.y - b, B2.x - f * 3 + st * 3, B2.y + 7 - b); hand(B2.x - f * 3 + st * 3, B2.y + 8 - b);
+      if (Math.floor(e * 2) % 2) pop('L', sx + f * 14, sy - 36, '#7be36a');
+      title('TAKE THE L', sx, sy - 46, '#7be36a');
+    } else if (em === 'reindeer') {
+      // riding a reindeer in laps around the end zone
+      const rx = this.noTitle ? 6 : 26, ry = this.noTitle ? 3 : 11;
+      const a = (e / 1.6) * Math.PI * 2;
+      const px = Math.round(sx + Math.cos(a) * rx), py = Math.round(sy + Math.sin(a) * ry);
+      const fr = -Math.sin(a) >= 0 ? 1 : -1;                              // facing the way it runs
+      const gal = Math.sin(e * 18);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(px, py, 14, 3, 0, 0, Math.PI * 2); ctx.fill();
+      const fur = '#9a6532', dark = '#5e3a18', belly = '#e2c296';
+      const X = (dx) => px + dx * fr;                                     // x measured toward the front
+      // legs (galloping) with dark hooves
+      for (const [lx, ph] of [[-10, 0], [-7, 1], [6, 1], [9, 0]]) {
+        const sw = Math.round((ph ? gal : -gal) * 2);
+        ctx.fillStyle = fur; ctx.fillRect(X(lx) + sw, py - 9, 2, 8);
+        ctx.fillStyle = dark; ctx.fillRect(X(lx) + sw, py - 2, 2, 2);
+      }
+      const by = py - 18 - Math.round(Math.abs(gal));                     // top of the back
+      ctx.fillStyle = fur; ctx.fillRect(px - 12, by, 24, 10);
+      ctx.fillStyle = belly; ctx.fillRect(px - 9, by + 8, 18, 2);
+      ctx.fillStyle = '#f2efe6'; ctx.fillRect(X(-13) - 1, by, 3, 3);    // white tail
+      // the rider sits on its back, toward the rear
+      const rxp = X(-3);
+      ctx.save(); this.noArms = true; this.noLegs = true;
+      this.drawPlayerBody(rxp, by + 4, color, fr, false, t, 0, -1, 0, 0, 1, helmet);
+      this.noArms = false; this.noLegs = false; ctx.restore();
+      ctx.fillStyle = '#e8e8e8'; ctx.fillRect(rxp - 2, by + 1, 4, 6);    // leg down the side
+      // neck and head in front of the rider
+      ctx.fillStyle = fur;
+      ctx.fillRect(X(8) - 2, by - 8, 5, 10);                              // neck
+      ctx.fillRect(Math.min(X(9), X(16)), by - 12, 8, 6);                 // head
+      ctx.fillStyle = belly; ctx.fillRect(Math.min(X(14), X(16)), by - 9, 3, 3);   // snout
+      ctx.fillStyle = Math.sin(t * 8) > 0 ? '#ff2a2a' : '#ff8a8a';
+      ctx.fillRect(X(17) - 1, by - 10, 3, 3);                             // shiny red nose
+      ctx.fillStyle = '#111'; ctx.fillRect(X(12), by - 11, 1, 1);         // eye
+      ctx.fillStyle = '#c9a06a';                                          // antlers
+      for (const d of [9, 12]) {
+        const ax = X(d);
+        ctx.fillRect(ax, by - 18, 1, 6); ctx.fillRect(ax - 2, by - 17, 2, 1); ctx.fillRect(ax + 1, by - 15, 2, 1); ctx.fillRect(ax - 1, by - 19, 1, 1);
+      }
+      // one hand on the reins, one waving
+      const sy0 = by - 14;                                               // shoulders
+      const front = { x: rxp + fr * 7, y: sy0 }, back = { x: rxp - fr * 7, y: sy0 };
+      limb(front.x, front.y, X(8), by - 4); hand(X(8), by - 4);
+      ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(8), by - 4); ctx.lineTo(X(14), by - 8); ctx.stroke();
+      const wv = Math.sin(e * 12) * 3;
+      limb(back.x, back.y, back.x - fr * 2 + wv, back.y - 9); hand(back.x - fr * 2 + wv, back.y - 10);
+      if (!this.noTitle) for (let k = 0; k < 3; k++) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(X(-16 - k * 5), py - 2 - (k % 2) * 2, 2, 2); }
+      title('REINDEER RIDE!', sx, sy - 60, '#ff8080');
     } else if (em === 'robot') {
       // stiff, snappy robot moves
       shadow();

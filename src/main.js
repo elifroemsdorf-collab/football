@@ -494,7 +494,7 @@ async function menuScreen() {
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
   app.querySelector('[data-go=vote]').onclick = votingScreen;
   app.querySelector('[data-go=badges]').onclick = badgesScreen;
-  if (configured) claimWinBadges();
+  if (configured) claimWinBadges().then(syncBadgeRewards);
   // New players get the tutorial first (it covers everything the popups would). Otherwise popups,
   // one after another: what's new (once per update), votes you haven't answered (each time you
   // open the game), messages from the admin, then why you were warned
@@ -711,24 +711,47 @@ async function loadBadges() {
   return myBadges;
 }
 const badgeReward = (b) => (b.gold ? `${b.gold} GOLD` : badgeItemName(b.item));
+// Badges whose claim didn't go through (no connection, the game closed...) are kept here and tried again
+const PENDING_KEY = () => 'sbr_badges_' + (profile && profile.id);
+const pendingBadges = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY()) || '[]'); } catch { return []; } };
+const setPending = (ids) => { try { if (ids.length) localStorage.setItem(PENDING_KEY(), JSON.stringify(ids)); else localStorage.removeItem(PENDING_KEY()); } catch { /* private mode */ } };
 // Claim the badges you just earned (one popup each). Unknown/already-earned ones are skipped.
 async function claimBadges(ids) {
-  if (!configured || !ids.length) return;
-  const have = myBadges || await loadBadges();
+  if (!configured) return;
+  ids = [...new Set([...pendingBadges(), ...ids])];
+  if (!ids.length) return;
+  const have = await loadBadges();
+  const retry = [];
   for (const id of ids) {
     if (have.has(id) || !BADGES.find((b) => b.id === id)) continue;
     const { data, error } = await sb.rpc('claim_badge', { bid: id });
-    if (error) continue; // not set up yet, or not earned (the server checks wins)
+    if (error) {
+      // a network hiccup: try again next time. Rule errors (not earned, already have it) are final.
+      if (!/WIN|ALREADY|NO SUCH|BANNED/i.test(error.message || '')) retry.push(id);
+      continue;
+    }
     have.add(id);
     if (data && data.gold != null) profile = { ...profile, gold: data.gold };
     showBadgeToast(BADGES.find((b) => b.id === id), data);
+  }
+  setPending(retry);
+}
+// Gives back any badge item you earned but are missing (shows a popup for each one)
+async function syncBadgeRewards() {
+  if (!configured) return;
+  const { data, error } = await sb.rpc('sync_badge_rewards');
+  if (error || !Array.isArray(data)) return;
+  for (const it of data) {
+    const b = BADGES.find((x) => x.item === it);
+    if (b) showBadgeToast({ ...b, name: b.name + ' (REWARD RESTORED)' }, { item: it });
   }
 }
 function showBadgeToast(b, data) {
   const el = document.createElement('div');
   el.className = 'badge-toast';
   el.innerHTML = `<i class="badge-ic t-${b.tier}">★</i><div><b>BADGE EARNED: ${esc(b.name)}</b><span>${esc(b.desc)}</span>
-    <span class="hi">+ ${esc(data && data.extra ? `${data.extra} GOLD (YOU ALREADY HAD IT)` : badgeReward(b))}</span></div>`;
+    <span class="hi">+ ${esc(data && data.extra ? `${data.extra} GOLD (YOU ALREADY HAD IT)` : badgeReward(b))}</span>
+    ${b.item && !(data && data.extra) ? '<span class="dim">EQUIP IT IN YOUR INVENTORY</span>' : ''}</div>`;
   const stack = document.querySelector('.badge-toasts') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'badge-toasts' }));
   stack.appendChild(el);
   setTimeout(() => el.classList.add('out'), 5200);
@@ -749,7 +772,7 @@ function badgesFromGame(r) {
 // Wins are counted by the database, so these badges are checked whenever the menu opens
 function claimWinBadges() {
   const w = Number(profile.wins) || 0;
-  claimBadges([...(w >= 1 ? ['first_win'] : []), ...(w >= 10 ? ['ten_wins'] : [])]);
+  return claimBadges([...(w >= 1 ? ['first_win'] : []), ...(w >= 10 ? ['ten_wins'] : [])]);
 }
 
 async function badgesScreen() {
@@ -1352,6 +1375,7 @@ async function inventoryScreen() {
     ...myStyleSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myFoodSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
+    ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
   ];
   const costumeBtn = (c) => `<button type="button" class="costume ${c.metal ? 'metal-sw' : ''}" ${c.metal ? 'data-metal="1"' : `data-k="j" data-c="${c.key}"`} title="${c.name}" aria-label="${c.name} skin">
       <canvas class="face-ic" data-face="${c.key}" width="54" height="54"></canvas><span>${c.name}</span></button>`;
@@ -2159,7 +2183,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     aiGid: gid,
     sb,
     me: meTeam,
-    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor, emotes: ['spike', 'flex', '67', 'griddy'] },
+    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
     onStats: (r) => claimBadges(badgesFromGame({ ...r, online: false, level })),
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,

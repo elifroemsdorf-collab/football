@@ -936,7 +936,7 @@ create or replace function public._badge_items() returns text[] language sql imm
 $$;
 -- Touchdown celebrations sold in the shop: 67 (30 gold), the Griddy (40 gold). Spike and Flex are free.
 create or replace function public._emote_shop() returns text[] language sql immutable as $$
-  select array['em_67', 'em_griddy']
+  select array['em_67', 'em_griddy', 'em_takel', 'em_reindeer']
 $$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
@@ -986,7 +986,7 @@ alter table public.profiles add constraint cape_skin_valid check (cape_skin is n
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
-  and emotes <@ array['spike','flex','67','griddy','robot','backflip']::text[]);
+  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
 alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
@@ -1076,7 +1076,7 @@ begin
     price := 80;                               -- always 80, even if you own part of it
   elsif item_id = any (_emote_shop()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT EMOTE'; end if;
-    price := case item_id when 'em_67' then 30 else 40 end;
+    price := case item_id when 'em_67' then 30 when 'em_takel' then 30 when 'em_reindeer' then 50 else 40 end;
   elsif item_id = any (_buddy_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
@@ -1703,3 +1703,24 @@ begin
 end $$;
 revoke execute on function public.claim_badge(text) from public, anon;
 grant execute on function public.claim_badge(text) to authenticated;
+
+-- Gives you any badge item you earned but don't have (for example if the claim got cut off).
+-- Returns the items it gave you. Safe to call every time the menu opens.
+create or replace function public.sync_badge_rewards() returns text[]
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); got text[] := '{}'; it text;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then return got; end if;
+  for it in
+    select case b.badge when 'hat_trick' then 'em_robot' when 'comeback' then 'em_backflip'
+                        when 'td99' then 'cape_hof' when 'ten_wins' then 'bg_legend' end
+    from badges b where b.user_id = me and b.badge in ('hat_trick', 'comeback', 'td99', 'ten_wins')
+  loop
+    insert into owned_items (user_id, item, source) values (me, it, 'badge') on conflict do nothing;
+    if found then got := got || it; end if;
+  end loop;
+  return got;
+end $$;
+revoke execute on function public.sync_badge_rewards() from public, anon;
+grant execute on function public.sync_badge_rewards() to authenticated;

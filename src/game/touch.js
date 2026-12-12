@@ -99,10 +99,12 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     const inAir = s.b && s.b.st === 'air';
     // Juke buttons only while your team carries the ball (not the QB in the pocket before the snap)
     const carrying = !!(s.b && s.b.st === 'held' && s.ph !== 'presnap' && (s.b.c < 7) === offense && s.b.c !== 0);
-    const key = `${offense}|${s.ph}|${inAir}|${carrying}`;
+    const chasing = !!(offense && s.ret && s.ph === 'live');   // your pass got picked: chase the returner
+    const key = `${offense}|${s.ph}|${inAir}|${carrying}|${chasing}`;
     if (key === last) return;
     last = key;
-    sw.classList.toggle('hidden', offense);
+    sw.classList.toggle('hidden', offense && !chasing);
+    el.querySelector('.t-sprint').classList.remove('hidden');
     sn.classList.toggle('hidden', !(offense && s.ph === 'presnap'));
     dv.textContent = inAir ? 'JUMP' : 'DIVE';
     jk.classList.toggle('hidden', !carrying);

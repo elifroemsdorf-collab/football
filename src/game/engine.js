@@ -16,7 +16,7 @@ export const EARLY_DIVE = 1.5;
 export const CELEB_PICK_TIME = 5;
 export const EMOTE_TIME = 3.2;
 export const FREE_EMOTES = ['spike', 'flex'];
-const CPU_EMOTES = ['spike', 'flex', '67', 'griddy'];
+const CPU_EMOTES = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -159,6 +159,7 @@ export class Game {
     this.kick = null;       // field goal / extra point timing bar
     this.kickId = 0;
     this.ret = false;       // interception return in progress
+    this.retOut = false;    // the returner has carried it out of his own end zone (going down back in it = safety)
     this.conv = false;      // a 2-point try is being played
     this.convTeam = null;   // who is choosing: kick or go for 2
     this.kickTeam = null;   // who is choosing: kickoff or onside kick (2nd half)
@@ -543,7 +544,6 @@ export class Game {
     if (this.expect) {
       const P = this.players;
       if (this.expect === type) {
-        this.banner(type === 'run' ? 'THEY SAW THE RUN COMING!' : 'THEY SAW THE PASS COMING!', 'MIX UP YOUR PLAYS', 1.1);
         if (type === 'run') this.readRun = true;   // linebackers and safety fly to the ball right away
         else for (let j = 9; j < 14; j++) if (P[j].cov) { P[j].cov.react *= 1.35; if (P[j].cov.cushion != null) P[j].cov.cushion *= 0.7; }
       } else if (type === 'pass') {
@@ -1022,16 +1022,22 @@ export class Game {
     this.ret = true;
     this.retKind = kind;
     this.retX = P[i].x; // where the return started (for the 99-yard touchdown badge)
+    this.retOut = P[i].x < 110;
     this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
     if (!this.isAI(this.defense)) this.ctrlDef = i;
+    // The team that lost it steers whoever is closest to the returner, to chase him down
+    this.ctrlKick = -1;
+    if (!this.isAI(this.offense)) this.cycleKick();
     this.banner(kind === 'fumble' ? 'FUMBLE RECOVERED!' : 'INTERCEPTED!', 'RUN IT BACK!', 1.4);
     if (this.phase !== 'live') this.setPhase('live');
   }
 
   updateReturn(dt, inp) {
     if (this.ko && this.ball.st !== 'held') return this.updateKickFlight(dt, inp);
-    // Kneel (F) in your own end zone after catching a kickoff or a pick: touchback
+    // Kneel (F) in your own end zone after catching a kickoff or a pick: touchback.
+    // Once you've run it out of the end zone, going down back in there is a safety.
+    if (this.ball.st === 'held' && this.ball.c >= 7 && this.players[this.ball.c].x < 110) this.retOut = true;
     if (!this.isAI(this.defense) && this.ball.st === 'held' && this.ball.c >= 7) {
       const C = this.players[this.ball.c];
       for (const it of inp[this.defense].intents) if (it.type === 'kneel' && C.x >= 110) return this.endPlay({ type: 'retdown', x: C.x });
@@ -1040,7 +1046,7 @@ export class Game {
     const P = this.players, b = this.ball;
     const dIn = inp[D];
     const oIn = inp[O];
-    const kHuman = this.ko && !this.isAI(O); // kicking team chasing the returner
+    const kHuman = !this.isAI(O); // kicking team (or the team that threw the pick) chasing the returner
     if (kHuman) {
       for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
       if (this.ctrlKick < 0) this.cycleKick();
@@ -1303,7 +1309,6 @@ export class Game {
     p.stun = 1.4;   // longer than a normal missed dive
     if (p.eng >= 0) { this.players[p.eng].eng = -1; p.eng = -1; }
     if (bl) { bl.vx = 0; bl.vy = 0; }
-    this.banner('BLOCKED!', 'NO DIVING THROUGH THE LINE', 1.1);
   }
 
   // Returns true while a player is in a dive (and handles landing).
@@ -1949,6 +1954,15 @@ export class Game {
         this.next = { kind: 'pat', team: D };
         break;
       case 'retdown': {
+        if (r.x >= 110 && this.retOut) {
+          // Took it out of the end zone and went down back in it: safety for the other team
+          this.score[O] += 2;
+          this.otSafety = this.half >= 3;
+          this.banner('SAFETY!', `${this.teams[D].name.toUpperCase()} WENT DOWN IN THEIR OWN END ZONE · ${this.teams[O].name.toUpperCase()} +2`, 2.6);
+          this.deadHold = 2.6;
+          this.next = { kind: 'possession', team: O, los: 25 };
+          break;
+        }
         if (this.retKind === 'ko') {
           // Kickoff return: the receiving team starts where the returner went down (touchback = their 25)
           const tb = r.x >= 110;
@@ -2073,6 +2087,7 @@ export class Game {
     this.enterPresnap();
     this.ko = true;
     this.ret = true;
+    this.retOut = false;
     this.retKind = 'ko';
     this.runClock = false;
     const L = this.lineX, P = this.players;
@@ -2260,6 +2275,7 @@ export class Game {
   // The returner has it: now it plays like any return
   koCatch() {
     const P = this.players, R = P[13];
+    this.retOut = R.x < 110;
     this.ball = { st: 'held', c: 13, x: R.x, y: R.y, h: 0.9 };
     this.kpow = null;
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
@@ -2356,7 +2372,7 @@ export class Game {
       cv: this.conv ? 1 : 0, // 2-point try in progress
       ko: this.ko ? 1 : 0,   // kickoff in progress
       kp: this.ko && this.kpow ? { id: this.kpow.id, s: this.kpow.side, spd: this.kpow.spd, on: this.kpow.onside ? 1 : 0, done: this.kpow.pos != null, pos: this.kpow.pos != null ? r2(this.kpow.pos) : null } : null,
-      kc: this.ko ? this.ctrlKick : -1, // kicking team player the human steers
+      kc: this.ret ? this.ctrlKick : -1, // kicking team / chasing player the human steers
       wx: this.weather,
       fv: this.phase === 'fum_vote' ? { A: this.fumVote.A !== null, B: this.fumVote.B !== null } : null,
       fp: this.fumPct,
@@ -2378,6 +2394,7 @@ export class Game {
       st: { A: r2(this.stamina.A), B: r2(this.stamina.B) },
       sp: { ...this.sprinting },
       ret: this.ret,
+      ro: this.ret && this.retOut ? 1 : 0,
       bt: this.battle ? {
         t: r2(this.battle.t), cd: BATTLE_COUNTDOWN, len: BATTLE_CLICK,
         o: this.battle.n.O, d: this.battle.n.D, rec: this.battle.rec, def: this.battle.def,

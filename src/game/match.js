@@ -127,7 +127,7 @@ export function startMatch(root, opts) {
     let mode = '';
     if (s && !ended) {
       if (s.ph === 'presnap' && s.o === mySide && !s.cv) mode = 'kneel';
-      else if (s.ph === 'live' && s.ret && s.o !== mySide && s.b.st === 'held' && s.b.c >= 7 && s.p[s.b.c] && s.p[s.b.c][0] >= 110) mode = 'tb';
+      else if (s.ph === 'live' && s.ret && s.o !== mySide && s.b.st === 'held' && s.b.c >= 7 && !s.ro && s.p[s.b.c] && s.p[s.b.c][0] >= 110) mode = 'tb';
     }
     if (mode === knLabel) return;
     knLabel = mode;
