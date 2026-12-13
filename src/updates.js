@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'stadium-show',
+    title: 'THE STADIUM COMES ALIVE',
+    items: [
+      'THE MENU STADIUM GOT A HUGE UPGRADE: TWO GIANT VIDEO BOARDS SHOW YOUR RANK, TIER AND NAME, AND LED RIBBONS SCROLL "LET\'S GO" WITH YOUR NAME.',
+      'SEARCHLIGHTS IN YOUR TEAM COLOR SWEEP THE SKY, THE CROWD DOES THE WAVE, AND TEAM FLAGS WAVE IN THE FRONT ROW.',
+      'EVERY 20-30 SECONDS THERE\'S A BIG SHOW: FIREWORKS OVER THE ROOF, FLAME CANNONS AND SMOKE ALONG YOUR SIDELINE, OR BOTH!',
+    ],
+  },
+  {
     id: 'reindeer-ride',
     title: 'REINDEER RIDE + FIXES',
     items: [

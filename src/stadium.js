@@ -13,6 +13,34 @@ function hexToRgb(hex) {
 const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
 const shade = (hex, f) => { const [r, g, b] = hexToRgb(hex); return rgb(r * f, g * f, b * f); };
 
+const mixRgb = (hex, f) => hexToRgb(hex).map((v) => v + (255 - v) * f);   // f = how far toward white
+const rgba = ([r, g, b], a) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
+
+// 3x5 pixel font for the video boards and the LED ribbons
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111',
+  F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010',
+  K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010',
+  P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+  U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010',
+  Z: '111001010100111', 0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
+  4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010', 8: '111101111101111',
+  9: '111101111001110', '!': '010010010000010', '#': '101111101111101', '.': '000000000000010', "'": '010010000000000',
+  '-': '000000111000000', _: '000000000000111', '?': '110001010000010', '*': '000101010101000', ' ': '000000000000000',
+};
+function pxText(ctx, str, x, y, color, s = 1) {
+  ctx.fillStyle = color;
+  let cx = Math.round(x);
+  const yy = Math.round(y);
+  for (const ch of String(str)) {
+    const g = FONT[ch] || FONT[' '];
+    for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(cx + (i % 3) * s, yy + Math.floor(i / 3) * s, s, s);
+    cx += 4 * s;
+  }
+}
+const textW = (str, s = 1) => String(str).length * 4 * s - s;
+const fontSafe = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9!#.'\-_? ]/g, '');
+
 // Small deterministic random so the crowd doesn't reshuffle on every redraw
 function rng(seed) {
   let s = seed >>> 0;
@@ -116,7 +144,7 @@ function drawGift(ctx, x, y, [box, ribbon]) {
   ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillRect(x + 3, y - 1, 1, 1);
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false } = {}) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '' } = {}) {
   const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -132,6 +160,15 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   // Santa flies across the sky every so often during the holidays (first one soon after you open the menu)
   let santa = null, santaNext = 90 + Math.floor(Math.random() * 90), trail = [];
   let moon = null, gifts = [], pops = []; // some flights pass a big moon; presents he drops; confetti where they land
+  // The big show: now and then fireworks over the roof and/or flame cannons along the sideline
+  let show = null, showNext = 70;                     // first show about 3 seconds after the menu opens
+  let rockets = [], sparks = [], skyFlash = 0, flashRgb = [255, 255, 255];
+  let flames = [], smoke = [];
+  let waveX = null, waveNext = 120;                   // the crowd does the wave every so often
+  let spotT = 0;                                      // spotlights sweeping the sky
+  const teamRgb = mixRgb(team, 0), teamLite = rgb(...mixRgb(team, 0.45));
+  const fanName = fontSafe(name) || 'PLAYER';
+  const rankStr = fontSafe(rank) || '1', tierStr = fontSafe(tier) || 'ROOKIE';
 
   // Horizon layout (virtual pixels)
   const SKY_END = 46, UPPER_TOP = 34, UPPER_END = 60, BAND_END = 65, LOWER_END = 92, WALL_END = 98;
@@ -219,6 +256,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     ctx.fillStyle = '#9fb3ff';
     for (let i = 0; i < W / 12; i++) ctx.fillRect(Math.floor(sr() * W), Math.floor(sr() * 22), 1, 1);
     if (moon && moon.a > 0) drawMoon();
+    if (skyFlash > 0.01) { ctx.fillStyle = rgba(flashRgb, skyFlash * 0.22); ctx.fillRect(0, 0, W, SKY_END); }
+    drawSpotlights();
+    drawFireworks();
 
     // Light towers with glowing banks of lights
     for (const fx of [0.12, 0.88]) {
@@ -251,20 +291,23 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     // Stands: upper deck, team-colored facade band, lower deck
     ctx.fillStyle = '#1a1d27'; ctx.fillRect(0, UPPER_TOP, W, UPPER_END - UPPER_TOP);
     ctx.fillStyle = '#11131a'; ctx.fillRect(0, UPPER_TOP - 2, W, 2); // roof edge
-    ctx.fillStyle = shade(team, 0.55); ctx.fillRect(0, UPPER_END, W, BAND_END - UPPER_END);
-    ctx.fillStyle = shade(team, 0.8);
-    for (let x = 4; x < W; x += 26) ctx.fillRect(x, UPPER_END + 1, 14, 3); // ribbon boards
+    // LED ribbon board between the decks, scrolling your name
+    ctx.fillStyle = '#05060b'; ctx.fillRect(0, UPPER_END, W, BAND_END - UPPER_END);
+    ledTicker(`SUPERBOWL RIVALS  *  LET'S GO ${fanName}!  *  `, UPPER_END, -0.8, show ? `hsl(${(frame * 14) % 360},100%,62%)` : teamLite);
     ctx.fillStyle = '#20232e'; ctx.fillRect(0, BAND_END, W, LOWER_END - BAND_END);
     // Aisles
     ctx.fillStyle = '#2b2f3b';
     for (let x = 18; x < W; x += 40) { ctx.fillRect(x, UPPER_TOP, 2, UPPER_END - UPPER_TOP); ctx.fillRect(x + 6, BAND_END, 3, LOWER_END - BAND_END); }
     // Crowd
     for (const p of crowd) {
+      const wave = waveX !== null && Math.abs(p.x - waveX) < 6;   // doing the wave: up with arms in the air
       ctx.fillStyle = p.c;
-      const lift = p.up ? 1 : 0;
+      const lift = wave ? 2 : p.up ? 1 : 0;
       ctx.fillRect(p.x, p.y - lift, 1, p.big ? 2 : 1);
       if (p.big) { ctx.fillStyle = '#e0b48a'; ctx.fillRect(p.x, p.y - 1 - lift, 1, 1); } // heads
+      if (wave) { ctx.fillStyle = '#f0c8a0'; ctx.fillRect(p.x, p.y - lift - (p.big ? 2 : 1), 1, 1); }
     }
+    drawFlags();
     // Camera flashes
     for (const f of flashes) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x - 1, f.y - 1, 3, 3); }
     // Presents from Santa falling into the crowd, and a pop of confetti where each one is caught
@@ -281,10 +324,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
 
     // Wall padding + sideline ad boards
     ctx.fillStyle = '#0d2a4a'; ctx.fillRect(0, LOWER_END, W, WALL_END - LOWER_END);
-    ctx.fillStyle = '#163c66';
-    for (let x = 6; x < W; x += 44) ctx.fillRect(x, LOWER_END + 1, 30, 4);
-    ctx.fillStyle = '#e8eefc';
-    for (let x = 10; x < W; x += 44) for (let i = 0; i < 5; i++) ctx.fillRect(x + i * 5, LOWER_END + 2, 3, 2);
+    ctx.fillStyle = '#05080f'; ctx.fillRect(0, LOWER_END + 1, W, 5);
+    ledTicker('TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  ', LOWER_END + 1, 0.6, show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : '#ffd54f');
+    drawBoards();
 
     // Field: mowing stripes and yard lines converge toward a point far above
     const vy = -260, cx = W / 2;
@@ -318,6 +360,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     ctx.fillStyle = '#245a28'; ctx.fillRect(0, NEAR_LINE + 2, W, H - NEAR_LINE - 2);
     ctx.fillStyle = '#1c4720'; for (let x = 0; x < W; x += 6) ctx.fillRect(x, NEAR_LINE + 6 + (x % 12 ? 0 : 4), 3, 1);
     if (snowy) drawSnowCover(top);
+    drawPyro();
     // Teammates on the sideline, backs to us, wearing your jersey color
     const tr = rng(999 + W);
     const out = shade(team, 0.55);
@@ -417,7 +460,217 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
       ctx.restore();
     }
     ctx.restore();
+    drawSmoke();
     if (snowy) drawFlakes();
+  }
+
+  // ---------------------------------------------------------------- the light show
+  // A line of 3x5 LED text scrolling along a board (speed < 0 = to the left)
+  function ledTicker(msg, y, speed, color) {
+    const tw = textW(msg) + 4;
+    const off = ((frame * speed) % tw + tw) % tw;
+    for (let x = off - tw; x < W; x += tw) pxText(ctx, msg, x, y, color);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, y, W, 1);
+  }
+
+  // Searchlights behind the stands sweeping the sky (faster and brighter during a show)
+  function drawSpotlights() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const L = 72, half = 0.085, a = show ? 0.42 : 0.26;
+    [[0.05, 0], [0.3, 1.7], [0.7, 3.1], [0.95, 4.4]].forEach(([fx, ph], i) => {
+      const ox = W * fx, oy = UPPER_TOP;
+      const ang = -Math.PI / 2 + Math.sin(spotT * 0.7 + ph) * 0.62;
+      const col = i % 2 ? mixRgb(team, 0.25) : [255, 248, 220];
+      const g = ctx.createLinearGradient(ox, oy, ox + Math.cos(ang) * L, oy + Math.sin(ang) * L);
+      g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(ox - 1, oy);
+      ctx.lineTo(ox + Math.cos(ang - half) * L, oy + Math.sin(ang - half) * L);
+      ctx.lineTo(ox + Math.cos(ang + half) * L, oy + Math.sin(ang + half) * L);
+      ctx.lineTo(ox + 1, oy); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawFireworks() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const r of rockets) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(r.x), Math.round(r.y), 1, 2); }
+    for (const s of sparks) {
+      if (s.tw && Math.random() < 0.45) continue;           // crackle: sparks twinkle on and off
+      const x = Math.round(s.x), y = Math.round(s.y);
+      ctx.globalAlpha = Math.max(0, Math.min(1, s.a));
+      ctx.fillStyle = s.c;
+      if (s.big && s.a > 0.45) { ctx.globalAlpha = s.a * 0.3; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.globalAlpha = Math.min(1, s.a); }
+      ctx.fillRect(x, y, 1, 1);
+    }
+    ctx.restore();
+  }
+
+  // Two video boards hanging from the roof over the upper deck, on each side of the menu
+  function drawBoards() {
+    if (W < 220) return;                                  // phones held upright: no room
+    const bw = Math.min(64, Math.floor(W * 0.2)), bh = 24, by = UPPER_TOP + 1;
+    for (const side of [0, 1]) {
+      const bx = Math.round(W * (side ? 0.845 : 0.155) - bw / 2);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rgba(teamRgb, show ? 0.22 : 0.12); ctx.fillRect(bx - 4, by - 3, bw + 8, bh + 9);
+      ctx.restore();
+      ctx.fillStyle = '#3a3f4c'; ctx.fillRect(bx + 6, UPPER_TOP - 2, 1, 3); ctx.fillRect(bx + bw - 7, UPPER_TOP - 2, 1, 3); // cables
+      ctx.fillStyle = '#0a0c12'; ctx.fillRect(bx - 2, by, bw + 4, bh + 3);
+      ctx.fillStyle = shade(team, 0.9); ctx.fillRect(bx - 2, by, bw + 4, 1); ctx.fillRect(bx - 2, by + bh + 2, bw + 4, 1);
+      ctx.fillStyle = '#03040a'; ctx.fillRect(bx, by + 1, bw, bh);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(bx, by + 1, bw, bh); ctx.clip();
+      boardContent(side, bx, by + 1, bw, bh);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      for (let y = by + 2; y < by + 1 + bh; y += 2) ctx.fillRect(bx, y, bw, 1);   // LED rows
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(bx, by + 1, bw, 2); // glass shine
+      ctx.restore();
+    }
+  }
+  function boardContent(side, x, y, w, h) {
+    const mid = x + w / 2;
+    const center = (s, yy, c, sc = 1) => pxText(ctx, s, Math.round(mid - textW(s, sc) / 2), yy, c, sc);
+    const blink = Math.floor(frame / 5) % 2;
+    if (show) {
+      const hue = (frame * 12 + side * 180) % 360;
+      center(show.kind === 'pyro' ? 'FIRE!' : 'WOOO!', y + 7, `hsl(${hue},100%,62%)`, 2);
+      return;
+    }
+    const page = Math.floor(frame / 88 + side * 1.5) % 3;     // a new page about every 4 seconds
+    if (side === 0) {
+      if (page === 0) { center('RANK', y + 3, '#9fb3ff'); center(rankStr, y + 10, '#ffe14d', 2); }
+      else if (page === 1) { center(tierStr, y + 6, teamLite); center('TIER', y + 14, '#9fb3ff'); }
+      else { center("LET'S", y + 3, '#ffffff'); center('GO!', y + 10, blink ? '#ffe14d' : teamLite, 2); }
+    } else if (page === 0) {
+      const msg = `WELCOME ${fanName}   `, tw = textW(msg, 2) + 8, off = (frame * 1.2) % tw;
+      pxText(ctx, msg, x + w - off, y + 7, '#ffe14d', 2); pxText(ctx, msg, x + w - off + tw, y + 7, '#ffe14d', 2);
+    } else if (page === 1) {
+      center('MAKE SOME', y + 3, '#ffffff'); center('NOISE!', y + 11, blink ? '#ff5252' : '#ffe14d', w >= 50 ? 2 : 1);
+    } else {
+      // a football bouncing over TOUCHDOWN
+      const bxp = Math.round(mid - 5), byp = Math.round(y + 2 + Math.abs(Math.sin(frame * 0.2)) * 4);
+      ctx.fillStyle = '#8d5524'; ctx.fillRect(bxp + 1, byp, 8, 5); ctx.fillRect(bxp, byp + 1, 10, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(bxp + 3, byp + 2, 4, 1); ctx.fillRect(bxp + 4, byp + 1, 1, 3); ctx.fillRect(bxp + 6, byp + 1, 1, 3);
+      center('TOUCHDOWN', y + 15, blink ? teamLite : '#ffffff');
+    }
+  }
+
+  // Team flags waving in the front row of the lower deck
+  function drawFlags() {
+    const base = LOWER_END - 1;
+    for (const fx of [0.03, 0.25, 0.75, 0.97]) {
+      const x = Math.round(W * fx), dir = fx < 0.5 ? 1 : -1;
+      ctx.fillStyle = '#9aa0ab'; ctx.fillRect(x, base - 15, 1, 15);
+      for (let i = 0; i < 9; i++) {
+        const dy = Math.round(Math.sin(frame * 0.35 - i * 0.7) * 1.2 * (i / 8));
+        const cx = x + dir * (1 + i);
+        ctx.fillStyle = shade(team, 1); ctx.fillRect(cx, base - 15 + dy, 1, 6);
+        ctx.fillStyle = teamLite; ctx.fillRect(cx, base - 13 + dy, 1, 2);
+      }
+    }
+  }
+
+  // Flame cannons on the near sideline, behind your team
+  const cannonXs = () => [0.04, 0.2, 0.8, 0.96].map((f) => Math.round(W * f));
+  function drawPyro() {
+    const xs = cannonXs();
+    for (const x of xs) { ctx.fillStyle = '#23262f'; ctx.fillRect(x - 3, NEAR_LINE - 2, 6, 4); ctx.fillStyle = '#4a4f5c'; ctx.fillRect(x - 2, NEAR_LINE - 3, 4, 1); }
+    if (!flames.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,110,30,${Math.min(0.2, flames.length * 0.04)})`; ctx.fillRect(0, WALL_END, W, H - WALL_END); // the field lights up orange
+    for (const f of flames) {
+      const h = flameH(f);
+      const g = ctx.createRadialGradient(f.x, NEAR_LINE - h * 0.4, 1, f.x, NEAR_LINE - h * 0.4, h * 0.9 + 4);
+      g.addColorStop(0, 'rgba(255,140,40,0.5)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(f.x - h - 6, NEAR_LINE - h * 1.4 - 6, 2 * h + 12, h * 1.4 + 12);
+    }
+    ctx.restore();
+    for (const f of flames) {
+      const h = flameH(f);
+      for (let y = 0; y < h; y += 2) {
+        const q = y / Math.max(1, h);
+        const bulge = Math.sin(Math.min(1, q * 1.6) * Math.PI) * 5;          // a fireball that swells, then narrows
+        const w = Math.max(1, Math.round((1 - q) * 8 + bulge + Math.random() * 3 - 1));
+        const jx = Math.round((Math.random() - 0.5) * 5 * q);
+        ctx.fillStyle = q < 0.2 ? '#fff6c8' : q < 0.45 ? '#ffd23f' : q < 0.75 ? '#ff7a1a' : '#d6301a';
+        ctx.fillRect(Math.round(f.x - w / 2) + jx, NEAR_LINE - 2 - y, w, 2);
+      }
+      // embers flying off the top
+      for (let k = 0; k < 4; k++) {
+        ctx.fillStyle = k % 2 ? '#ffd23f' : '#ff7a1a';
+        ctx.fillRect(Math.round(f.x + (Math.random() - 0.5) * 14), Math.round(NEAR_LINE - h - Math.random() * 10), 1, 1);
+      }
+    }
+  }
+  const flameH = (f) => Math.round(46 * Math.max(0, Math.min(1, f.t / 3, (f.len - f.t) / 4)));
+  function drawSmoke() {
+    for (const s of smoke) {
+      ctx.fillStyle = `rgba(200,204,214,${s.a})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function startShow() {
+    const r = Math.random();
+    const kind = r < 0.4 ? 'fireworks' : r < 0.7 ? 'pyro' : 'both';
+    show = { kind, t: 0, len: kind === 'pyro' ? 80 : 125 };
+  }
+  function burst(r) {
+    const pal = [rgb(...mixRgb(team, 0.3)), '#ffd54f', '#ffffff', `hsl(${Math.floor(Math.random() * 360)},100%,62%)`];
+    const type = ['peony', 'ring', 'willow', 'crackle'][Math.floor(Math.random() * 4)];
+    const c1 = type === 'willow' ? '#ffcc66' : pal[Math.floor(Math.random() * pal.length)];
+    const c2 = pal[Math.floor(Math.random() * pal.length)];
+    const n = type === 'ring' ? 30 : 44;
+    for (let i = 0; i < n; i++) {
+      const ang = type === 'ring' ? (i / n) * Math.PI * 2 : Math.random() * Math.PI * 2;
+      const sp = type === 'ring' ? 1.6 : 0.35 + Math.random() * 1.5;
+      sparks.push({ x: r.x, y: r.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.9, a: 1.15, c: i % 3 ? c1 : c2,
+        d: type === 'willow' ? 0.016 : 0.03, g: type === 'willow' ? 0.028 : 0.016, tw: type === 'crackle', big: true });
+    }
+    skyFlash = Math.min(0.9, skyFlash + 0.55);
+    flashRgb = c1.startsWith('#') ? hexToRgb(c1) : [255, 255, 255];
+    for (let k = 0; k < 6; k++) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
+  }
+  function moveShow() {
+    if (!show) { if (--showNext <= 0) startShow(); }
+    else {
+      const t = show.t++;
+      if (show.kind !== 'pyro' && t < 105 && t % 8 === 0) {
+        for (let k = 0; k < (t % 24 === 0 ? 2 : 1); k++) {
+          rockets.push({ x: W * (0.04 + Math.random() * 0.92), y: UPPER_TOP, vx: (Math.random() - 0.5) * 0.5, vy: -(2 + Math.random() * 0.7), ty: 4 + Math.random() * 20 });
+        }
+      }
+      if (show.kind !== 'fireworks' && t % 20 === 0 && t <= 60) {
+        const xs = cannonXs(), v = t / 20;                // outer pair, inner pair, outer again, then all four
+        const pick = v === 0 ? [0, 3] : v === 1 ? [1, 2] : v === 2 ? [0, 3] : [0, 1, 2, 3];
+        for (const i of pick) flames.push({ x: xs[i], t: 0, len: 15 });
+      }
+      for (let k = 0; k < crowd.length / 12; k++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = true; } // everybody on their feet
+      if (show.t >= show.len) { show = null; showNext = 440 + Math.floor(Math.random() * 230); } // next one in about 20-30 seconds
+    }
+    rockets = rockets.filter((r) => {
+      r.x += r.vx; r.y += r.vy; r.vy += 0.03;
+      sparks.push({ x: r.x, y: r.y + 1, vx: (Math.random() - 0.5) * 0.15, vy: 0.15, a: 0.7, c: '#ffb74d', d: 0.09, g: 0, tw: false, big: false });
+      if (r.y <= r.ty || r.vy > -0.35) { burst(r); return false; }
+      return true;
+    });
+    sparks = sparks.filter((s) => { s.vx *= 0.96; s.vy = s.vy * 0.96 + s.g; s.x += s.vx; s.y += s.vy; s.a -= s.d; return s.a > 0 && s.y < UPPER_TOP + 2; });
+    skyFlash *= 0.84;
+    flames = flames.filter((f) => {
+      f.t++;
+      const h = flameH(f);
+      if (h > 20 && f.t % 2 === 0) smoke.push({ x: f.x + (Math.random() - 0.5) * 4, y: NEAR_LINE - h, r: 2, a: 0.32, vx: (Math.random() - 0.5) * 0.4, vy: -0.35 });
+      return f.t < f.len;
+    });
+    smoke = smoke.filter((s) => { s.x += s.vx; s.y += s.vy; s.vy *= 0.98; s.r += 0.28; s.a -= 0.006; return s.a > 0; });
+    spotT += show ? 0.1 : 0.04;
+    if (waveX === null) { if (--waveNext <= 0) waveX = -8; }
+    else if ((waveX += 3.2) > W + 8) { waveX = null; waveNext = 200 + Math.floor(Math.random() * 160); }
   }
 
   // A big glowing full moon, sitting just above the stadium roof
@@ -480,8 +733,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   function tick() {
     frame++;
     if (snowy) { moveSnow(); moveSanta(); }
+    moveShow();
     // Crowd stands up and sits down, and phones flash in the stands (about every 180 ms)
-    if (!snowy || frame % 4 === 0) {
+    if (frame % 4 === 0) {
       for (let i = 0; i < crowd.length / 40; i++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = !p.up; }
       flashes = flashes.map((f) => ({ ...f, a: f.a - 0.35 })).filter((f) => f.a > 0);
       if (Math.random() < 0.6) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
@@ -492,6 +746,6 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   resize();
   window.addEventListener('resize', resize);
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduce) timer = setInterval(tick, snowy ? 45 : 180);
+  if (!reduce) timer = setInterval(tick, 45);
   return () => { clearInterval(timer); window.removeEventListener('resize', resize); cv.remove(); };
 }

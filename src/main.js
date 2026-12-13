@@ -440,7 +440,7 @@ async function menuScreen() {
     shownMedal = myMedal;
     stopStadium();
     const look = lookOf(profile, myMedal);
-    stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: capeOf(profile), crown: look.crown });
+    stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: capeOf(profile), crown: look.crown, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
   };
   mountMine();
   const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {

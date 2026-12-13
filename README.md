@@ -162,6 +162,8 @@ Games **vs the computer** show up in the same list (tagged **VS BOT** with the d
 
 Equip the ball, cape and Grinch skin in the **INVENTORY**. A ball skin shows for both players whenever your team has the ball. After a win, the menu pops up what you unlocked, and the INVENTORY button gets a red dot when a sword upgrade is ready or you haven't picked your neon ball color. Admin: the admin panel's **PASS** box sets a player's tier (0-20) and gives the special items up to that tier (not the gold), handy for testing. **SKIP TIER** moves a player up 1 tier and **SKIP PASS** takes them straight to tier 20; each skipped tier counts like a win, with its gold or item and a sword upgrade step once they have the sword. To run the pass again next year, change the end date in `_xmas_pass_end()` in `schema.sql` and `PASS_END` in `src/constants.js`.
 
+**Menu stadium show:** the main menu's stadium (`src/stadium.js`) has two video boards hanging over the upper deck (your rank, tier and name, with a few pages that change every ~4 seconds; hidden on narrow portrait screens), an LED ribbon between the decks and a ticker on the wall, searchlights in your team color, the crowd doing the wave every 10-15 seconds, and team flags in the front row. Every 20-30 seconds (first one ~3 seconds after the menu opens) a big show plays: fireworks over the roof, flame cannons with smoke on the near sideline, or both (`startShow()` / `moveShow()`). It runs at about 22 frames a second and stays still if the device asks for reduced motion.
+
 **Holiday snow:** from Nov 25 to Jan 10 it snows on the main menu's field. The dates are in `holidaySeason()` in `src/stadium.js`.
 
 **Fullscreen:** the **⛶ FULLSCREEN** button (top of the main menu and in the game bar) hides the browser tabs and bars, on computers and on Android phones. iPhones don't allow web pages to go fullscreen, so on iPhone the button explains how to **Add to Home Screen**; opening the game from that home-screen icon runs it fullscreen.
@@ -234,7 +236,7 @@ src/game/input.js        WASD / Q / mouse passing controls
 src/game/touch.js        on-screen joystick and buttons for phones and iPads
 src/game/match.js        game loop, online sync, coin toss & 4th-down menus, results
 src/fullscreen.js        fullscreen button (Add to Home Screen tip on iPhone)
-src/stadium.js           menu background, sideline players and holiday snow
+src/stadium.js           menu background, sideline players, light show and holiday snow
 src/updates.js           the update notes and the "what's new" popup
 src/xmas.js              Christmas pass panel, reward icons, unlock notifications
 src/xmas-art.js          pixel art for the cape, sword ball and Grinch skin
