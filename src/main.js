@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -10,6 +10,7 @@ import { mountStadium } from './stadium.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
+import { dynastyScreen } from './dynasty.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
@@ -415,6 +416,7 @@ async function menuScreen() {
           <div class="play-row">
             <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT SHOWDOWN</button>
             <button class="btn alt chaos-btn" data-go="chaos" title="A normal game with a giant wheel of 50+ wild weathers">WEATHER CHAOS</button>
+            <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">DYNASTY</button>
             ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE A FRIEND</button>' : ''}
           </div>
           <div class="menu-grid">
@@ -485,6 +487,7 @@ async function menuScreen() {
   app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : aiPickScreen());
   app.querySelector('[data-go=showdown]').onclick = () => (configured ? queueScreen('ot') : aiPickScreen('ot'));
   app.querySelector('[data-go=chaos]').onclick = () => (configured ? queueScreen('chaos') : aiPickScreen('chaos'));
+  app.querySelector('[data-go=dynasty]').onclick = openDynasty;
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
@@ -935,7 +938,7 @@ async function loadSales(box) {
   const heroes = HERO_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0 }) }));
   const balls = HERO_BALL_ORDER.map((k) => ({ k, ...(by['ball_' + k] || { owners: 0, alone: 0 }) }));
   const hpacks = HERO_ORDER.map((n) => ({ n, ...(by['pack_' + n] || { owners: 0 }) }));
-  const buddies = BUDDY_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
+  const buddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
   const bpack = by.pack_buddy || { owners: 0 };
   const suns = SUNSET_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0 }) }));
   const total = skins.reduce((t, s) => t + s.alone, 0) + pack.owners + heroes.reduce((t, s) => t + s.alone, 0)
@@ -946,7 +949,7 @@ async function loadSales(box) {
     ${suns.map((s) => `
       <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
         <span class="sale-n">${players(s.owners)} OWN IT</span></div>`).join('')}
-    <div class="sale pack-sale">${heroSwatch('bd_water')}<span class="sale-name">BUDDY PACK</span><span class="sale-n">${players(bpack.owners)} BOUGHT IT</span></div>
+    <div class="sale pack-sale">${heroSwatch('eb_earth')}<span class="sale-name">EARTH BUDDY PACK</span><span class="sale-n">${players(bpack.owners)} BOUGHT IT</span></div>
     ${buddies.map((s) => `
       <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
         <span class="sale-n">${players(s.owners)} OWN IT <span class="dim">(${s.alone} BOUGHT ALONE · ${s.via_pack} FROM PACK)</span></span></div>`).join('')}
@@ -1139,9 +1142,9 @@ async function shopScreen() {
           const missing = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
           const packPrice = Math.min(BUDDY_PACK_PRICE, missing * BUDDY_PRICE);
           return `<section class="buddies-sec">
-          <h3 class="buddies-title">BUDDIES</h3>
-          <p class="dim tiny buddies-sub">SQUISHY JELLY BUDDIES WITH BUBBLES ON TOP. YOU PLAY AS THE BUDDY!</p>
-          <p class="label">BUDDY SKINS · ${BUDDY_PRICE} GOLD EACH</p>
+          <h3 class="buddies-title">EARTH BUDDIES</h3>
+          <p class="dim tiny buddies-sub">BLOCKY BUDDIES WITH A CARVED MASK, GLOWING EYES AND A SPROUT ON TOP. YOU PLAY AS THE BUDDY! (WATER BUDDIES ARE GONE FROM THE SHOP. IF YOU OWN ONE, YOU KEEP IT.)</p>
+          <p class="label">EARTH BUDDY SKINS · ${BUDDY_PRICE} GOLD EACH</p>
           <div class="skin-grid hero-grid">
             ${BUDDY_ORDER.map((n) => `
               <div class="skin hero buddy ${owned.has(n) ? 'owned' : ''}">
@@ -1153,7 +1156,7 @@ async function shopScreen() {
           </div>
           <div class="skin hero buddy-pack ${missing ? '' : 'owned'}">
             <div class="pack-row">${BUDDY_ORDER.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>
-            <span class="skin-name">BUDDY PACK · ALL ${BUDDY_ORDER.length}</span>
+            <span class="skin-name">EARTH BUDDY PACK · ALL ${BUDDY_ORDER.length}</span>
             <span class="dim tiny">${missing === BUDDY_ORDER.length ? `SAVE ${BUDDY_ORDER.length * BUDDY_PRICE - BUDDY_PACK_PRICE} GOLD` : missing ? `GETS YOUR ${missing} MISSING BUDDIES` : ''}</span>
             ${missing ? `<button class="btn small alt buy" data-item="pack_buddy" data-price="${packPrice}" ${gold < packPrice ? 'disabled' : ''}><i class="coin"></i> ${packPrice}</button>`
               : '<span class="owned-tag">OWNED</span>'}
@@ -1301,7 +1304,7 @@ async function shopScreen() {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
     const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk];
-    const what = item === 'pack_buddy' ? 'the BUDDY PACK (every Buddy you don\'t have yet)'
+    const what = item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
       : item.startsWith('pack_food_') ? `the ${HERO['ff_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_set_') ? `the ${HERO['sk_' + item.slice(9)].name} SET (skin + ball + cape)`
       : HERO[item.replace(/^pack_/, '')] && item.startsWith('pack_') ? `the ${HERO[item.slice(5)].name} PACK (skin + ${HERO_BALLS[heroBallOf(item.slice(5))].name})`
@@ -1343,7 +1346,7 @@ async function inventoryScreen() {
   const myFoodSkins = FOOD_ORDER.map((k) => 'ff_' + k).filter((n) => owned.has(n));
   const myFoodBalls = FOOD_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
-  const myBuddies = BUDDY_ORDER.filter((n) => owned.has(n));
+  const myBuddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].filter((n) => owned.has(n));
   const mySunset = SUNSET_ORDER.filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
@@ -1376,6 +1379,7 @@ async function inventoryScreen() {
     ...myFoodSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
+    ...(owned.has('hk_hacker') ? [{ key: 'hk_hacker', name: HERO.hk_hacker.name + ' (INSANE)' }] : []),
   ];
   const costumeBtn = (c) => `<button type="button" class="costume ${c.metal ? 'metal-sw' : ''}" ${c.metal ? 'data-metal="1"' : `data-k="j" data-c="${c.key}"`} title="${c.name}" aria-label="${c.name} skin">
       <canvas class="face-ic" data-face="${c.key}" width="54" height="54"></canvas><span>${c.name}</span></button>`;
@@ -1611,7 +1615,8 @@ async function inventoryScreen() {
 const GIVE_ITEMS = () => [
   ['santa', 'SANTA SKIN (EXCLUSIVE)'], ['ball_xmas', 'CHRISTMAS BALL (EXCLUSIVE)'],
   ['grinch', 'GRINCH SKIN'], ['cape_xmas', 'CHRISTMAS CAPE'], ['ball_sword', 'SWORD BALL'], ['ball_neon', 'NEON BALL'],
-  ...BUDDY_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ['hk_hacker', 'HACKER SKIN (INSANE)'],
+  ...[...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => [n, `${HERO[n].name} SKIN`]),
   ...SUNSET_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
@@ -2124,6 +2129,11 @@ function aiPickScreen(mode = 'full') {
             <span>FAST AND SMART, BUT IT STILL MAKES MISTAKES. TOUGH TO BEAT.</span>
             <span class="ai-reward">SAME AS AN ONLINE GAME: WIN = RANK + 10 GOLD + PASS WIN<br><span class="warn">LOSE OR QUIT = RANK DROPS</span></span>
           </button>
+          ${mode === 'full' ? `<button class="ai-level insane" data-lv="insane">
+            <b>INSANE</b><span class="ai-stars">★★★★</span>
+            <span>FASTER THAN YOU, NEAR-PERFECT THROWS, READS EVERY PLAY. GOOD LUCK.</span>
+            <span class="ai-reward">WIN: THE HACKER SKIN<br><span class="dim">LOSE OR QUIT: NOTHING LOST</span></span>
+          </button>` : ''}
         </div>
         <p class="dim tiny">${online ? `MEDIUM AND HARD ONLY PAY FOR GAMES THAT LAST AT LEAST ${ot ? '1 MINUTE' : '4 MINUTES'}.` : 'OFFLINE MODE: MEDIUM AND HARD GIVE NO REWARDS.'}</p>
         <p class="err"></p>
@@ -2192,6 +2202,42 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
   current = () => { h.cleanup(); leftBot(); };
   if (coach) coach.mount(root.querySelector('.stage'));
   window.__match = h; // handy for debugging in the console
+}
+
+// DYNASTY: the franchise screens are in dynasty.js; this plays one of its games
+function openDynasty() {
+  dynastyScreen({ app, setScreen, esc, profile, sb, configured, onBack: () => menuScreen(), play: playDynasty });
+}
+
+async function playDynasty(g) {
+  const medalOf = await medalLookup();
+  const meTeam = { ...teamOf(profile, medalOf(profile.id)), name: g.myName };
+  setScreen('<div class="game-root"></div>', 'black');
+  const root = app.querySelector('.game-root');
+  const bot = configured ? { level: g.aiLevel, mode: 'full', ot: false, ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
+  if (bot) setMyStatus('game', { bot });
+  const leftBot = () => { if (bot) setMyStatus('menu'); };
+  const stageTag = g.stage === 'final' ? 'CHAMPIONSHIP' : g.stage === 'semi' ? 'PLAYOFFS' : 'SEASON';
+  const h = startMatch(root, {
+    mode: 'ai',
+    watchChannel: bot && bot.ch,
+    onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
+    gameMode: 'full',
+    aiLevel: g.aiLevel,
+    aiGid: g.gid,
+    tag: `DYNASTY · ${stageTag} · CPU ${g.aiLevel.toUpperCase()}`,
+    dynasty: true,
+    ratings: g.ratings,
+    onFinal: g.onFinal,
+    sb,
+    me: meTeam,
+    opp: { id: 'cpu', name: g.oppName, color: g.oppColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
+    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: false, level: g.aiLevel })),
+    chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
+    onExit: () => { current = null; leftBot(); g.onBack(); },
+  });
+  current = () => { h.cleanup(); leftBot(); };
+  window.__match = h;
 }
 
 function alertScreen(msg) {

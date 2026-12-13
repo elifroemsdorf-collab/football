@@ -103,6 +103,17 @@ export const HERO = {
   // Sunset City (shop, 50 gold each): original beach-town characters
   sn_boss: { name: 'BEACH BOSS', hex: '#1fb3a5', helmet: '#2a1a10', main: '#1fb3a5', alt: '#ff6fa3', trim: '#2a1a10', eye: '#111111', pants: '#f2efe6', sunset: true },
   sn_queen: { name: 'SUNSET QUEEN', hex: '#ff7f45', helmet: '#5a2418', main: '#ff9a3d', alt: '#ff4f8b', trim: '#5a2418', eye: '#111111', pants: '#5b2a86', sunset: true },
+  // Earth Buddies (shop, 50 gold each or 280 for all 7): blocky buddies with a carved bark mask, a sprout on top and a leaf drifting by.
+  // pat = which surface pattern the body uses, mask/maskA = the carved mask's color and how solid it is
+  eb_earth: { name: 'EARTH BUDDY', hex: '#5aa83b', helmet: '#5aa83b', main: '#c4c2b8', mid: '#9d9b91', alt: '#4fd13a', trim: '#33502a', mask: '#7a5232', maskA: 0.95, leaf: '#6cc24a', emblem: '#b6f58a', eye: '#111111', fx: '#6cc24a', buddy: true, earth: true, pat: 'earth' },
+  eb_gold: { name: 'GOLDEN EARTH BUDDY', hex: '#d9a91d', helmet: '#d9a91d', main: '#ffe066', alt: '#c9930a', trim: '#8a6304', mask: '#b88a12', maskA: 0.45, leaf: '#e6c04a', emblem: '#fff3b8', eye: '#111111', fx: '#e6c04a', buddy: true, earth: true, pat: 'gold' },
+  eb_quack: { name: 'QUACK EARTH BUDDY', hex: '#8a7bf1', helmet: '#8a7bf1', main: '#a9c0ff', mid: '#a47cf0', alt: '#7a5ae0', trim: '#4a3aa8', mask: '#5b46c0', maskA: 0.35, leaf: '#6d6fc4', emblem: '#ffffff', eye: '#111111', fx: '#6d6fc4', buddy: true, earth: true, pat: 'quack' },
+  eb_gummy: { name: 'GUMMY EARTH BUDDY', hex: '#e8616b', helmet: '#e8616b', main: '#f36d6a', mid: '#e3626a', alt: '#4ccf3c', trim: '#a43a3a', mask: '#c24646', maskA: 0.4, leaf: '#d8465a', emblem: '#f6c2a8', eye: '#111111', fx: '#d8465a', buddy: true, earth: true, pat: 'gummy' },
+  eb_galaxy: { name: 'GALAXY EARTH BUDDY', hex: '#2b2b8b', helmet: '#2b2b8b', main: '#3a3ab2', alt: '#4a1f8c', trim: '#14104a', mask: '#1d1666', maskA: 0.45, leaf: '#1c1c3c', emblem: '#ffffff', eye: '#111111', fx: '#1c1c3c', buddy: true, earth: true, pat: 'galaxy' },
+  eb_cube: { name: 'CUBE EARTH BUDDY', hex: '#3b3056', helmet: '#3b3056', main: '#4c3f68', alt: '#2c2441', trim: '#17121f', mask: '#281f3e', maskA: 0.55, leaf: '#c25a9c', emblem: '#b86cff', eye: '#111111', fx: '#c25a9c', buddy: true, earth: true, pat: 'cube' },
+  eb_gem: { name: 'GEM EARTH BUDDY', hex: '#dfe9f3', helmet: '#dfe9f3', main: '#f4f8fc', alt: '#bccad9', trim: '#7d8ea3', mask: '#9db0c5', maskA: 0.3, leaf: '#cfe0ea', emblem: '#ffffff', eye: '#111111', fx: '#cfe0ea', buddy: true, earth: true, pat: 'gem' },
+  // Insane-only: the HACKER skin (beat the Insane computer in a normal game)
+  hk_hacker: { name: 'HACKER', hex: '#071a0c', helmet: '#050805', main: '#0b100c', alt: '#00ff41', trim: '#00c832', eye: '#00ff41', pants: '#0b100c', hacker: true },
   // Badge-only: the LEGEND skin (win 10 ranked games)
   bg_legend: { name: 'LEGEND', hex: '#17130a', helmet: '#d4a017', main: '#17130a', alt: '#d4a017', trim: '#d4a017', eye: '#ffffff', pants: '#d4a017', badge: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
@@ -114,7 +125,9 @@ export const HERO_PRICE = 50;
 export const HEROES_ON_SALE = false;
 export const SUNSET_ORDER = ['sn_boss', 'sn_queen'];
 export const SUNSET_PRICE = 50;
-export const BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy', 'bd_gem', 'bd_holo'];
+// Earth Buddies are sold now; Water Buddies are out of the shop (owners keep theirs)
+export const BUDDY_ORDER = ['eb_earth', 'eb_gold', 'eb_quack', 'eb_gummy', 'eb_galaxy', 'eb_cube', 'eb_gem'];
+export const WATER_BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy', 'bd_gem', 'bd_holo'];
 export const BUDDY_PRICE = 50;
 export const BUDDY_PACK_PRICE = 280; // all 7 Buddies (50 each if you're only missing a few)
 export const isBuddy = (name) => !!(HERO[name] && HERO[name].buddy);

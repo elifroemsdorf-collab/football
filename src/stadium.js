@@ -430,6 +430,17 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
           ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, top + h2 - 4, 8, 1);                // belt
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 3, y - hgt - 2, 6, 1);                  // hat brim
           ctx.fillRect(x - 1, y - hgt - 8, 2, 2);                                           // pompom
+        } else if (hero.hacker) {
+          // green 1s and 0s raining down a black hoodie
+          for (let c = 0; c < 4; c++) {
+            const head = Math.floor((now * 5 + c * 3.7 + x * 0.1) % (h2 + 4));
+            for (let r = 0; r < h2; r += 2) {
+              ctx.globalAlpha = r <= head && head - r < 5 ? 1 : 0.3;
+              ctx.fillStyle = hero.alt; ctx.fillRect(x - 4 + c * 2, top + r, 1, 1);
+            }
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 2, y - hgt - 4, 4, 1);                  // visor glow
         } else if (hero.key === 'hero_merc') {
           ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
           ctx.fillStyle = '#2c2c2c'; ctx.fillRect(x - 3, top - 3, 1, 6); ctx.fillRect(x + 2, top - 3, 1, 6); // sword handles (crossed)

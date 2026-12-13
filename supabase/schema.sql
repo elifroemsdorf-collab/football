@@ -395,7 +395,8 @@ begin
   if m.id is null or me not in (m.p1, m.p2) then raise exception 'not allowed'; end if;
   if m.status = 'active' then
     opp_seen := case when me = m.p1 then m.p2_seen else m.p1_seen end;
-    if opp_seen > now() - interval '20 seconds' then raise exception 'opponent still connected'; end if;
+    -- 45 seconds: a short freeze or switching apps for a moment doesn't lose the game
+    if opp_seen > now() - interval '45 seconds' then raise exception 'opponent still connected'; end if;
     if me = m.p1 then perform _settle(mid, m.p1, m.p2, m.p1_score - m.p2_score);
     else perform _settle(mid, m.p2, m.p1, m.p2_score - m.p1_score);
     end if;
@@ -850,7 +851,7 @@ begin
   update matches set status = 'finished', rank_moved = 0, rank_lost = 0, finished_at = now()
    where status = 'active' and created_at < now() - interval '6 hours';
   for m in select * from matches where status = 'active'
-             and greatest(p1_seen, p2_seen) < now() - interval '30 seconds' for update skip locked loop
+             and greatest(p1_seen, p2_seen) < now() - interval '60 seconds' for update skip locked loop
     if m.p1_seen >= m.p2_seen then perform _settle(m.id, m.p1, m.p2, 0);
     else perform _settle(m.id, m.p2, m.p1, 0);
     end if;
@@ -880,9 +881,16 @@ $$;
 -- Super heroes on sale? false = taken out of the shop for now. Change to true (and HEROES_ON_SALE
 -- in src/constants.js) to bring them back.
 create or replace function public._heroes_on_sale() returns boolean language sql immutable as $$ select false $$;
--- Buddies: jelly-blob costumes, 50 gold each or all 7 in the Buddy pack ('pack_buddy', 280 gold).
-create or replace function public._buddy_skins() returns text[] language sql immutable as $$
+-- Buddies. Earth Buddies are sold (50 gold each or all 7 in the Buddy pack, 'pack_buddy', 280 gold).
+-- Water Buddies aren't sold anymore; owners keep wearing them. _buddy_skins() = every Buddy you can wear.
+create or replace function public._water_buddies() returns text[] language sql immutable as $$
   select array['bd_water','bd_gold','bd_quack','bd_gummy','bd_galaxy','bd_gem','bd_holo']
+$$;
+create or replace function public._earth_buddies() returns text[] language sql immutable as $$
+  select array['eb_earth','eb_gold','eb_quack','eb_gummy','eb_galaxy','eb_cube','eb_gem']
+$$;
+create or replace function public._buddy_skins() returns text[] language sql immutable as $$
+  select _water_buddies() || _earth_buddies()
 $$;
 -- Sunset City: original beach-town characters, 50 gold each
 create or replace function public._sunset_skins() returns text[] language sql immutable as $$
@@ -928,8 +936,9 @@ create or replace function public._hero_balls() returns text[] language sql immu
 $$;
 
 -- Badge-only items (earned with badges, never sold)
+-- (also the HACKER skin, won by beating the Insane computer)
 create or replace function public._badge_skins() returns text[] language sql immutable as $$
-  select array['bg_legend']
+  select array['bg_legend', 'hk_hacker']
 $$;
 create or replace function public._badge_items() returns text[] language sql immutable as $$
   select array['em_robot', 'em_backflip', 'cape_hof', 'bg_legend']
@@ -1077,7 +1086,9 @@ begin
   elsif item_id = any (_emote_shop()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT EMOTE'; end if;
     price := case item_id when 'em_67' then 30 when 'em_takel' then 30 when 'em_reindeer' then 50 else 40 end;
-  elsif item_id = any (_buddy_skins()) then
+  elsif item_id = any (_water_buddies()) then
+    raise exception 'WATER BUDDIES AREN''T SOLD ANYMORE';   -- owners keep theirs
+  elsif item_id = any (_earth_buddies()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
   elsif item_id = any (_sunset_skins()) then
@@ -1085,8 +1096,8 @@ begin
     price := 50;
   elsif item_id = 'pack_buddy' then
     -- All 7 Buddies for 280; if you already have some, you only pay 50 for each one you're missing (max 280)
-    select cardinality(_buddy_skins()) - count(*) into missing from owned_items where user_id = me and item = any (_buddy_skins());
-    if missing = 0 then raise exception 'YOU ALREADY OWN EVERY BUDDY'; end if;
+    select cardinality(_earth_buddies()) - count(*) into missing from owned_items where user_id = me and item = any (_earth_buddies());
+    if missing = 0 then raise exception 'YOU ALREADY OWN EVERY EARTH BUDDY'; end if;
     price := least(280, missing * 50);
     bpack := true;
   elsif not _heroes_on_sale() and (item_id = any (_hero_skins()) or item_id = any (_hero_balls()) or item_id like 'pack\_hero\_%') then
@@ -1116,7 +1127,7 @@ begin
     insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
   elsif bpack then
     insert into owned_items (user_id, item, source)
-      select me, b, 'buddy_pack' from unnest(_buddy_skins()) as b on conflict do nothing;
+      select me, b, 'buddy_pack' from unnest(_earth_buddies()) as b on conflict do nothing;
   else
     insert into owned_items (user_id, item, source) values (me, item_id, 'single');
   end if;
@@ -1334,12 +1345,100 @@ create table if not exists public.ai_games (
 alter table public.ai_games add column if not exists mode text not null default 'full';
 alter table public.ai_games drop constraint if exists ai_games_mode_valid;
 alter table public.ai_games add constraint ai_games_mode_valid check (mode in ('full','ot','chaos'));
+alter table public.ai_games drop constraint if exists ai_games_level_check;
+alter table public.ai_games add constraint ai_games_level_check check (level in ('medium','hard','insane','dynasty'));
+alter table public.ai_games add column if not exists stage text;   -- dynasty games: 'reg', 'semi' or 'final'
 alter table public.ai_games enable row level security;
 revoke all on public.ai_games from anon, authenticated;  -- only the functions below touch it
+
+-- ---------- Dynasty mode ----------
+-- Your franchise (roster, draft, facilities...) is saved in the browser. The database keeps the season
+-- record so rewards can't be faked: 12 regular-season games, 7 wins makes the playoffs, then a semifinal
+-- and the championship. Wins: regular season +5 gold +1 rank, playoffs +10 gold +2 rank, title +50 gold +5 rank.
+create table if not exists public.dynasty (
+  user_id     uuid primary key references public.profiles(id) on delete cascade,
+  season      int not null default 1,
+  games       int not null default 0,       -- regular-season games played
+  wins        int not null default 0,
+  losses      int not null default 0,
+  po          int not null default 0,       -- playoff games won this season (2 = champions)
+  eliminated  boolean not null default false,
+  champs      int not null default 0,       -- championships, all time
+  updated_at  timestamptz not null default now()
+);
+alter table public.dynasty enable row level security;
+drop policy if exists "dynasty: read own" on public.dynasty;
+create policy "dynasty: read own" on public.dynasty for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.dynasty from anon, authenticated;
+grant select on public.dynasty to authenticated;
+
+create or replace function public._dynasty_row() returns dynasty
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); d dynasty;
+begin
+  if me is null then raise exception 'not allowed'; end if;
+  insert into dynasty (user_id) values (me) on conflict do nothing;
+  select * into d from dynasty where user_id = me for update;
+  return d;
+end $$;
+revoke execute on function public._dynasty_row() from public, anon, authenticated;
+
+create or replace function public.dynasty_state() returns json
+language plpgsql security definer set search_path = public as $$
+declare d dynasty := _dynasty_row();
+begin return row_to_json(d); end $$;
+
+-- Start your next Dynasty game. Returns {gid, stage}.
+create or replace function public.dynasty_start() returns json
+language plpgsql security definer set search_path = public as $$
+declare d dynasty := _dynasty_row(); old uuid; gid uuid; st text;
+begin
+  for old in select id from ai_games where user_id = d.user_id and status = 'active' loop
+    perform _ai_finish(old, 0, 0, true);
+  end loop;
+  select * into d from dynasty where user_id = d.user_id;
+  if d.games < 12 then st := 'reg';
+  elsif d.wins >= 7 and not d.eliminated and d.po < 2 then st := case when d.po = 0 then 'semi' else 'final' end;
+  else raise exception 'THE SEASON IS OVER: START THE NEXT SEASON';
+  end if;
+  insert into ai_games (user_id, level, mode, stage) values (d.user_id, 'dynasty', 'full', st) returning id into gid;
+  return json_build_object('gid', gid, 'stage', st);
+end $$;
+
+-- Next season (only once this one is over)
+create or replace function public.dynasty_next_season() returns json
+language plpgsql security definer set search_path = public as $$
+declare d dynasty := _dynasty_row();
+begin
+  if d.games < 12 or (d.wins >= 7 and not d.eliminated and d.po < 2) then raise exception 'THE SEASON ISN''T OVER YET'; end if;
+  update dynasty set season = season + 1, games = 0, wins = 0, losses = 0, po = 0, eliminated = false, updated_at = now()
+   where user_id = d.user_id returning * into d;
+  return row_to_json(d);
+end $$;
+
+-- New franchise: back to season 1 (championships stay)
+create or replace function public.dynasty_reset() returns json
+language plpgsql security definer set search_path = public as $$
+declare d dynasty := _dynasty_row();
+begin
+  update ai_games set status = 'finished', result = 'quit', finished_at = now() where user_id = d.user_id and level = 'dynasty' and status = 'active';
+  update dynasty set season = 1, games = 0, wins = 0, losses = 0, po = 0, eliminated = false, updated_at = now()
+   where user_id = d.user_id returning * into d;
+  return row_to_json(d);
+end $$;
+revoke execute on function public.dynasty_state() from public, anon;
+revoke execute on function public.dynasty_start() from public, anon;
+revoke execute on function public.dynasty_next_season() from public, anon;
+revoke execute on function public.dynasty_reset() from public, anon;
+grant execute on function public.dynasty_state() to authenticated;
+grant execute on function public.dynasty_start() to authenticated;
+grant execute on function public.dynasty_next_season() to authenticated;
+grant execute on function public.dynasty_reset() to authenticated;
 
 create or replace function public._ai_finish(gid uuid, mine int, theirs int, quit boolean)
 returns json language plpgsql security definer set search_path = public as $$
 declare g ai_games; r int; amt int := 0; gold_won int := 0; res text; tier int; margin int; mult int := _boost();
+        item_won text; dy dynasty;
 begin
   select * into g from ai_games where id = gid for update;
   if g.id is null or g.user_id <> auth.uid() then raise exception 'not allowed'; end if;
@@ -1364,6 +1463,29 @@ begin
       gold_won := 10 * mult;
       update profiles set rank = rank + amt, wins = wins + 1, gold = gold + gold_won where id = g.user_id;
       tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+    elsif res = 'win' and g.level = 'insane' then
+      -- beat the Insane computer: the HACKER skin (10 gold if you already have it)
+      insert into owned_items (user_id, item, source) values (g.user_id, 'hk_hacker', 'insane') on conflict do nothing;
+      if found then item_won := 'hk_hacker'; else gold_won := 10; update profiles set gold = gold + 10 where id = g.user_id; end if;
+    elsif g.level = 'dynasty' then
+      -- Dynasty: the season record moves on (leaving or a short game counts as a loss, but costs nothing)
+      select * into dy from dynasty where user_id = g.user_id for update;
+      if dy.user_id is not null then
+        if g.stage = 'reg' then
+          if res = 'win' then gold_won := 5 * mult; amt := 1 * mult; end if;
+          update dynasty set games = games + 1, wins = wins + (res = 'win')::int,
+                 losses = losses + (res in ('loss', 'quit', 'short'))::int, updated_at = now() where user_id = g.user_id;
+        elsif res = 'win' then
+          if g.stage = 'final' then gold_won := 50 * mult; amt := 5 * mult; else gold_won := 10 * mult; amt := 2 * mult; end if;
+          update dynasty set po = po + 1, champs = champs + (g.stage = 'final')::int, updated_at = now() where user_id = g.user_id;
+        else
+          update dynasty set eliminated = true, updated_at = now() where user_id = g.user_id;
+        end if;
+        if res = 'win' then
+          update profiles set rank = rank + amt, gold = gold + gold_won where id = g.user_id;
+          tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+        end if;
+      end if;
     elsif g.level = 'hard' and res in ('loss', 'quit') then
       margin := case when res = 'quit' then 0 else theirs - mine end;
       amt := least(greatest(1, round(r * least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40)))::int * mult, greatest(r - 1, 0));
@@ -1376,7 +1498,8 @@ begin
     res := g.result; amt := g.rank_change; gold_won := g.gold;
   end if;
   return json_build_object('result', res, 'level', g.level, 'rank_change', amt, 'gold', gold_won, 'boost', mult,
-    'tier', tier, 'rank', (select rank from profiles where id = g.user_id));
+    'tier', tier, 'rank', (select rank from profiles where id = g.user_id), 'item', item_won, 'stage', g.stage,
+    'dynasty', (select row_to_json(d) from dynasty d where d.user_id = g.user_id));
 end $$;
 revoke execute on function public._ai_finish(uuid, int, int, boolean) from public, anon, authenticated;
 
@@ -1388,8 +1511,9 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); old uuid; gid uuid;
 begin
   if me is null then raise exception 'not allowed'; end if;
-  if level not in ('medium', 'hard') then raise exception 'BAD LEVEL'; end if;
+  if level not in ('medium', 'hard', 'insane') then raise exception 'BAD LEVEL'; end if;
   if mode is null or mode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
+  if level = 'insane' and mode <> 'full' then raise exception 'INSANE IS ONLY IN NORMAL GAMES'; end if;
   if level = 'hard' and _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   for old in select id from ai_games where user_id = me and status = 'active' loop
     perform _ai_finish(old, 0, 0, true);
@@ -1479,7 +1603,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
-      || _emote_shop() || _badge_items()
+      || _emote_shop() || _badge_items() || array['hk_hacker']
       || _food_skins() || _food_balls() || _food_capes()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean

@@ -100,13 +100,18 @@ export const AI_LEVELS = {
   easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3 },
   medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2 },
   hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15 },
+  // Insane (normal games only): faster than you, nearly perfect throws, reads everything, never blows a coverage
+  insane: { spd: 1.12, miss: 0.35, react: 1.55, click: [8.6, 10.2], brk: 0, kick: 0.12, dive: 2.6, jump: 0.97, smart: 1, read: 1, bust: 0 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
 
 export class Game {
-  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false, chaos = false }) {
+  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false, chaos = false, ratings = null }) {
     this.teams = teams; // { A: {name, color}, B: {name, color} }
+    // Dynasty: how good each team's players are, 0..1 per position group (null = everyone average)
+    // { A: { QB, RB, WR, OL, DL, LB, DB, K } }
+    this.ratings = ratings;
     this.aiSide = aiSide;
     this.lv = AI_LEVELS[aiLevel] || AI_LEVELS.medium;
     this.aiLevel = AI_LEVELS[aiLevel] ? aiLevel : 'medium';
@@ -298,7 +303,7 @@ export class Game {
       }
       case 'presnap': {
         this.playClock -= dt;
-        for (const it of inp[D].intents) if (it.type === 'cycle') this.cycleDef();
+        for (const it of inp[D].intents) if (it.type === 'cycle') this.cycleDef(); else if (it.type === 'pick') this.pickDef(it.i);
         for (const it of inp[O].intents) {
           if (this.phase !== 'presnap') break;
           if (it.type === 'handoff') this.snap('run');
@@ -425,7 +430,7 @@ export class Game {
     this.lineX = L;
     const mk = (team, role, x, y) => ({
       team, role, x, y, vx: 0, vy: 0, spd: SPEEDS[role],
-      stun: 0, eng: -1, engT: 0, shed: 0, assign: null, route: null, wp: 0, settle: false, blitz: false,
+      stun: 0, eng: -1, engT: 0, shed: 0, assign: null, route: null, wp: 0, settle: false, fdir: null, freeT: 0, settleT: 0, blitz: false,
       dive: 0, dove: false, jump: 0, jumped: false, blk: 0, blkCd: 0,
     });
     const dx = (x) => Math.min(x, 119);
@@ -583,7 +588,7 @@ export class Game {
     this.sprinting = { A: false, B: false };
 
     if (oHuman) for (const it of oIn.intents) this.offenseIntent(it);
-    if (dHuman) for (const it of dIn.intents) if (it.type === 'cycle') this.cycleDef();
+    if (dHuman) for (const it of dIn.intents) if (it.type === 'cycle') this.cycleDef(); else if (it.type === 'pick') this.pickDef(it.i);
     if (!dHuman) this.ctrlDef = -1;
     if (oHuman) for (const it of oIn.intents) if (it.type === 'e') this.pressE(O, oIn.keys || {});
     if (dHuman) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
@@ -945,7 +950,7 @@ export class Game {
     const t = this.throwTarget(power, dy);
     // Nobody is perfectly accurate: long throws and throws under pressure miss by more
     const rushed = this.players.slice(7).some((p) => p.stun <= 0 && dist(p, qb) < 3); // 7-13 = defense
-    const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1);
+    const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1) * (this.ratings ? 1.3 - 0.6 * this.rating(this.offense, 'QB') : 1);
     const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * skill * Math.sqrt(Math.random());
     const ang = Math.random() * Math.PI * 2;
     t.x = clamp(t.x + Math.cos(ang) * miss, 0.5, FIELD_W - 0.5);
@@ -1048,7 +1053,7 @@ export class Game {
     const oIn = inp[O];
     const kHuman = !this.isAI(O); // kicking team (or the team that threw the pick) chasing the returner
     if (kHuman) {
-      for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
+      for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick(); else if (it.type === 'pick') this.pickKick(it.i);
       if (this.ctrlKick < 0) this.cycleKick();
       for (const it of oIn.intents) if (it.type === 'e' && this.ctrlKick >= 0) this.startDive(P[this.ctrlKick], oIn.keys || {}, -1, P[b.c]);
     }
@@ -1124,6 +1129,18 @@ export class Game {
     }
   }
 
+  // Dynasty ratings: a 0..1 rating for this player's position group (0.5 = average)
+  rating(side, group) {
+    const r = this.ratings && this.ratings[side];
+    return r && r[group] != null ? r[group] : 0.5;
+  }
+  rateMul(p) {
+    if (!this.ratings) return 1;
+    const side = p.team === 'O' ? this.offense : this.defense;
+    const g = p.role === 'CB' || p.role === 'S' ? 'DB' : p.role;
+    return 0.93 + 0.14 * this.rating(side, g);             // 93% to 107% speed
+  }
+
   // ---------------------------------------------------------------- movement
   steer(p, dx, dy, mul, dt, accel = 9) {
     const m = Math.hypot(dx, dy);
@@ -1131,6 +1148,7 @@ export class Game {
     if (m > 0.001 && mul > 0) {
       let s = this.topSpeed(p) * mul * this.wx.spd;
       if (this.aiSide && this.isAI(p.team === 'O' ? this.offense : this.defense)) s *= this.lv.spd;
+      s *= this.rateMul(p);
       tvx = (dx / m) * s; tvy = (dy / m) * s;
     }
     const k = Math.min(1, dt * accel);
@@ -1403,14 +1421,38 @@ export class Game {
 
   runRoute(p, dt) {
     if (p.wp >= p.route.length) {
-      if (p.settle) return this.steer(p, 0, 0, 0, dt);
-      const last = p.route[p.route.length - 1];
-      const prev = p.route.length > 1 ? p.route[p.route.length - 2] : [p.x - 1, p.y];
-      return this.steer(p, last[0] - prev[0], last[1] - prev[1], 1, dt);
+      // Hooks and curls sit down for a moment first
+      if (p.settle && (p.settleT += dt) < 0.8) return this.steer(p, 0, 0, 0, dt);
+      // Route finished: keep running, breaking off in a new direction (toward open grass) every second or so
+      p.freeT -= dt;
+      if (!p.fdir || p.freeT <= 0) { p.fdir = this.freeDir(p); p.freeT = 1 + Math.random() * 0.6; }
+      return this.steer(p, p.fdir[0], p.fdir[1], 1, dt);
     }
     const [tx, ty] = p.route[p.wp];
     if (Math.hypot(tx - p.x, ty - p.y) < 0.7) { p.wp++; return this.runRoute(p, dt); }
     this.steer(p, tx - p.x, ty - p.y, 1, dt);
+  }
+
+  // A new direction for a receiver whose route is done: not the way he's already going, not out of
+  // bounds or out the back of the end zone, and toward the most open space
+  freeDir(p) {
+    const last = p.route[p.route.length - 1];
+    const prev = p.route.length > 1 ? p.route[p.route.length - 2] : [p.x - 1, p.y];
+    const cur = p.fdir || (p.settle ? [0, 0] : [last[0] - prev[0], last[1] - prev[1]]);
+    const cm = Math.hypot(cur[0], cur[1]);
+    const toMid = Math.sign(CY - p.y) || 1;
+    let best = null, bs = -1e9;
+    for (const o of [[1, 0], [1, 0.7 * toMid], [1, -0.7 * toMid], [0.35, toMid], [0.35, -toMid], [-0.3, toMid]]) {
+      const m = Math.hypot(o[0], o[1]), ox = o[0] / m, oy = o[1] / m;
+      if (cm > 0 && (ox * cur[0] + oy * cur[1]) / cm > 0.93) continue;
+      const nx = p.x + ox * 5, ny = p.y + oy * 5;
+      if (ny < 1.5 || ny > FIELD_H - 1.5 || nx > FIELD_W - 2) continue;
+      let near = 1e9;
+      for (let j = 7; j < 14; j++) near = Math.min(near, Math.hypot(this.players[j].x - nx, this.players[j].y - ny));
+      const sc = near + ox * 1.5 + Math.random() * 1.5;      // prefers open space, a little upfield
+      if (sc > bs) { bs = sc; best = [ox, oy]; }
+    }
+    return best || [0, toMid];
   }
 
   blockFor(p, protect, dt) {
@@ -1667,6 +1709,17 @@ export class Game {
     }
   }
 
+  // Clicked a defender: control him
+  pickDef(i) {
+    i = Math.floor(+i);
+    if (i >= 7 && i <= 13 && this.players[i]) { this.ctrlDef = i; this.cycleRank = -1; }
+  }
+  // Clicked a player on the chasing team (kickoff cover team, or after your pass got picked)
+  pickKick(i) {
+    i = Math.floor(+i);
+    if (i >= 0 && i <= 6 && this.players[i] && !(this.ball.st === 'held' && this.ball.c === i)) this.ctrlKick = i;
+  }
+
   cycleDef() {
     const ref = this.ball;
     const order = [7, 8, 9, 10, 11, 12, 13].sort((a, b) => dist(this.players[a], ref) - dist(this.players[b], ref));
@@ -1768,7 +1821,7 @@ export class Game {
     this.enterPresnap(); // lines the teams up at the spot
     const d = Math.round(100 - this.los + 17);
     const spd = 0.55 + Math.max(0, d - 18) * 0.035; // bar crossings per second
-    const green = KICK_GREEN * this.wx.green; // wind and bad weather shrink the green zone
+    const green = KICK_GREEN * this.wx.green * (this.ratings ? 0.75 + 0.5 * this.rating(side || this.offense, 'K') : 1); // wind and bad weather shrink the green zone; a good kicker grows it
     this.kick = { id: ++this.kickId, kind, side, dist: d, spd: r2(spd), g0: r2(0.5 - green / 2), g1: r2(0.5 + green / 2), aiAt: rand(0.9, 1.6) };
     this.setPhase('kick');
   }
@@ -2145,7 +2198,7 @@ export class Game {
       let pos = null;
       if (this.isAI(O)) {
         if (this.koT >= kp.aiAt) {
-          const lo = this.aiLevel === 'hard' ? 0.85 : this.aiLevel === 'easy' ? 0.45 : 0.7;
+          const lo = this.aiLevel === 'insane' ? 0.95 : this.aiLevel === 'hard' ? 0.85 : this.aiLevel === 'easy' ? 0.45 : 0.7;
           pos = kp.onside ? rand(0.3, 0.55) : rand(lo, 1);
         }
       } else {
@@ -2181,7 +2234,7 @@ export class Game {
     } else if (b.st === 'onside') {
       return this.stepOnside(dt);
     } else {
-      if (kHuman) for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick();
+      if (kHuman) for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick(); else if (it.type === 'pick') this.pickKick(it.i);
       // Ball in flight (or rolling after it lands)
       if (b.st === 'air') {
         b.ft += dt;

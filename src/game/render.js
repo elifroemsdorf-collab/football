@@ -286,7 +286,7 @@ export class Renderer {
   // Phones and iPads: describe the on-screen controls instead of keys
   touchHelp(s, me) {
     const off = me === s.o;
-    if (s.ph === 'presnap') return off ? 'TAP THE BLUE RB TO RUN  ·  HOLD THE QB + DRAG BACK TO PASS  ·  NEW PLAY = NEW ROUTES' : 'SWITCH = CONTROL A DEFENDER  ·  STICK = MOVE';
+    if (s.ph === 'presnap') return off ? 'TAP THE BLUE RB TO RUN  ·  DRAG ANYWHERE TO PASS  ·  NEW PLAY = NEW ROUTES' : 'TAP A DEFENDER OR SWITCH TO CONTROL HIM  ·  STICK = MOVE';
     if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
@@ -303,7 +303,7 @@ export class Renderer {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  DRAG DOWN = AIM UP, UP = AIM DOWN  ·  LET GO = THROW';
         return 'STICK = RUN  ·  HOLD SPRINT  ·  DIVE FOR YARDS';
       }
-      return 'SWITCH = NEAREST DEFENDER  ·  STICK = MOVE  ·  DIVE = TACKLE';
+      return 'TAP A DEFENDER OR SWITCH  ·  STICK = MOVE  ·  DIVE = TACKLE';
     }
     return '';
   }
@@ -311,7 +311,7 @@ export class Renderer {
   keyHelp(s, me) {
     const off = me === s.o;
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
-    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + HOLD THE QB, DRAG BACK TO PASS' + (s.cv ? '' : '  ·  F = KNEEL' + (s.fg ? '  ·  G = FIELD GOAL' : '')) : 'Q = CONTROL A DEFENDER  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
+    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + DRAG ANYWHERE TO PASS' + (s.cv ? '' : '  ·  F = KNEEL' + (s.fg ? '  ·  G = FIELD GOAL' : '')) : 'CLICK A DEFENDER (OR Q) TO CONTROL HIM  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
     if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
@@ -331,7 +331,7 @@ export class Renderer {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE DOWN = AIM UP, UP = AIM DOWN  ·  RELEASE = THROW';
         return 'WASD = RUN  ·  SHIFT = SPRINT  ·  E = DIVE FOR YARDS';
       }
-      return 'Q = SWITCH  ·  WASD = MOVE  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
+      return 'CLICK A PLAYER OR Q = SWITCH  ·  WASD = MOVE  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
     }
     return '';
   }
@@ -1143,7 +1143,115 @@ export class Renderer {
     if (this.crown) drawCrown(ctx, sx, sy - 25);
   }
 
+  // Earth Buddy: a blocky buddy with a carved mask over its face, glowing purple eyes, a sprout on top,
+  // a leaf drifting past and a tree emblem on its belly. b.pat picks the surface (stone + moss, gold, crystal...).
+  drawEarthBuddy(sx, sy, facing, moving, t, b, extras) {
+    const ctx = this.x, time = this.time || 0;
+    const f = facing > 0 ? 1 : -1;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, h); };
+    const step = moving ? (Math.floor(t * 10) % 2 === 0 ? 1 : -1) : 0;
+    const bob = moving ? Math.abs(step) : 0;
+    const top = -24 + bob, bot = -5 + bob, h = bot - top;
+    // short square legs
+    px(-6, -5 + Math.max(0, step), 4, 5 - Math.max(0, step), b.trim);
+    px(2, -5 + Math.max(0, -step), 4, 5 - Math.max(0, -step), b.trim);
+    px(-5, -5 + Math.max(0, step), 2, 4 - Math.max(0, step), b.alt);
+    px(3, -5 + Math.max(0, -step), 2, 4 - Math.max(0, -step), b.alt);
+    // little pointed arms
+    const arm = moving ? step : Math.round(Math.sin(time * 2 + sx) * 0.6);
+    if (!this.noArms) {
+      px(-10, top + 10 - arm, 3, 2, b.trim); px(-11, top + 11 - arm, 1, 1, b.trim);
+      px(7, top + 10 + arm, 3, 2, b.trim); px(10, top + 11 + arm, 1, 1, b.trim);
+    }
+    // the block body: outline, then a top-to-bottom fade
+    px(-7, top - 1, 14, 1, b.trim); px(-8, top, 1, h, b.trim); px(7, top, 1, h, b.trim); px(-7, bot, 14, 1, b.trim);
+    const P = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    const mix = (a, c, u) => { const A = P(a), C = P(c); return `rgb(${A.map((v, i) => Math.round(v + (C[i] - v) * u)).join(',')})`; };
+    for (let r = 0; r < h; r++) {
+      const u = r / (h - 1);
+      const col = b.mid ? (u < 0.5 ? mix(b.main, b.mid, u * 2) : mix(b.mid, b.alt, (u - 0.5) * 2)) : mix(b.main, b.alt, u);
+      px(-7, top + r, 14, 1, col);
+    }
+    const tw = (i) => Math.sin(time * 5 + i * 2.1 + sx * 0.05) > 0.2;
+    const dots = (list, c) => { for (const [x, y] of list) px(x, top + y, 1, 1, c); };
+    ctx.save();
+    if (b.pat === 'earth') {
+      // green jelly bottom, grey stone top with moss
+      px(-7, top - 1, 14, 2, '#4f9a2f'); dots([[-6, 1], [-3, 1], [2, 1], [5, 1], [-5, 2], [4, 2]], '#6cc24a');
+      ctx.globalAlpha = 0.35; dots([[-6, 15], [4, 16], [-2, 17], [5, 13]], '#ffffff');
+    } else if (b.pat === 'gold') {
+      ctx.globalAlpha = 0.6; dots([[2, 3], [-3, 15], [5, 9], [-5, 12]], '#fff3a8');
+      [[-4, 4], [4, 15]].forEach(([x, y], i) => { if (tw(i * 3)) { ctx.globalAlpha = 0.9; px(x, top + y - 1, 1, 3, '#fffbe0'); px(x - 1, top + y, 3, 1, '#fffbe0'); } });
+    } else if (b.pat === 'quack') {
+      ctx.globalAlpha = 0.4;
+      px(-6, top + 1, 5, 5, '#c8d4ff'); px(1, top + 7, 5, 6, '#e08cf2'); px(-6, top + 12, 4, 6, '#6b5be0'); px(2, top + 13, 4, 5, '#8fb0ff');
+      ctx.globalAlpha = 0.8;
+      dots([[-6, 7], [-5, 7], [-4, 8], [-3, 8], [-2, 9], [1, 12], [2, 13], [3, 13], [4, 13], [5, 12], [-2, 14], [-2, 15], [-1, 16]], '#efe6ff');
+    } else if (b.pat === 'gummy') {
+      ctx.globalAlpha = 0.55;
+      dots([[-5, 1], [-2, 2], [2, 1], [5, 3], [-6, 5], [4, 6], [-4, 9], [1, 9], [5, 10], [-6, 12], [-2, 13], [3, 13], [-4, 15], [0, 16], [5, 16], [2, 17]], '#ffffff');
+    } else if (b.pat === 'galaxy') {
+      ctx.globalAlpha = 0.5;
+      px(-6, top + 12, 5, 3, '#ff4fd8'); px(1, top + 14, 5, 3, '#36c9e8'); px(-3, top + 16, 4, 2, '#c03ad0');
+      ctx.globalAlpha = 1;
+      [[-5, 1], [3, 2], [5, 6], [-2, 10], [4, 15], [-5, 13], [0, 17], [-1, 3], [2, 11]].forEach(([x, y], i) => px(x, top + y, 1, 1, tw(i) ? '#ffffff' : '#9d8cff'));
+    } else if (b.pat === 'cube') {
+      // dark cube stone with glowing purple runes
+      ctx.globalAlpha = 0.5 + 0.4 * Math.sin(time * 3 + sx * 0.1);
+      px(1, top + 13, 1, 3, b.emblem); px(2, top + 13, 2, 1, b.emblem); px(4, top + 15, 2, 1, b.emblem); px(5, top + 16, 1, 2, b.emblem);
+      px(-6, top + 16, 2, 1, b.emblem); px(-6, top + 14, 1, 2, b.emblem);
+      ctx.globalAlpha = 0.7; dots([[-3, 2], [4, 3], [-5, 10], [5, 8]], '#9a7ad0');
+    } else if (b.pat === 'gem') {
+      const facets = [[-6, 1, 4, 1], [-2, 1, 3, -1], [2, 2, 4, 1], [-6, 7, 3, -1], [-3, 6, 4, 1], [2, 8, 4, -1], [-6, 13, 4, 1], [-1, 12, 4, -1], [3, 14, 3, 1]];
+      facets.forEach(([x, y, w, d], i) => {
+        ctx.globalAlpha = 0.5;
+        const c = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#9fb4cc' : '#d8e6f5';
+        for (let r = 0; r < w; r++) { const xx = d > 0 ? x + r : x + w - 1 - r; if (xx >= -7 && xx + w - r <= 7) px(xx, top + y + r, w - r, 1, c); }
+      });
+      [[-4, 3], [3, 5], [-1, 16]].forEach(([x, y], i) => { if (tw(i * 2)) { ctx.globalAlpha = 1; px(x, top + y - 1, 1, 3, '#ffffff'); px(x - 1, top + y, 3, 1, '#ffffff'); } });
+    }
+    // the carved mask over the top half: planks with a jagged, toothy bottom edge
+    const mTop = top + 1, mBot = top + 11;
+    ctx.globalAlpha = b.maskA;
+    px(-6, mTop, 12, mBot - mTop, b.mask);
+    for (let x = -6; x < 6; x += 2) px(x, mBot, 1, 1 + ((x + 6) % 4 === 0 ? 1 : 0), b.mask); // teeth
+    ctx.globalAlpha = Math.min(1, b.maskA + 0.1);
+    const groove = mix(b.mask, '#000000', 0.35);
+    for (const x of [-4, -1, 2, 4]) px(x, mTop + 1, 1, mBot - mTop - 2, groove);              // plank grooves
+    px(-5, mBot - 2, 10, 1, groove);                                                      // the grin line
+    ctx.globalAlpha = Math.min(1, b.maskA) * 0.5; px(-6, mTop, 12, 1, '#ffffff');          // light on the top edge
+    if (b.pat === 'earth') { ctx.globalAlpha = 0.9; px(-6, mTop + 2, 1, 1, '#c0392b'); px(5, mTop + 2, 1, 1, '#c0392b'); px(-6, mTop + 7, 1, 1, '#e06a6a'); px(5, mTop + 7, 1, 1, '#e06a6a'); }
+    // tree emblem on the belly: a ring with a little tree
+    ctx.globalAlpha = 0.75;
+    px(-2, top + 13, 4, 1, b.emblem); px(-3, top + 14, 1, 3, b.emblem); px(2, top + 14, 1, 3, b.emblem); px(-2, top + 17, 4, 1, b.emblem);
+    px(-1, top + 14, 2, 1, b.emblem); px(0, top + 15, 1, 2, b.emblem);
+    // shine down the left side
+    ctx.globalAlpha = 0.25; px(-7, top + 1, 1, h - 3, '#ffffff');
+    ctx.restore();
+    // glowing purple eyes in dark holes, looking where it's going
+    const ex = f > 0 ? 0 : -1;
+    ctx.save();
+    ctx.shadowColor = '#b04dff'; ctx.shadowBlur = 4;
+    for (const x of [-5 + ex, 1 + ex]) {
+      px(x, top + 4, 4, 4, '#0b0612');
+      px(x + 1, top + 5, 2, 2, '#b04dff');
+      px(x + 1, top + 5, 1, 1, '#ffffff');
+    }
+    ctx.restore();
+    if (!extras) return;
+    // a sprout on top
+    const sw = Math.round(Math.sin(time * 2.5 + sx * 0.1) * 0.6);
+    px(0, top - 3, 1, 2, '#4f8f2a'); px(-2 + sw, top - 4, 2, 1, '#7ad04a'); px(1 + sw, top - 4, 2, 1, '#7ad04a');
+    // a leaf drifting down beside its head
+    const ph = (time * 0.35 + (sx % 11) * 0.07) % 1;
+    const lx = (f > 0 ? 6 : -8) + Math.round(Math.sin(ph * 9) * 3), ly = top - 14 + Math.round(ph * 12);
+    ctx.save(); ctx.globalAlpha = Math.min(1, 2 * (1 - ph));
+    px(lx, ly, 2, 1, b.leaf); px(lx + (Math.sin(ph * 9) > 0 ? 1 : -1), ly - 1, 2, 1, b.leaf);
+    ctx.restore();
+  }
+
   drawBuddy(sx, sy, facing, moving, t, b, bubbles) {
+    if (b.earth) return this.drawEarthBuddy(sx, sy, facing, moving, t, b, bubbles);
     const ctx = this.x, time = this.time || 0, k = b.key.slice(3);
     const f = facing > 0 ? 1 : -1;
     const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, h); };
@@ -1583,6 +1691,33 @@ export class Renderer {
       px(-4, -29, 8, 3, h.trim); px(f > 0 ? -5 : 3, -28, 2, 4, h.trim); // slicked-back hair
       px(f > 0 ? -3 : -3, -25, 6, 2, '#151515'); px(-3, -26, 6, 1, '#f2c21b'); // gold aviator shades
       px(-3, -21, 6, 1, '#a46a42');                                   // stubble
+    } else if (h.hacker) {
+      // Hacker: black hoodie with green 1s and 0s raining down it, and a glowing green visor
+      const time = this.time || 0;
+      px(-6, -19, 12, 11, h.main); px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      ctx.save();
+      ctx.shadowColor = h.alt; ctx.shadowBlur = 3;
+      const cols = [[-5, 0.0], [-2, 0.37], [1, 0.71], [4, 0.19], [-8, 0.55], [7, 0.83]];
+      for (const [x, off] of cols) {
+        const arm = x === -8 ? -armOff : x === 7 ? armOff : 0;
+        const y0 = x < -6 || x > 5 ? -18 + arm : -19, len = x < -6 || x > 5 ? 7 : 11;
+        const head = Math.floor(((time * 1.3 + off + sx * 0.003) % 1) * (len + 4));
+        for (let r = 0; r < len; r += 3) {
+          const bit = (Math.floor(time * 4 + off * 10) + r + x) & 1;            // flips between 1 and 0
+          const lit = r <= head && head - r < 7;
+          ctx.globalAlpha = lit ? (head - r < 2 ? 1 : 0.75) : 0.25;
+          ctx.fillStyle = head - r < 2 && lit ? '#c8ffd4' : h.alt;
+          if (bit) ctx.fillRect(sx + x, sy + y0 + r, 1, 2);                      // a 1
+          else { ctx.fillRect(sx + x, sy + y0 + r, 2, 2); ctx.fillStyle = h.main; ctx.fillRect(sx + x, sy + y0 + r, 1, 1); } // a 0
+        }
+      }
+      ctx.restore();
+      // hood + glowing visor
+      px(-5, -29, 10, 10, '#050805'); px(-4, -28, 8, 8, h.main);
+      ctx.save(); ctx.shadowColor = h.alt; ctx.shadowBlur = 5;
+      px(f > 0 ? -2 : -4, -26, 6, 2, h.alt);
+      ctx.restore();
+      px(-4, -29, 8, 1, h.trim);
     } else if (h.key === 'bg_legend') {
       // Badge skin: black and gold with a big gold star and gold shoulder stripes
       px(-6, -14, 12, 2, h.main);                                   // cover the jersey stripe

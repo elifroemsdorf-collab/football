@@ -123,21 +123,38 @@ export class Input {
       }
       return;
     }
-    if (s.o !== me) return;
     const pos = this.canvasPos(e);
     const touch = e.pointerType === 'touch';
+    // Click a player to control him: a defender, or a chaser after a pick / on a kickoff
+    if (s.ph === 'presnap' || s.ph === 'live') {
+      const chasing = s.ret && s.o === me;
+      const defending = !s.ret && s.o !== me;
+      if (chasing || defending) {
+        const ids = chasing ? [0, 1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12, 13];
+        let best = -1, bd = 1e9;
+        for (const i of ids) {
+          if (!this.hit(i, pos, touch)) continue;
+          const p = this.r.playerScreen(i), d = Math.hypot(pos.x - p.sx, pos.y - (p.sy - 14));
+          if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) this.push({ type: 'pick', i: best });
+        return;
+      }
+    }
+    if (s.o !== me) return;
     if (s.ph === 'presnap') {
-      // Exact hits first (running back wins ties, like before); fingers then get a bigger target
-      if (this.hit(1, pos)) { this.push({ type: 'handoff' }); return; }
-      if (this.hit(0, pos, touch)) { this.startDrag(pos, e.pointerId); return; }
-      if (touch && this.hit(1, pos, true)) this.push({ type: 'handoff' });
+      // Click the running back to run. Drag anywhere else to pass (the ball is snapped once you start dragging).
+      if (this.hit(1, pos) || (touch && this.hit(1, pos, true) && !this.hit(0, pos))) { this.push({ type: 'handoff' }); return; }
+      this.startDrag(pos, e.pointerId, true);
     } else if (s.ph === 'live' && s.ty === 'pass' && s.b.st === 'held' && s.b.c === 0) {
-      if (this.hit(0, pos, touch)) this.startDrag(pos, e.pointerId);
+      this.startDrag(pos, e.pointerId);                // drag anywhere to throw
     }
   }
 
-  startDrag(pos, id) {
-    this.drag = { x0: pos.x, y0: pos.y, id };
+  // pending = presnap: nothing happens until the pointer actually moves (a plain click doesn't snap the ball)
+  startDrag(pos, id, pending = false) {
+    this.drag = { x0: pos.x, y0: pos.y, id, pending };
+    if (pending) return;
     this.localAim = { power: 0, dy: 0 };
     this.push({ type: 'aimStart' });
   }
@@ -153,6 +170,13 @@ export class Input {
 
   move(e) {
     if (!this.drag || e.pointerId !== this.drag.id) return; // ignore the joystick finger
+    if (this.drag.pending) {
+      const pos = this.canvasPos(e);
+      if (Math.hypot(pos.x - this.drag.x0, pos.y - this.drag.y0) < 10) return;
+      this.drag.pending = false;
+      this.localAim = { power: 0, dy: 0 };
+      this.push({ type: 'aimStart' });
+    }
     const aim = this.aimFrom(e);
     this.localAim = aim;
     this.push({ type: 'aim', ...aim });
@@ -160,6 +184,7 @@ export class Input {
 
   up(e) {
     if (!this.drag || e.pointerId !== this.drag.id) return;
+    if (this.drag.pending) { this.drag = null; return; }   // just a click: nothing
     const aim = this.aimFrom(e);
     this.drag = null;
     this.localAim = null;

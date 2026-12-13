@@ -13,6 +13,7 @@ import { mountTouchControls, isTouchDevice } from './touch.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
 const HEARTBEAT_MS = 5000;
+const FORFEIT_S = 50;   // seconds of silence before you can claim the win (the database waits 45)
 
 // What each weather does (shown when the wheel stops)
 const WEATHER_INFO = {
@@ -31,7 +32,7 @@ const chaosColor = (k) => {
 };
 const MODE_TAG = { ot: 'OT SHOWDOWN · ', chaos: 'WEATHER CHAOS · ' };
 const WHEEL_COLORS = { clear: '#f6c445', rain: '#3b7ddd', snow: '#dfeaff', wind: '#4fb98f', fog: '#8f98a3' };
-const LEVEL_TAG = { easy: 'VS AI · EASY · PRACTICE, NO REWARDS', medium: 'VS AI · MEDIUM · WIN = 5 GOLD + PASS WIN', hard: 'VS AI · HARD · RANKED REWARDS' };
+const LEVEL_TAG = { easy: 'VS AI · EASY · PRACTICE, NO REWARDS', medium: 'VS AI · MEDIUM · WIN = 5 GOLD + PASS WIN', hard: 'VS AI · HARD · RANKED REWARDS', insane: 'VS AI · INSANE · WIN = HACKER SKIN', dynasty: 'DYNASTY' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -40,7 +41,7 @@ export function startMatch(root, opts) {
   const online = mode === 'pvp';
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
-  const aiRanked = !!aiGid && level === 'hard';           // quitting a hard game = a loss
+  const aiRanked = !!aiGid && level === 'hard' && !opts.dynasty;           // quitting a hard game = a loss
   // Bot games: the admin can watch on this realtime channel (we only stream while they're watching)
   const watchName = !online && sb && opts.watchChannel ? opts.watchChannel : null;
   // Game mode: 'full', 'ot' = OT Showdown (overtime only), 'chaos' = Weather Chaos (the big weather wheel)
@@ -72,7 +73,7 @@ export function startMatch(root, opts) {
         <div class="draw-offer hidden"></div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${!online ? LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${!online ? opts.tag || LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           ${online ? '<button class="btn small draw-btn" title="Offer a draw: if they accept, nobody loses rank">DRAW</button>' : ''}
@@ -166,7 +167,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown, chaos });
+    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown, chaos, ratings: opts.ratings || null });
     snap = game.snapshot();
   }
 
@@ -185,8 +186,11 @@ export function startMatch(root, opts) {
     if (channel) channel.send({ type: 'broadcast', event, payload }).catch(() => {});
   }
 
-  if (online) {
-    channel = sb.channel(`match-${matchId}`, { config: { broadcast: { self: false } } });
+  // The live connection to the other player. If it drops (bad wifi, the phone slept), it's opened again.
+  let reopenT = null;
+  function openChannel() {
+    const ch = sb.channel(`match-${matchId}`, { config: { broadcast: { self: false } } });
+    channel = ch;
     const heard = () => { lastHeard = performance.now(); opponentConnected = true; };
     if (isHost) {
       channel.on('broadcast', { event: 'k' }, ({ payload }) => { heard(); guestIn.keys = payload || {}; });
@@ -202,19 +206,30 @@ export function startMatch(root, opts) {
     channel.on('broadcast', { event: 'drawno' }, () => { heard(); drawAnswer('DRAW DECLINED'); });
     // The admin is spectating (spectate.js says so every 2 seconds)
     channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
-    channel.subscribe();
+    ch.subscribe((status) => {
+      if (ch !== channel || !alive || ended) return;
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        if (reopenT) return;
+        reopenT = setTimeout(() => {
+          reopenT = null;
+          if (ch !== channel || !alive || ended) return;
+          channel = null;
+          try { sb.removeChannel(ch); } catch (_) { /* already gone */ }
+          openChannel();
+        }, 1500);
+      }
+    });
+  }
 
+  if (online) {
+    openChannel();
     if (!isHost) {
       input.onKeys = (k) => send('k', k);
       timers.push(setInterval(() => { send('ping', 1); send('k', input.keys); }, 1000));
     } else {
       timers.push(setInterval(() => send('ping', 1), 1000));
     }
-    const beat = () => {
-      const args = { mid: matchId };
-      if (isHost && game) { args.s1 = game.score.A; args.s2 = game.score.B; }
-      sb.rpc('match_heartbeat', args).then(() => {}, () => {});
-    };
+    const beat = beatNow;
     beat();
     timers.push(setInterval(beat, HEARTBEAT_MS));
     timers.push(setInterval(checkConnection, 1000));
@@ -232,6 +247,12 @@ export function startMatch(root, opts) {
     if (k !== lastScore) { lastScore = k; opts.onScore(game.score.A, game.score.B); }
   }
 
+  function beatNow() {
+    const args = { mid: matchId };
+    if (isHost && game) { args.s1 = game.score.A; args.s2 = game.score.B; }
+    sb.rpc('match_heartbeat', args).then(() => {}, () => {});
+  }
+
   let forfeitTry = 0;
   let statusCheck = 0;
   function checkConnection() {
@@ -242,7 +263,7 @@ export function startMatch(root, opts) {
       netEl.textContent = 'WAITING FOR OPPONENT TO CONNECT...';
       netEl.classList.remove('hidden');
     } else if (silent > 4) {
-      netEl.textContent = `OPPONENT CONNECTION LOST... ${silent > 22 ? 'CLAIMING WIN' : Math.ceil(22 - silent) + 's'}`;
+      netEl.textContent = `OPPONENT CONNECTION LOST... ${silent > FORFEIT_S ? 'CLAIMING WIN' : Math.ceil(FORFEIT_S - silent) + 's'}`;
       netEl.classList.remove('hidden');
     } else netEl.classList.add('hidden');
 
@@ -253,7 +274,7 @@ export function startMatch(root, opts) {
         if (data && data.status === 'finished') opponentQuit();
       }, () => {});
     }
-    if (silent > 22 && performance.now() - forfeitTry > 5000) {
+    if (silent > FORFEIT_S && performance.now() - forfeitTry > 5000) {
       forfeitTry = performance.now();
       sb.rpc('claim_forfeit', { mid: matchId }).then(({ data, error }) => {
         if (!error && data) showResult(data, 'OPPONENT LEFT THE GAME');
@@ -327,7 +348,7 @@ export function startMatch(root, opts) {
     if (!quitArmed) {
       quitArmed = true;
       const again = touch ? 'TAP AGAIN' : 'CLICK AGAIN';
-      quitBtn.textContent = online || aiRanked ? `${again}: QUIT = LOSS` : `${again} TO QUIT`;
+      quitBtn.textContent = online || aiRanked || (aiGid && opts.dynasty) ? `${again}: QUIT = LOSS` : `${again} TO QUIT`;
       setTimeout(() => { quitArmed = false; if (!ended) quitBtn.textContent = 'QUIT'; }, 3000);
       return;
     }
@@ -591,6 +612,7 @@ export function startMatch(root, opts) {
     }
   }
 
+  let finalSent = false;
   function showResult(res, note = '') {
     if (ended && !finalizing) return;
     ended = true;
@@ -599,10 +621,19 @@ export function startMatch(root, opts) {
       title = res.mine > res.theirs ? 'YOU WIN!' : res.mine < res.theirs ? 'YOU LOSE' : 'TIE GAME';
       lines.push(`${res.mine} - ${res.theirs}`);
       const a = res.ai;
-      if (!a) lines.push(level === 'easy' ? 'EASY AI · PRACTICE, NO REWARDS' : 'OFFLINE · REWARDS NEED ONLINE MODE');
+      if (opts.onFinal && !finalSent) { finalSent = true; try { opts.onFinal(res.mine, res.theirs, a || null); } catch (_) { /* never block the result */ } }
+      if (!a) lines.push(opts.dynasty ? 'DYNASTY · OFFLINE, NO GOLD OR RANK' : level === 'easy' ? 'EASY AI · PRACTICE, NO REWARDS' : 'OFFLINE · REWARDS NEED ONLINE MODE');
       else if (a.error) lines.push('COULD NOT SAVE REWARDS: ' + String(a.error).toUpperCase());
       else if (a.result === 'short') lines.push('NO REWARDS: THE GAME WAS TOO SHORT');
-      else if (a.level === 'medium') {
+      else if (a.level === 'insane') {
+        if (a.result === 'win') lines.push(a.item ? 'YOU BEAT INSANE! THE HACKER SKIN IS YOURS' : `YOU ALREADY HAVE THE HACKER SKIN · +${a.gold} GOLD`);
+        else lines.push('INSANE AI · NOTHING LOST. WIN TO GET THE HACKER SKIN');
+      } else if (a.level === 'dynasty') {
+        const stage = a.stage === 'final' ? 'CHAMPIONSHIP' : a.stage === 'semi' ? 'PLAYOFF' : 'SEASON';
+        if (a.result === 'win') lines.push(`${stage} WIN · +${a.gold} GOLD · +${formatRank(a.rank_change)} RANK`);
+        else lines.push(a.stage === 'reg' ? 'NO REWARDS FOR A LOSS (AND NOTHING LOST)' : 'KNOCKED OUT OF THE PLAYOFFS');
+        if (a.rank != null) { lines.push(`YOUR RANK: ${formatRank(a.rank)}`); me.rank = a.rank; }
+      } else if (a.level === 'medium') {
         if (a.result === 'win') { lines.push(`+${a.gold} GOLD`); if (a.tier) lines.push(`CHRISTMAS PASS · TIER ${a.tier}`); }
         else lines.push('MEDIUM AI · WIN TO EARN 5 GOLD + A PASS WIN');
       } else {
@@ -639,7 +670,7 @@ export function startMatch(root, opts) {
     }
     overlayKey = 'result';
     overlay.innerHTML = `<div class="panel"><h2>${title}</h2>${lines.map((l, i) => `<p class="${i === lines.length - 1 && !res?.local ? 'hi' : ''}">${esc(l)}</p>`).join('')}
-      <div class="row"><button class="btn to-menu">MAIN MENU</button></div></div>`;
+      <div class="row"><button class="btn to-menu">${opts.dynasty ? "BACK TO DYNASTY" : "MAIN MENU"}</button></div></div>`;
     overlay.classList.remove('hidden');
     netEl.classList.add('hidden');
     overlay.querySelector('.to-menu').addEventListener('click', exit);
@@ -651,9 +682,17 @@ export function startMatch(root, opts) {
   let acc = 0;
   let lastSend = 0;
   const STEP = 1 / 60;
+  // The game loop. It never stops because of an error (an error used to freeze the game for good),
+  // and while the tab is hidden a background ticker keeps the game running (see below).
+  let errors = 0;
   function frame(now) {
     if (!alive) return;
-    const dt = Math.min(0.1, (now - last) / 1000);
+    requestAnimationFrame(frame);
+    if (document.hidden) return;                 // the background ticker is in charge
+    try { tick(now, true); } catch (e) { if (errors++ < 5) console.error(e); }
+  }
+  function tick(now, draw) {
+    const dt = Math.min(draw ? 0.1 : 0.5, Math.max(0, (now - last) / 1000));
     last = now;
 
     if (isHost) {
@@ -666,7 +705,7 @@ export function startMatch(root, opts) {
           if (first && opts.tutorial) opts.tutorial.see(myIntents, input.keys, snap);
           const theirIntents = first ? guestIn.intents.splice(0) : [];
           const inp = { A: { keys: input.keys, intents: myIntents }, B: { keys: online ? guestIn.keys : {}, intents: theirIntents } };
-          game.step(STEP, inp);
+          try { game.step(STEP, inp); } catch (e) { if (errors++ < 5) console.error(e); }
           first = false;
           acc -= STEP;
         }
@@ -702,18 +741,36 @@ export function startMatch(root, opts) {
       }
     }
 
-    renderer.render(snap, { me: mySide, localAim: input.localAim }, dt);
-    updateOverlay(snap);
-    updateTimeoutBtn(snap);
-    updateNewPlayBtn(snap);
-    updateKneelBtn(snap);
-    updateFgBtn(snap);
-    if (touchUI) touchUI.update();
-    if (opts.tutorial) opts.tutorial.update(snap);
+    if (draw) {
+      try { renderer.render(snap, { me: mySide, localAim: input.localAim }, dt); } catch (e) { if (errors++ < 5) console.error(e); }
+      updateOverlay(snap);
+      updateTimeoutBtn(snap);
+      updateNewPlayBtn(snap);
+      updateKneelBtn(snap);
+      updateFgBtn(snap);
+      if (touchUI) touchUI.update();
+      if (opts.tutorial) opts.tutorial.update(snap);
+    }
     if (snap && snap.over) endGame(snap);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  // Hidden tab (switched apps or tabs): the browser stops drawing frames and slows normal timers,
+  // which used to freeze the game and lose the connection. A tiny worker keeps ticking instead.
+  let bgWorker = null;
+  if (online) {
+    try {
+      const src = 'setInterval(() => postMessage(0), 50)';
+      bgWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      let lastBeat = 0, lastPing = 0;
+      bgWorker.onmessage = () => {
+        if (!alive || !document.hidden) return;
+        const now = performance.now();
+        try { tick(now, false); } catch (e) { if (errors++ < 5) console.error(e); }
+        if (now - lastPing > 1000 && !ended) { lastPing = now; send('ping', 1); if (!isHost) send('k', input.keys); }
+        if (now - lastBeat > HEARTBEAT_MS && !ended) { lastBeat = now; beatNow(); }
+      };
+    } catch (_) { bgWorker = null; }
+  }
 
   function exit() {
     cleanup();
@@ -732,6 +789,8 @@ export function startMatch(root, opts) {
     if (opts.tutorial) opts.tutorial.destroy();
     timers.forEach(clearInterval);
     timers = [];
+    if (bgWorker) { bgWorker.terminate(); bgWorker = null; }
+    if (reopenT) { clearTimeout(reopenT); reopenT = null; }
     if (channel) sb.removeChannel(channel);
   }
 
