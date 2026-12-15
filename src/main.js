@@ -1258,17 +1258,31 @@ function crateReveal(kind, res, done, crate = CRATES[kind]) {
 async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
-  const buyBtn = (item, price, cls = '') => (owned.has(item) ? '<span class="owned-tag">OWNED</span>'
-    : `<button class="btn small ${cls} buy" data-item="${item}" data-price="${price}" ${gold < price ? 'disabled' : ''}><i class="coin"></i> ${price}</button>`);
+  // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
+  const NEW_IN_SHOP = new Set(['at_soldier', 'at_gold', 'pack_trooper']);
+  const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
+    <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}">
+      ${NEW_IN_SHOP.has(item) && !have ? '<i class="sc-new">NEW</i>' : ''}${have ? '<i class="sc-own" title="Owned">✓</i>' : ''}
+      <div class="sc-art">${art}</div>
+      <span class="sc-name">${name}</span>${sub ? `<span class="sc-sub">${sub}</span>` : ''}
+      ${have ? '<span class="sc-owned">OWNED</span>'
+        : `<button class="btn small ${alt ? 'alt' : ''} buy" data-item="${item}" data-price="${price}" ${gold < price ? 'disabled' : ''}><i class="coin"></i> ${price}</button>`}
+    </div>`;
+  const sec = (acc, title, sub, body) => `<section class="ss" style="--acc:${acc}">
+      <div class="ss-head"><h3>${title}</h3>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
+  const grid = (cards) => `<div class="sc-grid">${cards.join('')}</div>`;
+  const label = (t, p) => `<p class="ss-label"><span>${t}</span>${p ? `<span><i class="coin"></i> ${p}</span>` : ''}</p>`;
+  const heroArt = (n) => `<canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>`;
+  const packArt = (list) => `<div class="pack-row">${list.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>`;
   const foodOwned = (k) => owned.has('ff_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
+  const trooperMiss = TROOPER_ORDER.filter((n) => !owned.has(n)).length;
+  const buddyMiss = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
   setScreen(`
     <div class="screen center">
       <div class="card shop">
         <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
         <div class="shop-sections">
-        ${passActive() ? `<section class="crates-sec">
-          <h3 class="crates-title">CHRISTMAS CRATES</h3>
-          <p class="dim tiny crates-sub">ONLY UNTIL JAN 10 · COMMON 60% · RARE 30% · LEGENDARY 10% · ALREADY HAVE IT? HALF THE GOLD BACK</p>
+        ${passActive() ? sec('#ffd54f', 'CHRISTMAS CRATES', 'UNTIL JAN 10 · A DUPLICATE GIVES HALF THE GOLD BACK', `
           <div class="crate-grid">
             ${['skin', 'ball'].map((kind) => { const cr = CRATES[kind], have = cr.items.filter((it) => owned.has(it.id)).length; return `
               <div class="crate">
@@ -1280,177 +1294,45 @@ async function shopScreen() {
                     <span class="ci-name">${crateItemName(it.id)}${owned.has(it.id) ? ' ✓' : ''}</span>
                     <span class="ci-r">${RARITY[it.rarity].name}</span></li>`).join('')}
                 </ul>
-                <p class="dim tiny">YOU OWN ${have}/6${kind === 'ball' ? ' · TWINKLE LIGHTS LEAVES A TRAIL OF BLINKING LIGHTS' : ''}</p>
+                <p class="dim tiny">YOU OWN ${have}/6</p>
                 <button class="btn alt open-crate" data-crate="${kind}" ${gold < cr.price ? 'disabled' : ''}><i class="coin"></i> ${cr.price} · OPEN</button>
               </div>`; }).join('')}
-          </div>
-        </section>` : ''}
-        <section class="sunset-sec trooper-sec">
-          <h3 class="sunset-title trooper-title">AIRBORNE</h3>
-          <p class="dim tiny sunset-sub">FLIGHT SUITS, GOGGLES AND A CHUTE PACK. READY TO DROP IN.</p>
-          <p class="label">SKINS · ${TROOPER_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${TROOPER_ORDER.map((n) => `
-              <div class="skin hero ${owned.has(n) ? 'owned' : ''}">
-                <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
-                <span class="skin-name">${HERO[n].name}</span>
-                ${buyBtn(n, TROOPER_PRICE)}
-              </div>`).join('')}
-          </div>
-          ${(() => { const miss = TROOPER_ORDER.filter((n) => !owned.has(n)).length; const p = Math.min(TROOPER_PACK_PRICE, miss * TROOPER_PRICE); return `
-          <div class="skin hero buddy-pack ${miss ? '' : 'owned'}">
-            <div class="pack-row">${TROOPER_ORDER.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>
-            <span class="skin-name">AIRBORNE PACK · BOTH SKINS</span>
-            <span class="dim tiny">${miss === TROOPER_ORDER.length ? `SAVE ${TROOPER_ORDER.length * TROOPER_PRICE - TROOPER_PACK_PRICE} GOLD` : miss ? 'GETS THE ONE YOU\'RE MISSING' : ''}</span>
-            ${miss ? `<button class="btn small alt buy" data-item="pack_trooper" data-price="${p}" ${gold < p ? 'disabled' : ''}><i class="coin"></i> ${p}</button>` : '<span class="owned-tag">OWNED</span>'}
-          </div>`; })()}
-        </section>
-        <section class="style-sec food-sec">
-          <h3 class="style-title food-title">FOOD FIGHT</h3>
-          <p class="dim tiny style-sub">TACO · DONUT · PIZZA · BURGER · HOT DOG · ICE CREAM</p>
-          <p class="label">SKINS · ${FOOD_SKIN_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${FOOD_ORDER.map((k) => `
-              <div class="skin hero ${owned.has('ff_' + k) ? 'owned' : ''}">
-                <canvas class="hero-pv" data-hero="ff_${k}" width="120" height="132" aria-label="${HERO['ff_' + k].name} skin"></canvas>
-                <span class="skin-name">${HERO['ff_' + k].name}</span>
-                ${buyBtn('ff_' + k, FOOD_SKIN_PRICE)}
-              </div>`).join('')}
-          </div>
-          <p class="dim tiny">SILLY FOOD MASCOT COSTUMES WITH A BIG FOOD HEAD.</p>
-          <p class="label">BALLS · ${FOOD_BALL_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${FOOD_ORDER.map((k) => `
-              <div class="skin hero ${owned.has('ball_' + k) ? 'owned' : ''}">
-                <canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${FOOD_BALLS[k].name}"></canvas>
-                <span class="skin-name">${FOOD_BALLS[k].name}</span>
-                ${buyBtn('ball_' + k, FOOD_BALL_PRICE)}
-              </div>`).join('')}
-          </div>
-          <p class="label">CAPES · ${FOOD_CAPE_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${FOOD_ORDER.map((k) => `
-              <div class="skin hero ${owned.has('cape_' + k) ? 'owned' : ''}">
-                <canvas class="cape-shop" data-cape="${k}" width="96" height="96" aria-label="${CAPES[k].name}"></canvas>
-                <span class="skin-name">${CAPES[k].name}</span>
-                ${buyBtn('cape_' + k, FOOD_CAPE_PRICE)}
-              </div>`).join('')}
-          </div>
-          <p class="dim tiny">ALL YOUR PLAYERS WEAR YOUR CAPE. PICK WHICH ONE IN YOUR INVENTORY.</p>
-          <p class="label">FULL SETS · SKIN + BALL + CAPE · ${FOOD_SET_PRICE} GOLD</p>
-          <div class="skin-grid hero-grid">
-            ${FOOD_ORDER.map((k) => `
-              <div class="skin hero hero-pack ${foodOwned(k) ? 'owned' : ''}">
-                <div class="pack-pair">
-                  <canvas class="hero-pv small" data-hero="ff_${k}" width="80" height="88" aria-label="${HERO['ff_' + k].name} skin"></canvas>
-                  <div class="pack-col">
-                    <canvas class="cape-shop small" data-cape="${k}" width="48" height="48" aria-label="${CAPES[k].name}"></canvas>
-                    <canvas class="ci-pv style-ball small" data-ci="ball_${k}" width="48" height="32" aria-label="${FOOD_BALLS[k].name}"></canvas>
-                  </div>
-                </div>
-                <span class="skin-name">${HERO['ff_' + k].name} SET</span>
-                ${foodOwned(k) ? '<span class="owned-tag">OWNED</span>'
-                  : `<button class="btn small alt buy" data-item="pack_food_${k}" data-price="${FOOD_SET_PRICE}" ${gold < FOOD_SET_PRICE ? 'disabled' : ''}><i class="coin"></i> ${FOOD_SET_PRICE}</button>`}
-              </div>`).join('')}
-          </div>
-        </section>
-        ${(() => {
-          const missing = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
-          const packPrice = Math.min(BUDDY_PACK_PRICE, missing * BUDDY_PRICE);
-          return `<section class="buddies-sec">
-          <h3 class="buddies-title">EARTH BUDDIES</h3>
-          <p class="dim tiny buddies-sub">BLOCKY BUDDIES WITH A CARVED MASK, GLOWING EYES AND A SPROUT ON TOP. YOU PLAY AS THE BUDDY! (WATER BUDDIES ARE GONE FROM THE SHOP. IF YOU OWN ONE, YOU KEEP IT.)</p>
-          <p class="label">EARTH BUDDY SKINS · ${BUDDY_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${BUDDY_ORDER.map((n) => `
-              <div class="skin hero buddy ${owned.has(n) ? 'owned' : ''}">
-                <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
-                <span class="skin-name">${HERO[n].name}</span>
-                ${owned.has(n) ? '<span class="owned-tag">OWNED</span>'
-                  : `<button class="btn small buy" data-item="${n}" data-price="${BUDDY_PRICE}" ${gold < BUDDY_PRICE ? 'disabled' : ''}><i class="coin"></i> ${BUDDY_PRICE}</button>`}
-              </div>`).join('')}
-          </div>
-          <div class="skin hero buddy-pack ${missing ? '' : 'owned'}">
-            <div class="pack-row">${BUDDY_ORDER.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>
-            <span class="skin-name">EARTH BUDDY PACK · ALL ${BUDDY_ORDER.length}</span>
-            <span class="dim tiny">${missing === BUDDY_ORDER.length ? `SAVE ${BUDDY_ORDER.length * BUDDY_PRICE - BUDDY_PACK_PRICE} GOLD` : missing ? `GETS YOUR ${missing} MISSING BUDDIES` : ''}</span>
-            ${missing ? `<button class="btn small alt buy" data-item="pack_buddy" data-price="${packPrice}" ${gold < packPrice ? 'disabled' : ''}><i class="coin"></i> ${packPrice}</button>`
-              : '<span class="owned-tag">OWNED</span>'}
-          </div>
-        </section>`; })()}
-        <section class="emote-sec">
-          <h3 class="emote-title">CELEBRATIONS</h3>
-          <p class="dim tiny">AFTER YOU SCORE A TOUCHDOWN THE CAMERA ZOOMS IN AND YOU PICK AN EMOTE FROM YOUR WHEEL. SPIKE AND FLEX ARE FREE. EQUIP UP TO ${MAX_EMOTES} IN YOUR INVENTORY.</p>
-          <div class="skin-grid hero-grid">
-            ${EMOTE_SHOP.map((k) => `
-              <div class="skin hero ${owned.has('em_' + k) ? 'owned' : ''}">
-                <canvas class="emote-pv" data-em="${k}" width="120" height="120" aria-label="${EMOTES[k].name} emote"></canvas>
-                <span class="skin-name">${EMOTES[k].name}</span>
-                ${buyBtn('em_' + k, EMOTES[k].price)}
-              </div>`).join('')}
-          </div>
-        </section>
-        <section class="sunset-sec">
-          <h3 class="sunset-title">SUNSET CITY</h3>
-          <p class="dim tiny sunset-sub">PALM TREES, NEON SIGNS AND A SUNSET THAT NEVER ENDS.</p>
-          <p class="label">SKINS · ${SUNSET_PRICE} GOLD EACH</p>
-          <div class="skin-grid hero-grid">
-            ${SUNSET_ORDER.map((n) => `
-              <div class="skin hero ${owned.has(n) ? 'owned' : ''}">
-                <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
-                <span class="skin-name">${HERO[n].name}</span>
-                ${owned.has(n) ? '<span class="owned-tag">OWNED</span>'
-                  : `<button class="btn small buy" data-item="${n}" data-price="${SUNSET_PRICE}" ${gold < SUNSET_PRICE ? 'disabled' : ''}><i class="coin"></i> ${SUNSET_PRICE}</button>`}
-              </div>`).join('')}
-          </div>
-        </section>
-        ${HEROES_ON_SALE ? `<section class="heroes-sec">
-        <h3 class="heroes-title">SUPER HEROES</h3>
-        <p class="label">HERO SKINS · ${HERO_PRICE} GOLD EACH</p>
-        <div class="skin-grid hero-grid">
-          ${HERO_ORDER.map((n) => `
-            <div class="skin hero ${owned.has(n) ? 'owned' : ''}">
-              <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
-              <span class="skin-name">${HERO[n].name}</span>
-              ${owned.has(n) ? '<span class="owned-tag">OWNED</span>'
-                : `<button class="btn small buy" data-item="${n}" data-price="${HERO_PRICE}" ${gold < HERO_PRICE ? 'disabled' : ''}><i class="coin"></i> ${HERO_PRICE}</button>`}
-            </div>`).join('')}
-        </div>
-        <p class="dim tiny">FULL COSTUMES: JERSEY, PANTS AND MASK. THE HELMET COMES WITH THE SUIT.</p>
-        <p class="label">HERO FOOTBALLS · ${HERO_BALL_PRICE} GOLD EACH</p>
-        <div class="skin-grid hero-grid">
-          ${HERO_BALL_ORDER.map((k) => `
-            <div class="skin hero ${owned.has('ball_' + k) ? 'owned' : ''}">
-              <canvas class="hb-pv" data-hb="${k}" width="120" height="72" aria-label="${HERO_BALLS[k].name}"></canvas>
-              <span class="skin-name">${HERO_BALLS[k].name}</span>
-              ${HERO_BALLS[k].trail ? `<span class="dim tiny">${HERO_BALLS[k].trail} TRAIL</span>` : ''}
-              ${owned.has('ball_' + k) ? '<span class="owned-tag">OWNED</span>'
-                : `<button class="btn small buy" data-item="ball_${k}" data-price="${HERO_BALL_PRICE}" ${gold < HERO_BALL_PRICE ? 'disabled' : ''}><i class="coin"></i> ${HERO_BALL_PRICE}</button>`}
-            </div>`).join('')}
-        </div>
-        <p class="dim tiny">EVERYONE SEES YOUR BALL WHEN YOUR TEAM HAS IT. THE WEB BALL AND REPULSOR BALL LEAVE A TRAIL FROM THE QUARTERBACK UNTIL THE PLAY ENDS.</p>
-        <p class="label">HERO PACKS · SKIN + FOOTBALL · ${HERO_PACK_PRICE} GOLD</p>
-        <div class="skin-grid hero-grid">
-          ${HERO_ORDER.map((n) => { const k = heroBallOf(n), have = owned.has(n) && owned.has('ball_' + k); return `
-            <div class="skin hero hero-pack ${have ? 'owned' : ''}">
-              <div class="pack-pair">
-                <canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>
-                <canvas class="hb-pv small" data-hb="${k}" width="80" height="48" aria-label="${HERO_BALLS[k].name}"></canvas>
-              </div>
-              <span class="skin-name">${HERO[n].name} PACK</span>
-              <span class="dim tiny">SKIN + ${HERO_BALLS[k].name}</span>
-              ${have ? '<span class="owned-tag">OWNED</span>'
-                : `<button class="btn small alt buy" data-item="pack_${n}" data-price="${HERO_PACK_PRICE}" ${gold < HERO_PACK_PRICE ? 'disabled' : ''}><i class="coin"></i> ${HERO_PACK_PRICE}</button>`}
-            </div>`; }).join('')}
-        </div>
-        </section>` : ''}
+          </div>`) : ''}
+        ${sec('#c9b77a', 'AIRBORNE', 'FLIGHT SUITS, GOGGLES AND CHUTE PACKS', grid([
+          ...TROOPER_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: TROOPER_PRICE })),
+          card({ art: packArt(TROOPER_ORDER), name: 'AIRBORNE PACK', item: 'pack_trooper', wide: true, alt: true, have: !trooperMiss,
+            price: Math.min(TROOPER_PACK_PRICE, trooperMiss * TROOPER_PRICE), sub: trooperMiss === TROOPER_ORDER.length ? `BOTH SKINS · SAVE ${TROOPER_ORDER.length * TROOPER_PRICE - TROOPER_PACK_PRICE}` : 'GETS THE ONE YOU\'RE MISSING' }),
+        ]))}
+        ${sec('#ff8a3d', 'FOOD FIGHT', 'BIG-HEAD FOOD MASCOTS', `
+          ${label('SKINS', FOOD_SKIN_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: heroArt('ff_' + k), name: HERO['ff_' + k].name, item: 'ff_' + k, price: FOOD_SKIN_PRICE })))}
+          ${label('BALLS', FOOD_BALL_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: `<canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${FOOD_BALLS[k].name}"></canvas>`, name: FOOD_BALLS[k].name, item: 'ball_' + k, price: FOOD_BALL_PRICE })))}
+          ${label('CAPES', FOOD_CAPE_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: `<canvas class="cape-shop" data-cape="${k}" width="96" height="96" aria-label="${CAPES[k].name}"></canvas>`, name: CAPES[k].name, item: 'cape_' + k, price: FOOD_CAPE_PRICE })))}
+          ${label('FULL SETS · SKIN + BALL + CAPE', FOOD_SET_PRICE)}${grid(FOOD_ORDER.map((k) => card({ item: 'pack_food_' + k, price: FOOD_SET_PRICE, alt: true, have: foodOwned(k), name: `${HERO['ff_' + k].name} SET`,
+            art: `<div class="set-art"><canvas class="hero-pv small" data-hero="ff_${k}" width="80" height="88" aria-label="${HERO['ff_' + k].name} skin"></canvas>
+              <canvas class="cape-shop small" data-cape="${k}" width="48" height="48" aria-label="${CAPES[k].name}"></canvas>
+              <canvas class="ci-pv style-ball small" data-ci="ball_${k}" width="48" height="32" aria-label="${FOOD_BALLS[k].name}"></canvas></div>` })))}`)}
+        ${sec('#36dccb', 'EARTH BUDDIES', 'BLOCKY BUDDIES WITH GLOWING EYES', grid([
+          ...BUDDY_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: BUDDY_PRICE })),
+          card({ art: packArt(BUDDY_ORDER), name: `EARTH BUDDY PACK · ALL ${BUDDY_ORDER.length}`, item: 'pack_buddy', wide: true, alt: true, have: !buddyMiss,
+            price: Math.min(BUDDY_PACK_PRICE, buddyMiss * BUDDY_PRICE), sub: buddyMiss === BUDDY_ORDER.length ? `SAVE ${BUDDY_ORDER.length * BUDDY_PRICE - BUDDY_PACK_PRICE} GOLD` : `GETS YOUR ${buddyMiss} MISSING` }),
+        ]))}
+        ${sec('#ffe14d', 'CELEBRATIONS', `PICK ONE AFTER A TOUCHDOWN · EQUIP ${MAX_EMOTES} IN YOUR INVENTORY`, grid(EMOTE_SHOP.map((k) => card({
+          art: `<canvas class="emote-pv" data-em="${k}" width="120" height="120" aria-label="${EMOTES[k].name} emote"></canvas>`, name: EMOTES[k].name, item: 'em_' + k, price: EMOTES[k].price }))))}
+        ${sec('#ff7f45', 'SUNSET CITY', 'BEACH-TOWN CHARACTERS', grid(SUNSET_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: SUNSET_PRICE }))))}
+        ${HEROES_ON_SALE ? sec('#e53935', 'SUPER HEROES', 'FULL COSTUMES · THE HELMET COMES WITH THE SUIT', `
+          ${label('SKINS', HERO_PRICE)}${grid(HERO_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE })))}
+          ${label('FOOTBALLS', HERO_BALL_PRICE)}${grid(HERO_BALL_ORDER.map((k) => card({ art: `<canvas class="hb-pv" data-hb="${k}" width="120" height="72" aria-label="${HERO_BALLS[k].name}"></canvas>`,
+            name: HERO_BALLS[k].name, item: 'ball_' + k, price: HERO_BALL_PRICE, sub: HERO_BALLS[k].trail ? `${HERO_BALLS[k].trail} TRAIL` : '' })))}
+          ${label('PACKS · SKIN + FOOTBALL', HERO_PACK_PRICE)}${grid(HERO_ORDER.map((n) => { const k = heroBallOf(n); return card({ item: 'pack_' + n, price: HERO_PACK_PRICE, alt: true,
+            have: owned.has(n) && owned.has('ball_' + k), name: `${HERO[n].name} PACK`,
+            art: `<div class="set-art"><canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas><canvas class="hb-pv small" data-hb="${k}" width="80" height="48" aria-label="${HERO_BALLS[k].name}"></canvas></div>` }); }))}`) : ''}
         </div>
         ${configured && isAdmin() ? `<details class="sales">
           <summary>SALES · ONLY YOU CAN SEE THIS</summary>
           <div class="sales-list dim small">LOADING...</div>
         </details>` : ''}
         <p class="err"></p>
-        <p class="dim small">${configured ? 'EARN 10 GOLD FOR EVERY ONLINE WIN. WEAR WHAT YOU BUY IN YOUR INVENTORY.' : 'BUYING NEEDS ONLINE MODE.'}</p>
+        <p class="dim tiny shop-foot">${configured ? 'WIN ONLINE GAMES FOR GOLD · WEAR WHAT YOU BUY IN YOUR INVENTORY' : 'BUYING NEEDS ONLINE MODE.'}</p>
         <div class="row"><button class="btn ghost back">BACK</button>${owned.size ? '<button class="btn inv">INVENTORY</button>' : ''}</div>
       </div>
     </div>`);

@@ -994,20 +994,74 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .card.shop { width: min(1800px, 100%); }
 .shop-sections { columns: 8 228px; column-gap: 10px; }
 /* a bit tighter items so more fits on one screen */
-.shop-sections .skin-grid { gap: 6px; }
-.shop-sections .skin-grid > * { min-width: 0; }
-.shop-sections .skin { padding: 8px 3px; gap: 6px; }
-.shop-sections .hero-pv:not(.small) { width: 68px; height: 75px; }
-.shop-sections .emote-pv { width: 68px; height: 68px; }
-.shop-sections > section { padding: 8px !important; }
 /* a long section can carry on in the next column (its frame is drawn on both parts), but never
    in the middle of a row of items */
 .shop-sections > section { margin: 0 0 14px !important; display: block; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.shop-sections > section > *, .shop-sections .crate, .shop-sections .skin { break-inside: avoid; }
-.shop-sections > section > h3, .shop-sections > section > .label { break-after: avoid; }
+.shop-sections > section > *, .shop-sections .crate, .shop-sections .sc { break-inside: avoid; }
+.shop-sections .ss-head, .shop-sections .ss-label { break-after: avoid; }
 .shop-sections .crate-grid { display: block; }
 .shop-sections .crate-grid > .crate { margin-bottom: 10px; }
 .card.shop > .card-head, .card.shop > .row, .card.shop > p { width: 100%; }
 @media (max-width: 720px) { .shop-sections { columns: 1; } }
-.shop-sections .pack-pair .hero-pv.small { width: 50px; height: 55px; }
-.shop-sections .pack-pair .small:not(.hero-pv) { width: 28px; height: auto; }
+
+/* ---------- shop: one clean card style for every item ---------- */
+.ss { padding: 10px !important; border: 2px solid var(--acc); background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 18%, #0c1020), #0c1020 160px); box-shadow: inset 0 0 0 2px #000; }
+.ss-head { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 10px; text-align: center; }
+.ss-head h3 { margin: 0; font-size: 14px; letter-spacing: 2px; color: var(--acc); text-shadow: 2px 2px 0 #000, 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
+.ss-head span { font-size: 6px; line-height: 1.6; color: #a9b1c9; }
+.ss-label { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 6px; padding-bottom: 4px; font-size: 7px; color: #dfe5f5; border-bottom: 2px solid color-mix(in srgb, var(--acc) 40%, transparent); }
+.ss-label:first-of-type { margin-top: 0; }
+.ss-label .coin { width: 9px; height: 9px; vertical-align: -1px; }
+.sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.sc { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; min-height: 150px; padding: 10px 4px 6px; text-align: center;
+  background: radial-gradient(circle at 50% 32%, #1d2438, #0a0d17 72%); border: 2px solid #232a40; border-bottom: 3px solid var(--acc);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.sc:hover { transform: translateY(-3px); border-color: var(--acc); box-shadow: 0 8px 16px rgba(0,0,0,0.55), 0 0 14px color-mix(in srgb, var(--acc) 45%, transparent); z-index: 1; }
+.sc.wide { grid-column: 1 / -1; min-height: 0; }
+.sc-art { height: 74px; display: flex; align-items: flex-end; justify-content: center; transition: transform 0.2s ease; }
+.sc:hover .sc-art { transform: scale(1.1); }
+.sc.wide .sc-art { height: auto; }
+.sc-art .hero-pv { width: 62px; height: 68px; }
+.sc-art .hero-pv.small { width: 36px; height: 40px; }
+.sc-art .ci-pv.style-ball { width: 60px; height: 40px; }
+.sc-art .cape-shop { width: 58px; height: 58px; image-rendering: pixelated; }
+.sc-art .emote-pv { width: 66px; height: 66px; image-rendering: pixelated; }
+.sc-art .hb-pv { width: 66px; height: 40px; image-rendering: pixelated; }
+.set-art { position: relative; width: 66px; height: 70px; }
+.set-art .hero-pv.small { position: absolute; left: 10px; top: 0; width: 46px; height: 51px; }
+.set-art .cape-shop.small { position: absolute; left: 0; bottom: 0; width: 26px; height: 26px; }
+.set-art .ci-pv.small, .set-art .hb-pv.small { position: absolute; right: 0; bottom: 2px; width: 30px; height: 20px; }
+.sc-name { font-size: 6px; line-height: 1.5; min-height: 3em; display: flex; align-items: center; justify-content: center; overflow-wrap: normal; word-break: normal; letter-spacing: 0; }
+.sc.wide .sc-name { font-size: 7px; min-height: 0; }
+.sc-sub { font-size: 6px; color: #8ff0b8; }
+.sc .btn.buy { width: 100%; justify-content: center; gap: 5px; padding: 6px 2px; font-size: 8px; }
+.sc .btn.buy .coin { width: 10px; height: 10px; }
+.sc-owned { font-size: 7px; color: var(--ok); padding: 6px 0; }
+.sc.owned { background: radial-gradient(circle at 50% 32%, #18291f, #0a0d17 72%); border-bottom-color: var(--ok); }
+.sc-new { position: absolute; top: -5px; left: -5px; z-index: 2; padding: 3px 5px; font-style: normal; font-size: 6px; color: #fff; background: #ff3b5c; box-shadow: 2px 2px 0 #000; transform: rotate(-8deg); animation: scNew 1.2s ease-in-out infinite; }
+@keyframes scNew { 50% { transform: rotate(-8deg) scale(1.12); } }
+.sc-own { position: absolute; top: 4px; right: 4px; width: 15px; height: 15px; display: grid; place-items: center; font-style: normal; font-size: 8px; color: #000; background: var(--ok); border: 2px solid #000; }
+.shop-foot { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .sc, .sc-art { transition: none; } .sc-new { animation: none; } }
+
+/* ---------- inventory: fills the screen too ---------- */
+.screen:has(> .card.inventory) { padding-left: 12px; padding-right: 12px; }
+.card.inventory { width: min(1800px, 100%); min-height: calc(100vh - 48px); }
+.card.inventory > .row { margin-top: auto; }
+.card.inventory .preview { width: 180px; height: 210px; }
+.card.inventory .inv-top { gap: 28px; }
+.card.inventory .inv-wearing .w-line { font-size: 11px; }
+.card.inventory .inv-tab { font-size: 10px; padding: 10px 16px; }
+.card.inventory .costumes { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.card.inventory .costume .face-ic { width: 64px; height: 64px; }
+.card.inventory .swatches.wide { grid-template-columns: repeat(auto-fill, 40px); }
+.card.inventory .swatches.wide .sw { width: 40px; height: 40px; }
+.card.inventory .ball-opts, .card.inventory .cape-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+@media (max-width: 520px) {
+  .card.inventory .preview { width: 120px; height: 140px; }
+  .card.inventory .costumes { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+  .card.inventory .costume .face-ic { width: 54px; height: 54px; }
+  .card.inventory .swatches.wide { grid-template-columns: repeat(6, 32px); }
+  .card.inventory .swatches.wide .sw { width: 32px; height: 32px; }
+}
+@media (max-width: 720px) { .sc-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); } .sc-name { font-size: 7px; } }
