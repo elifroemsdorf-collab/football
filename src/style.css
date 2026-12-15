@@ -987,3 +987,27 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 /* Airborne skins */
 .trooper-sec { border-color: #8a7a55; background: linear-gradient(180deg, rgba(107,122,69,0.28), rgba(22,22,26,0.4)); }
 .trooper-title { color: #e8dcb0; text-shadow: 2px 2px 0 #3b2a1a; }
+
+/* Shop fills the whole screen: sections pack into columns (as many as fit, at least 340px wide).
+   Phones get one column. */
+.screen:has(> .card.shop) { padding-left: 12px; padding-right: 12px; }
+.card.shop { width: min(1800px, 100%); }
+.shop-sections { columns: 8 228px; column-gap: 10px; }
+/* a bit tighter items so more fits on one screen */
+.shop-sections .skin-grid { gap: 6px; }
+.shop-sections .skin-grid > * { min-width: 0; }
+.shop-sections .skin { padding: 8px 3px; gap: 6px; }
+.shop-sections .hero-pv:not(.small) { width: 68px; height: 75px; }
+.shop-sections .emote-pv { width: 68px; height: 68px; }
+.shop-sections > section { padding: 8px !important; }
+/* a long section can carry on in the next column (its frame is drawn on both parts), but never
+   in the middle of a row of items */
+.shop-sections > section { margin: 0 0 14px !important; display: block; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.shop-sections > section > *, .shop-sections .crate, .shop-sections .skin { break-inside: avoid; }
+.shop-sections > section > h3, .shop-sections > section > .label { break-after: avoid; }
+.shop-sections .crate-grid { display: block; }
+.shop-sections .crate-grid > .crate { margin-bottom: 10px; }
+.card.shop > .card-head, .card.shop > .row, .card.shop > p { width: 100%; }
+@media (max-width: 720px) { .shop-sections { columns: 1; } }
+.shop-sections .pack-pair .hero-pv.small { width: 50px; height: 55px; }
+.shop-sections .pack-pair .small:not(.hero-pv) { width: 28px; height: auto; }

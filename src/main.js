@@ -1265,6 +1265,7 @@ async function shopScreen() {
     <div class="screen center">
       <div class="card shop">
         <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        <div class="shop-sections">
         ${passActive() ? `<section class="crates-sec">
           <h3 class="crates-title">CHRISTMAS CRATES</h3>
           <p class="dim tiny crates-sub">ONLY UNTIL JAN 10 · COMMON 60% · RARE 30% · LEGENDARY 10% · ALREADY HAVE IT? HALF THE GOLD BACK</p>
@@ -1443,6 +1444,7 @@ async function shopScreen() {
             </div>`; }).join('')}
         </div>
         </section>` : ''}
+        </div>
         ${configured && isAdmin() ? `<details class="sales">
           <summary>SALES · ONLY YOU CAN SEE THIS</summary>
           <div class="sales-list dim small">LOADING...</div>
