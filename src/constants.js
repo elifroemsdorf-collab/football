@@ -104,9 +104,11 @@ export const HERO = {
   at_soldier: { name: 'AIRBORNE ATTACK SOLDIER', hex: '#6b7a45', helmet: '#6b4a2b', main: '#6b7a45', alt: '#8a7a55', trim: '#3b2a1a', eye: '#111111', pants: '#5d6a3b', pack: '#4f5a33', gog: '#8fd3f4', buckle: '#c0c0c0', trooper: true },
   at_gold: { name: 'AIRBORNE ATTACK SOLDIER – MIDNIGHT GOLD', hex: '#16161a', helmet: '#1f1f24', main: '#16161a', alt: '#d4a72c', trim: '#d4a72c', eye: '#ffffff', pants: '#101013', pack: '#26262c', gog: '#ffd54f', buckle: '#ffe9a0', trooper: true },
   // Daily skins: ROUGE RAIDER (original design: bandana, torn leather vest, skull buckle, fingerless gloves, tall boots)
-  rr_raider: { name: 'ROUGE RAIDER', hex: '#8a4b2a', helmet: '#c0392b', main: '#6b3f22', alt: '#6b3f22', trim: '#3b2214', eye: '#111111', pants: '#3a3f4a', shirt: '#d8c9a3', band: '#c0392b', dot: '#ffffff', belt: '#2b1a10', glove: '#2b1a10', boot: '#3b2214', raider: true },
-  rr_checker: { name: 'ROUGE RAIDER CHECKERED', hex: '#2d2d2d', helmet: '#111111', main: '#111111', alt: '#f2f2f2', trim: '#111111', eye: '#111111', pants: '#2a2a2a', shirt: '#8c1f1f', band: '#111111', dot: '#f2f2f2', belt: '#111111', glove: '#111111', boot: '#111111', raider: true, checker: true },
-  rr_gold: { name: 'ROUGE RAIDER – BLACK AND GOLD', hex: '#1a1712', helmet: '#d4a72c', main: '#16140f', alt: '#16140f', trim: '#d4a72c', eye: '#111111', pants: '#16140f', shirt: '#2a2620', band: '#d4a72c', dot: '#16140f', belt: '#d4a72c', glove: '#16140f', boot: '#16140f', raider: true },
+  // Rouge Raider colors: olive-khaki / rust red with black-and-white checks / black and gold.
+  // top = tank top, strap = shoulder harness + belt, cap = scout cap, gog = goggles on the cap, camo = pants spots
+  rr_raider: { name: 'ROUGE RAIDER', hex: '#6b6247', helmet: '#7d7158', main: '#6b6247', alt: '#6b6247', trim: '#5a5a60', eye: '#111111', pants: '#7a6b4e', camo: '#665a40', top: '#6b6247', strap: '#5a5a60', cap: '#7d7158', capTrim: '#5a4c36', gog: '#c8552a', gogRim: '#3a3a40', belt: '#4a4a50', buckle: '#a8a8b0', glove: '#4a3526', boot: '#4a3526', knee: '#4a4a50', hair: '#2b2018', raider: true },
+  rr_checker: { name: 'ROUGE RAIDER CHECKERED', hex: '#9a3f24', helmet: '#8a3a22', main: '#9a3f24', alt: '#f2f2f2', trim: '#111111', eye: '#111111', pants: '#7d7352', camo: '#5f5a3e', top: '#9a3f24', strap: '#2a2a2e', cap: '#8a3a22', capTrim: '#5e2616', gog: '#d9832e', gogRim: '#2a2a2e', belt: '#3a2a1e', buckle: '#c0c0c8', glove: '#4a3020', boot: '#4a3020', knee: '#5e2616', hair: '#6a4426', raider: true, checker: true },
+  rr_gold: { name: 'ROUGE RAIDER – BLACK AND GOLD', hex: '#1d1d20', helmet: '#2a2a2e', main: '#1d1d20', alt: '#1d1d20', trim: '#c9a23a', eye: '#111111', pants: '#18181b', camo: '#18181b', top: '#1d1d20', strap: '#c9a23a', cap: '#2a2a2e', capTrim: '#c9a23a', gog: '#d4a72c', gogRim: '#8a6a1a', belt: '#121214', buckle: '#d4a72c', glove: '#121214', boot: '#121214', knee: '#c9a23a', hair: '#1a1410', raider: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -152,8 +154,11 @@ export const TROOPER_ORDER = ['at_soldier', 'at_gold'];
 export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
 export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
 // DAILY SKINS: every midnight (game clock) the shop shows 3 skins from this pool, 50 gold each.
-// Same rule as _daily_today() in schema.sql: day k (days since Jan 1 2026) shows pool[(3k + i) % 5].
-export const DAILY_POOL = ['rr_raider', 'at_soldier', 'rr_checker', 'at_gold', 'rr_gold'];
+// Same rule as _daily_today() in schema.sql (pool = _daily_pool()): day k shows pool[(3k + i) % n].
+// Right now the pool is just the 3 Rouge Raider skins, so all 3 are in the shop every day.
+export const DAILY_POOL = [...RAIDER_ORDER];
+// Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
+export const DAILY_ALL = [...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 3;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);

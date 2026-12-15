@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'raider-daily',
+    title: 'DAILY SKINS: ALL 3 ROUGE RAIDERS',
+    items: [
+      'ALL 3 ROUGE RAIDER SKINS ARE NOW IN THE DAILY SHOP: ROUGE RAIDER, CHECKERED, AND BLACK AND GOLD. 50 GOLD EACH.',
+      'THE ROUGE RAIDERS HAVE A NEW LOOK: A SCOUT CAP WITH GOGGLES, A TANK TOP WITH A HARNESS, CARGO PANTS AND TALL BOOTS, IN OLIVE, RUST RED WITH CHECKS, OR BLACK AND GOLD.',
+      'THE AIRBORNE SKINS ARE OUT OF THE SHOP. IF YOU ALREADY BOUGHT ONE, YOU KEEP IT.',
+    ],
+  },
+  {
     id: 'sharper-field',
     title: 'SHARPER GAME',
     items: [

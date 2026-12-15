@@ -1039,9 +1039,14 @@ create or replace function public._bm_capes() returns text[] language sql immuta
   select array['cape_drake','cape_ore','cape_cave']
 $$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
+-- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
+-- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
+create or replace function public._daily_pool() returns text[] language sql immutable as $$
+  select array['rr_raider','rr_checker','rr_gold']
+$$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
   select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
-    from (select _trooper_skins() as p, ((now() at time zone _game_tz())::date - date '2026-01-01') as k) x,
+    from (select _daily_pool() as p, ((now() at time zone _game_tz())::date - date '2026-01-01') as k) x,
          generate_series(0, 2) as i
 $$;
 

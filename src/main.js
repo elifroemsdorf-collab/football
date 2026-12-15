@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_PRICE, dailySkins, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountBlockMine } from './blockmine.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -1585,7 +1585,7 @@ async function inventoryScreen() {
   const myFoodBalls = FOOD_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
   const myBuddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].filter((n) => owned.has(n));
-  const mySunset = [...SUNSET_ORDER, ...DAILY_POOL].filter((n) => owned.has(n));
+  const mySunset = [...SUNSET_ORDER, ...DAILY_ALL].filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
@@ -1896,7 +1896,7 @@ const GIVE_ITEMS = () => [
   ['hk_hacker', 'HACKER SKIN (INSANE)'],
   ...[...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => [n, `${HERO[n].name} SKIN`]),
   ...SUNSET_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
-  ...DAILY_POOL.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ...DAILY_ALL.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
   ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),

@@ -1992,31 +1992,40 @@ export class Renderer {
       px(-3, -28, 1, 1, '#ffffff'); px(2, -28, 1, 1, '#ffffff');       // lens shine
       px(-5, -29, 10, 1, h.alt);                                      // helmet seam
     } else if (h.raider) {
-      // Rouge Raider (original design): bandana with knot tails, torn leather vest over a shirt,
-      // skull belt buckle, fingerless gloves and tall boots
-      const skin = '#c68e64', hair = '#2a1a10';
-      px(-6, -19, 12, 8, h.shirt);                                    // shirt
-      for (const vx of [-6, 2]) {                                      // open vest: two panels
-        if (h.checker) {
-          for (let yy = -19; yy < -11; yy += 2) for (let xx = vx; xx < vx + 4; xx += 2) px(xx, yy, 2, 2, ((xx + yy) / 2) & 1 ? h.alt : h.main);
-        } else px(vx, -19, 4, 8, h.main);
+      // Rouge Raider (original design): sleeveless tank top with a shoulder harness, cargo pants
+      // with knee straps, fingerless gloves, tall laced boots, and a scout cap with goggles on top
+      const skin = '#c68e64', skinD = '#a8704c';
+      px(-6, -19, 12, 8, h.top);                                      // tank top
+      if (h.checker) {                                                // black-and-white check side panels
+        for (const vx of [-6, 4]) for (let yy = -19; yy < -11; yy++) for (let xx = vx; xx < vx + 2; xx++) px(xx, yy, 1, 1, (xx + yy) & 1 ? h.alt : '#111111');
       }
-      px(-2, -19, 1, 8, h.trim); px(1, -19, 1, 8, h.trim);             // vest edges
-      px(-5, -12, 1, 1, h.shirt); px(-3, -12, 1, 1, h.shirt); px(3, -12, 1, 1, h.shirt); px(5, -12, 1, 1, h.shirt); // torn hem
-      px(-6, -11, 12, 1, h.belt);                                     // belt
-      px(-2, -12, 3, 2, '#ece6d6'); px(-2, -12, 1, 1, '#111111'); px(0, -12, 1, 1, '#111111'); // skull buckle
-      px(-9, -18 - armOff, 3, 7, h.shirt); px(6, -18 + armOff, 3, 7, h.shirt); // sleeves
+      px(-9, -19 - armOff, 3, 2, h.top); px(6, -19 + armOff, 3, 2, h.top); // shoulders
+      px(-9, -17 - armOff, 3, 4, skin); px(6, -17 + armOff, 3, 4, skin);   // bare arms
+      px(-9, -15 - armOff, 3, 1, skinD); px(6, -15 + armOff, 3, 1, skinD); // arm band
       px(-9, -13 - armOff, 3, 2, h.glove); px(6, -13 + armOff, 3, 2, h.glove); // fingerless gloves
       px(-9, -11 - armOff, 3, 1, skin); px(6, -11 + armOff, 3, 1, skin);       // fingers
+      px(-4, -19, 1, 7, h.strap); px(3, -19, 1, 7, h.strap);           // harness straps
+      px(-4, -16, 8, 1, h.strap); px(-1, -17, 2, 3, h.strap);          // chest strap + center plate
+      px(-1, -16, 2, 1, h.buckle);                                    // rivets
+      px(-6, -11, 12, 1, h.belt);                                     // belt
+      px(-1, -11, 2, 1, h.buckle);                                    // buckle
+      px(-6, -10, 12, 5, h.pants);                                    // cargo pants (top)
+      px(-5, -9, 1, 1, h.camo); px(2, -8, 2, 1, h.camo); px(-3, -7, 1, 1, h.camo); // worn spots
+      px(f > 0 ? 3 : -5, -9, 2, 2, h.camo);                           // cargo pocket
+      px(-5, -7, 4, 1, h.knee); px(1, -7, 4, 1, h.knee);               // knee straps
       px(-5, -5, 4, 5, h.boot); px(1, -5, 4, 5, h.boot);               // tall boots
-      px(-5, -5, 4, 1, h.trim); px(1, -5, 4, 1, h.trim);               // boot cuffs
-      px(-5, -29, 10, 10, hair); px(-4, -26, 8, 6, skin);              // hair + face
-      px(f > 0 ? -5 : 3, -26, 2, 6, hair);                            // hair down the back
+      px(-4, -4, 1, 1, h.strap); px(-2, -3, 1, 1, h.strap); px(2, -4, 1, 1, h.strap); px(4, -3, 1, 1, h.strap); // laces
+      px(-5, -1, 4, 1, '#111111'); px(1, -1, 4, 1, '#111111');         // soles
+      px(-5, -27, 10, 8, h.hair); px(-4, -26, 8, 6, skin);             // hair + face
+      px(f > 0 ? -6 : 4, -24, 2, 6, h.hair);                          // braid down the back
+      px(f > 0 ? -6 : 4, -18, 2, 1, h.strap);                         // braid tie
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye); // eyes
-      px(-1, -21, 2, 1, '#7a3b2a');                                   // mouth
-      px(-5, -29, 10, 3, h.band);                                     // bandana
-      px(-3, -28, 1, 1, h.dot); px(0, -29, 1, 1, h.dot); px(2, -28, 1, 1, h.dot); // bandana dots
-      px(f > 0 ? -7 : 5, -28, 2, 2, h.band); px(f > 0 ? -8 : 6, -26, 2, 3, h.band); // knot tails
+      px(-1, -21, 2, 1, '#8a4a3a');                                   // mouth
+      px(-5, -30, 10, 4, h.cap); px(-6, -27, 12, 1, h.capTrim);        // scout cap + brim
+      if (h.checker) for (let xx = -5; xx < 5; xx++) px(xx, -28, 1, 1, xx & 1 ? h.alt : '#111111'); // check band
+      px(-4, -31, 3, 2, h.gogRim); px(1, -31, 3, 2, h.gogRim); px(-1, -31, 2, 1, h.gogRim); // goggles on the cap
+      px(-3, -31, 2, 1, h.gog); px(2, -31, 2, 1, h.gog);               // lenses
+      px(-3, -31, 1, 1, '#ffffff');                                   // lens shine
     } else if (h.key === 'qs_allstar') {
       // Quest skin: white with a red sash and a blue star on the chest
       px(-6, -14, 12, 2, h.alt);                                     // red sash
