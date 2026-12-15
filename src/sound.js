@@ -12,7 +12,8 @@ const prefs = (() => {
 const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (_) { /* ignore */ } };
 
 let ac = null;          // AudioContext
-let master, musicBus, sfxBus, crowdBus, noiseBuf;
+let master, musicBus, sfxBus, crowdBus, noiseBuf, nesBuf;
+const waves = {}; // 8-bit pulse waves (12.5% and 25% duty): cleaner than a plain square
 let wantMusic = null;   // what should be playing once sound is allowed
 const listeners = new Set();
 
@@ -32,6 +33,15 @@ function init() {
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // NES-style noise: random +1/-1 held for a few samples (crunchy, not hissy)
+  nesBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const n = nesBuf.getChannelData(0);
+  for (let i = 0, v = 1; i < n.length; i++) { if (i % 6 === 0) v = Math.random() < 0.5 ? -1 : 1; n[i] = v * 0.8; }
+  for (const [k, duty] of [['p12', 0.125], ['p25', 0.25]]) {
+    const N = 48, re = new Float32Array(N), im = new Float32Array(N);
+    for (let h = 1; h < N; h++) re[h] = (2 / (h * Math.PI)) * Math.sin(h * Math.PI * duty);
+    waves[k] = ac.createPeriodicWave(re, im);
+  }
   applyPrefs();
   document.addEventListener('visibilitychange', () => {
     if (!ac) return;
@@ -65,7 +75,7 @@ function env(g, t, a, peak, hold, rel) {
 }
 function tone(type, f0, f1, t, dur, vol, bus = sfxBus, a = 0.004) {
   const o = ac.createOscillator(), g = ac.createGain();
-  o.type = type;
+  if (waves[type]) o.setPeriodicWave(waves[type]); else o.type = type;
   o.frequency.setValueAtTime(f0, t);
   if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   env(g, t, a, vol, 0, dur);
@@ -73,9 +83,11 @@ function tone(type, f0, f1, t, dur, vol, bus = sfxBus, a = 0.004) {
   o.start(t); o.stop(t + a + dur + 0.05);
   return o;
 }
-function noise(t, dur, vol, { type = 'lowpass', f = 1000, f1 = null, q = 0.7, bus = sfxBus, a = 0.003 } = {}) {
+function noise(t, dur, vol, { type = 'lowpass', f = 1000, f1 = null, q = 0.7, bus = sfxBus, a = 0.003, buf = null, rate = 1, rate1 = null } = {}) {
   const src = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain();
-  src.buffer = noiseBuf; src.loop = true;
+  src.buffer = buf === 'nes' ? nesBuf : noiseBuf; src.loop = true;
+  src.playbackRate.setValueAtTime(rate, t);
+  if (rate1) src.playbackRate.exponentialRampToValueAtTime(rate1, t + dur);
   flt.type = type; flt.frequency.setValueAtTime(f, t); flt.Q.value = q;
   if (f1) flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
   env(g, t, a, vol, 0, dur);
@@ -197,34 +209,77 @@ function applause(t0, dur, vol = 0.05) {
 
 // ---------------------------------------------------------------- sound effects
 const sfx = {
-  click() { if (!ready()) return; const t = ac.currentTime; tone('square', 2600, 2200, t, 0.018, 0.05); noise(t, 0.01, 0.03, { type: 'highpass', f: 5000 }); },
+  click() { if (!ready()) return; const t = ac.currentTime; tone('p12', 2600, 2200, t, 0.018, 0.06); noise(t, 0.01, 0.03, { type: 'highpass', f: 5000 }); },
   blip(f = 880) { if (!ready()) return; tone('triangle', f, f * 1.5, ac.currentTime, 0.05, 0.08); },
-  hut() { if (!ready()) return; const t = ac.currentTime; tone('square', 196, 160, t, 0.08, 0.06); },
+  // snap: a short low "hut" blip
+  hut() { if (!ready()) return; const t = ac.currentTime; tone('p25', 220, 150, t, 0.07, 0.07); },
+  // tackle: a crunchy 8-bit noise hit with a dropping kick drum under it
   tackle(big) {
     if (!ready()) return;
     const t = ac.currentTime;
-    tone('sine', big ? 150 : 120, 40, t, big ? 0.22 : 0.15, big ? 0.55 : 0.4);
-    noise(t, big ? 0.16 : 0.1, big ? 0.35 : 0.22, { f: big ? 1400 : 900, f1: 200 });
-    if (big) { tone('square', 90, 50, t, 0.12, 0.12); crowdSwell(0.12, 0.2, 1, 1.1); }
+    tone('triangle', big ? 190 : 160, 45, t, big ? 0.2 : 0.13, big ? 0.5 : 0.38);
+    noise(t, big ? 0.2 : 0.12, big ? 0.32 : 0.22, { buf: 'nes', rate: big ? 0.55 : 0.8, rate1: 0.25, f: 4000, type: 'lowpass' });
+    if (big) { tone('p25', 110, 55, t + 0.01, 0.1, 0.08); crowdSwell(0.12, 0.2, 1, 1.1); }
   },
-  throw() { if (!ready()) return; noise(ac.currentTime, 0.28, 0.07, { type: 'bandpass', f: 400, f1: 2400, q: 1.5 }); },
-  kick() { if (!ready()) return; const t = ac.currentTime; tone('sine', 170, 55, t, 0.14, 0.5); noise(t, 0.04, 0.2, { type: 'highpass', f: 1500 }); crowdSwell(0.1, 0.3, 1.2); },
-  catch() { if (!ready()) return; const t = ac.currentTime; tone('square', 1047, null, t, 0.06, 0.06); tone('square', 1568, null, t + 0.06, 0.14, 0.06); crowdSwell(0.1, 0.2, 1, 1.05); },
-  incomplete() { if (!ready()) return; const t = ac.currentTime; tone('sine', 110, 70, t, 0.1, 0.25); if (crowd) { crowd.flt.frequency.setTargetAtTime(450, t, 0.1); crowd.flt.frequency.setTargetAtTime(700, t + 0.8, 0.4); crowdSwell(0.08, 0.3, 1, 0.7); } },
-  fumble() { if (!ready()) return; crowdSwell(0.16, 0.5, 1.5, 1.2); tone('square', 600, 300, ac.currentTime, 0.2, 0.05); },
-  whistle() { if (!ready()) return; const t = ac.currentTime; const o = tone('sine', 2900, 2800, t, 0.28, 0.035); const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 38; lg.gain.value = 120; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + 0.32); },
-  // stadium air horn: a loud brassy chord, two blasts
+  // throw: a quick rising "fwip"
+  throw() { if (!ready()) return; const t = ac.currentTime; tone('p12', 300, 1300, t, 0.12, 0.05); noise(t, 0.1, 0.04, { buf: 'nes', rate: 1.4, type: 'highpass', f: 2000 }); },
+  // kick: a punchy thump + leather "tok"
+  kick() {
+    if (!ready()) return;
+    const t = ac.currentTime;
+    tone('triangle', 220, 50, t, 0.16, 0.55);
+    tone('p25', 880, 440, t, 0.04, 0.06);
+    noise(t, 0.05, 0.18, { buf: 'nes', rate: 1.2, type: 'highpass', f: 1500 });
+    crowdSwell(0.1, 0.3, 1.2);
+  },
+  // catch: two bright rising notes
+  catch() { if (!ready()) return; const t = ac.currentTime; tone('p12', midi(84), null, t, 0.06, 0.07); tone('p12', midi(91), null, t + 0.065, 0.12, 0.07); crowdSwell(0.1, 0.2, 1, 1.05); },
+  // incomplete: a falling "bwomp" and the crowd groans
+  incomplete() {
+    if (!ready()) return;
+    const t = ac.currentTime;
+    tone('p25', midi(64), midi(58), t, 0.12, 0.05); tone('p25', midi(57), midi(50), t + 0.13, 0.2, 0.05);
+    if (crowd) { crowd.flt.frequency.setTargetAtTime(450, t, 0.1); crowd.flt.frequency.setTargetAtTime(700, t + 0.8, 0.4); crowdSwell(0.08, 0.3, 1, 0.7); }
+  },
+  fumble() { if (!ready()) return; const t = ac.currentTime; crowdSwell(0.16, 0.5, 1.5, 1.2); tone('p25', midi(76), midi(64), t, 0.08, 0.05); tone('p25', midi(76), midi(64), t + 0.1, 0.08, 0.05); },
+  // referee whistle: an 8-bit trill, "tweet-TWEEEET"
+  whistle() {
+    if (!ready()) return;
+    const t = ac.currentTime;
+    const blow = (t0, d, vol) => {
+      const o = ac.createOscillator(), g = ac.createGain(), flt = ac.createBiquadFilter();
+      o.setPeriodicWave(waves.p25);
+      o.frequency.setValueAtTime(2050, t0);
+      // fast trill between two notes, like the pea rattling in a whistle
+      const l = ac.createOscillator(), lg = ac.createGain();
+      l.type = 'square'; l.frequency.value = 26; lg.gain.value = 140;
+      l.connect(lg).connect(o.frequency);
+      flt.type = 'lowpass'; flt.frequency.value = 5200;
+      env(g, t0, 0.012, vol, d, 0.05);
+      o.connect(flt).connect(g).connect(sfxBus);
+      o.start(t0); l.start(t0); o.stop(t0 + d + 0.12); l.stop(t0 + d + 0.12);
+    };
+    blow(t, 0.07, 0.035); blow(t + 0.13, 0.32, 0.045);
+  },
+  // stadium horn: a big honking chord of pulse waves, short then long
   horn(t0) {
     const blast = (t, d) => {
-      for (const f of [233, 294, 349]) {
-        const o = ac.createOscillator(), flt = ac.createBiquadFilter(), g = ac.createGain();
-        o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.94, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
-        flt.type = 'lowpass'; flt.frequency.value = 2200; flt.Q.value = 2;
-        env(g, t, 0.03, 0.09, d, 0.15);
-        o.connect(flt).connect(g).connect(sfxBus); o.start(t); o.stop(t + d + 0.3);
+      for (const [f, w] of [[155.6, 'p25'], [196, 'p25'], [233.1, 'p12'], [311.1, 'p12']]) {
+        const o = ac.createOscillator(), g = ac.createGain(), flt = ac.createBiquadFilter();
+        o.setPeriodicWave(waves[w]);
+        o.frequency.setValueAtTime(f * 0.9, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+        o.detune.setValueAtTime((Math.random() - 0.5) * 14, t);
+        flt.type = 'lowpass'; flt.frequency.value = 3200; flt.Q.value = 1.5;
+        env(g, t, 0.02, 0.06, d, 0.12);
+        // a little honk pulse in the volume, like a real air horn
+        const l = ac.createOscillator(), lg = ac.createGain();
+        l.frequency.value = 11; lg.gain.value = 0.012;
+        l.connect(lg).connect(g.gain);
+        o.connect(flt).connect(g).connect(sfxBus);
+        o.start(t); l.start(t); o.stop(t + d + 0.25); l.stop(t + d + 0.25);
       }
     };
-    blast(t0, 0.35); blast(t0 + 0.55, 1.1);
+    blast(t0, 0.22); blast(t0 + 0.38, 1.0);
   },
   // TOUCHDOWN: horn + the crowd goes wild (much louder when it's your team)
   touchdown(mine) {

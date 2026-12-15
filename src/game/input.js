@@ -90,6 +90,7 @@ export class Input {
   }
 
   hit(i, pos, touch = false) {
+    pos = this.r.unview ? this.r.unview(pos) : pos; // the game camera is zoomed out
     const p = this.r.playerScreen(i);
     if (!p) return false;
     // Fingers are less precise than a mouse, so touches get a bigger target
@@ -134,7 +135,7 @@ export class Input {
         let best = -1, bd = 1e9;
         for (const i of ids) {
           if (!this.hit(i, pos, touch)) continue;
-          const p = this.r.playerScreen(i), d = Math.hypot(pos.x - p.sx, pos.y - (p.sy - 14));
+          const p = this.r.playerScreen(i), w = this.r.unview(pos), d = Math.hypot(w.x - p.sx, w.y - (p.sy - 14));
           if (d < bd) { bd = d; best = i; }
         }
         if (best >= 0) this.push({ type: 'pick', i: best });

@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'wide-camera',
+    title: 'BIGGER STADIUM + BETTER SOUNDS',
+    items: [
+      'THE GAME CAMERA IS ZOOMED OUT A LITTLE: NOW YOU SEE THE THICK SIDELINES, BOTH TEAMS ON THEIR BENCHES WITH BACKUP PLAYERS AND THE COACH, THE CHAIN CREW WITH THE DOWN MARKERS, AND THE FIRST ROWS OF FANS.',
+      'THE BACKUPS JUMP AND CHEER WHEN THEIR TEAM SCORES.',
+      'BETTER 8-BIT SOUND EFFECTS: A REAL TRILLING REF WHISTLE, A BIGGER TOUCHDOWN HORN, AND PUNCHIER TACKLES, THROWS, CATCHES AND KICKS.',
+    ],
+  },
+  {
     id: 'admin-stats',
     title: 'ADMIN PANEL UPGRADE',
     items: [

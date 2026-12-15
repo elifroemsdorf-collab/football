@@ -8,6 +8,11 @@ export const H = 540;
 export const XS = 16; // pixels per yard horizontally
 export const YS = 8;  // pixels per yard vertically (squashed retro perspective)
 export const TOP = 88;
+export const GAME_ZOOM = 0.78; // the game camera is zoomed out to 78% to show the sidelines and fans
+const VIEW_TOP = 142;           // where the top sideline of the field lands on screen
+const CEL_ZOOM = 3.2;           // touchdown celebration close-up (on top of GAME_ZOOM)
+const SIDE_FAR = 46, SIDE_NEAR = 38, SIDE_END = 44; // grass between the field and the walls (screen px at zoom 1)
+const crowdHash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
 const FONT = '"Press Start 2P", monospace';
 
 function shade(hex, amt) {
@@ -59,6 +64,12 @@ export class Renderer {
   mashFx(side) { this.mash.push({ side, t: 0.35, x: (Math.random() - 0.5) * 60 }); }
 
   toScreen(x, y) { return { sx: (x - this.camX) * XS + W / 2, sy: TOP + y * YS }; }
+  // Canvas position (what the mouse / finger touched) -> the unzoomed screen position used by toScreen
+  unview(pos) {
+    if (!this.view) return pos;
+    const p = this.view.inverse().transformPoint({ x: pos.x, y: pos.y });
+    return { x: p.x, y: p.y };
+  }
   toField(sx, sy) { return { x: (sx - W / 2) / XS + this.camX, y: (sy - TOP) / YS }; }
 
   // Screen position of player i (feet)
@@ -124,20 +135,25 @@ export class Renderer {
 
     // Celebration: zoom in on the scorer (and back out after)
     this.celZ = this.celZ || 1;
-    this.celZ += ((celI >= 0 ? 2.6 : 1) - this.celZ) * Math.min(1, dt * 3);
+    this.celZ += ((celI >= 0 ? CEL_ZOOM : 1) - this.celZ) * Math.min(1, dt * 3);
     if (this.celZ < 1.01) this.celZ = 1;
     const zoomed = this.celZ > 1 && this.celAnchor != null && this.disp[this.celAnchor];
+    // Wipe the whole screen every frame (nothing from old frames can get stuck around the edges)
+    ctx.fillStyle = '#0b1020';
+    ctx.fillRect(0, 0, W, H);
+    // Camera: zoomed out a little so the sidelines, benches and the first rows of fans are in view
+    ctx.save();
+    ctx.translate(W / 2, VIEW_TOP);
+    ctx.scale(GAME_ZOOM, GAME_ZOOM);
+    ctx.translate(-W / 2, -TOP);
     if (zoomed) {
-      // Wipe the whole screen first: zoomed out parts used to keep old frames (weather got stuck in the corners)
-      ctx.fillStyle = '#0b1020';
-      ctx.fillRect(0, 0, W, H);
-      const a = this.playerScreen(this.celAnchor), u = (this.celZ - 1) / 1.6;
+      const a = this.playerScreen(this.celAnchor), u = (this.celZ - 1) / (CEL_ZOOM - 1);
       const ax = a.sx, ay = a.sy - 14;
-      ctx.save();
-      ctx.translate(ax + (W / 2 - ax) * u, ay + (H * 0.56 - ay) * u);
+      ctx.translate(ax + (W / 2 - ax) * u, ay + (TOP + 170 - ay) * u);
       ctx.scale(this.celZ, this.celZ);
       ctx.translate(-ax, -ay);
     }
+    this.view = ctx.getTransform();
     this.drawField(offColor, defColor, s);
 
     const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick', 'celebrate'].includes(s.ph);
@@ -262,7 +278,7 @@ export class Renderer {
       }
     }
 
-    if (zoomed) ctx.restore();
+    ctx.restore();
     this.drawWeather(s, dt);
     this.drawHUD(s, me);
     if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
@@ -467,10 +483,9 @@ export class Renderer {
   drawField(offColor, defColor, s) {
     const ctx = this.x;
     const fh = FIELD_H * YS;
-    if (this.celZ > 1) this.drawStadiumBack(offColor, defColor, fh);
-    else { ctx.fillStyle = '#163d16'; ctx.fillRect(0, 0, W, H); }
-    const left = Math.floor(this.camX - W / 2 / XS) - 1;
-    const right = Math.ceil(this.camX + W / 2 / XS) + 1;
+    this.drawStadiumBack(offColor, defColor, fh, s);
+    const left = Math.floor(this.camX - W / 2 / XS / GAME_ZOOM) - 1;
+    const right = Math.ceil(this.camX + W / 2 / XS / GAME_ZOOM) + 1;
     for (let x = Math.max(0, Math.floor(left / 5) * 5); x < Math.min(120, right); x += 5) {
       const a = this.toScreen(x, 0);
       let col = (x / 5) % 2 === 0 ? '#3c8f3c' : '#358535';
@@ -532,77 +547,183 @@ export class Renderer {
     }
     // Sidelines
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, TOP - 3, W, 3);
-    ctx.fillRect(0, TOP + fh, W, 3);
+    const sl0 = this.toScreen(0, 0).sx, sl1 = this.toScreen(120, 0).sx;
+    ctx.fillRect(sl0 - 3, TOP - 3, sl1 - sl0 + 6, 3);
+    ctx.fillRect(sl0 - 3, TOP + fh, sl1 - sl0 + 6, 3);
+    ctx.fillRect(sl0 - 3, TOP - 3, 3, fh + 6);
+    ctx.fillRect(sl1, TOP - 3, 3, fh + 6);
   }
 
-  // The stadium around the field: only seen when the camera zooms in (celebrations), so the
-  // area past the end zones and sidelines is stands and a cheering crowd instead of empty space.
-  drawStadiumBack(offColor, defColor, fh) {
+  // The stadium around the field (the game camera is zoomed out a little, so it's always in view):
+  // a thick grass sideline, both teams' benches with backup players and a coach on the far side,
+  // the chain crew with the down markers on the near side, padded walls and the first rows of fans.
+  drawStadiumBack(offColor, defColor, fh, s) {
     const ctx = this.x;
-    // What part of the world is on screen right now (the zoom transform is active)
+    // What part of the world is on screen right now (the camera transform is active)
     const inv = ctx.getTransform().inverse();
     const c0 = inv.transformPoint({ x: 0, y: 0 }), c1 = inv.transformPoint({ x: this.c.width, y: this.c.height });
     const vx0 = Math.min(c0.x, c1.x) - 8, vx1 = Math.max(c0.x, c1.x) + 8;
     const vy0 = Math.min(c0.y, c1.y) - 8, vy1 = Math.max(c0.y, c1.y) + 8;
     const fx0 = this.toScreen(0, 0).sx, fx1 = this.toScreen(120, 0).sx;
     const top = TOP - 3, bot = TOP + fh + 3;
-    const APRON = 28;           // grass strip around the field
-    const ax0 = fx0 - APRON * 1.6, ax1 = fx1 + APRON * 1.6, ay0 = top - APRON, ay1 = bot + APRON;
-    // sky / concrete
+    const ax0 = fx0 - SIDE_END, ax1 = fx1 + SIDE_END, ay0 = top - SIDE_FAR, ay1 = bot + SIDE_NEAR;
+    const t = this.time || 0;
+    const colA = JERSEY_COLORS[s.t.A.color] || offColor, colB = JERSEY_COLORS[s.t.B.color] || defColor;
+    // concrete behind everything
     ctx.fillStyle = '#0b1020';
     ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
-    // stands: a sloped bowl of seat rows all the way around
-    const t = this.time || 0;
-    const seat = 9;
-    const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
-    const shirt = ['#e74c3c', '#f6c445', '#3b7ddd', '#ffffff', '#2ecc71', '#9b59b6', '#ff8c2f', offColor, defColor, offColor];
-    const skin = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'];
-    const x0 = Math.floor(vx0 / seat) * seat, y0 = Math.floor(vy0 / seat) * seat;
-    for (let y = y0; y < vy1; y += seat) {
-      for (let x = x0; x < vx1; x += seat) {
-        if (x + seat > ax0 - 6 && x < ax1 + 6 && y + seat > ay0 - 6 && y < ay1 + 6) continue; // field + apron + wall
-        const gx = Math.round(x / seat), gy = Math.round(y / seat);
-        // seat row (darker every other row, like steps)
-        ctx.fillStyle = gy % 2 ? '#1c2438' : '#232c44';
-        ctx.fillRect(x, y, seat, seat);
-        const r = hash(gx, gy);
-        if (r < 0.12) continue; // empty seat
-        // fans jump during the celebration
-        const hop = Math.max(0, Math.sin(t * 7 + r * 40)) * 2.5;
-        ctx.fillStyle = shirt[Math.floor(hash(gy, gx) * shirt.length)];
-        ctx.fillRect(x + 2, y + 4 - hop, 5, 4);
-        ctx.fillStyle = skin[Math.floor(r * 97) % skin.length];
-        ctx.fillRect(x + 3, y + 1 - hop, 3, 3);
-        if (r > 0.93) { ctx.fillStyle = r > 0.965 ? offColor : '#ffe14d'; ctx.fillRect(x + 1, y - 4 - hop, 2, 4); ctx.fillRect(x + 6, y - 4 - hop, 2, 4); } // arms up / foam fingers
+    // the stands
+    const inStands = (x, y, w, h) => !(x + w > ax0 - 6 && x < ax1 + 6 && y + h > ay0 - 6 && y < ay1 + 6);
+    const rects = [
+      [vx0, vy0, vx1 - vx0, ay0 - 6 - vy0],               // far side
+      [vx0, ay1 + 6, vx1 - vx0, vy1 - ay1 - 6],           // near side
+      [vx0, ay0 - 6, ax0 - 6 - vx0, ay1 - ay0 + 12],      // behind the left end zone
+      [ax1 + 6, ay0 - 6, vx1 - ax1 - 6, ay1 - ay0 + 12],  // behind the right end zone
+    ];
+    const celebrating = this.celZ > 1;
+    if (!celebrating) {
+      // a repeating picture of the crowd (cheap to draw every frame)
+      const key = colA + colB;
+      if (!this.crowdPat || this.crowdKey !== key) { this.crowdPat = ctx.createPattern(this.crowdTile(colA, colB), 'repeat'); this.crowdKey = key; }
+      ctx.fillStyle = this.crowdPat;
+      for (const [x, y, w, h] of rects) if (w > 0 && h > 0) ctx.fillRect(x, y, w, h);
+    } else {
+      // celebration close-up: every fan is drawn, and they jump
+      const seat = 9;
+      const x0 = Math.floor(vx0 / seat) * seat, y0 = Math.floor(vy0 / seat) * seat;
+      for (let y = y0; y < vy1; y += seat) {
+        for (let x = x0; x < vx1; x += seat) {
+          if (!inStands(x, y, seat, seat)) continue;
+          const gx = Math.round(x / seat), gy = Math.round(y / seat);
+          this.drawFan(ctx, x, y, gx, gy, colA, colB, Math.max(0, Math.sin(t * 7 + crowdHash(gx, gy) * 40)) * 2.5);
+        }
       }
     }
-    // padded wall in front of the stands (home color on top, away color on the bottom)
-    ctx.fillStyle = shade(offColor, -30);
-    ctx.fillRect(ax0 - 6, ay0 - 6, ax1 - ax0 + 12, 6);
-    ctx.fillRect(ax0 - 6, ay0 - 6, 6, (ay1 - ay0) / 2 + 6);
-    ctx.fillStyle = shade(defColor, -30);
-    ctx.fillRect(ax0 - 6, ay1, ax1 - ax0 + 12, 6);
-    ctx.fillRect(ax1, (ay0 + ay1) / 2, 6, (ay1 - ay0) / 2 + 6);
-    ctx.fillStyle = shade(offColor, -30);
-    ctx.fillRect(ax1, ay0 - 6, 6, (ay1 - ay0) / 2 + 6);
-    ctx.fillStyle = shade(defColor, -30);
-    ctx.fillRect(ax0 - 6, (ay0 + ay1) / 2, 6, (ay1 - ay0) / 2 + 6);
-    // grass apron around the field
-    ctx.fillStyle = '#163d16';
+    // padded walls (team colors)
+    ctx.fillStyle = shade(colA, -30);
+    ctx.fillRect(ax0 - 6, ay0 - 6, (ax1 - ax0) / 2 + 6, 6);
+    ctx.fillRect(ax0 - 6, ay0 - 6, 6, ay1 - ay0 + 12);
+    ctx.fillRect(ax0 - 6, ay1, (ax1 - ax0) / 2 + 6, 6);
+    ctx.fillStyle = shade(colB, -30);
+    ctx.fillRect((ax0 + ax1) / 2, ay0 - 6, (ax1 - ax0) / 2 + 6, 6);
+    ctx.fillRect(ax1, ay0 - 6, 6, ay1 - ay0 + 12);
+    ctx.fillRect((ax0 + ax1) / 2, ay1, (ax1 - ax0) / 2 + 6, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(ax0 - 6, ay0 - 6, ax1 - ax0 + 12, 1);
+    // grass around the field, mowed in stripes
+    ctx.fillStyle = '#1d4d1d';
     ctx.fillRect(ax0, ay0, ax1 - ax0, ay1 - ay0);
-    ctx.fillStyle = '#1b471b';
-    for (let x = ax0; x < ax1; x += 24) ctx.fillRect(x, ay0, 12, ay1 - ay0);
+    ctx.fillStyle = '#215421';
+    for (let x = ax0; x < ax1; x += 40) ctx.fillRect(x, ay0, 20, ay1 - ay0);
+    // the coaches' box: a white dashed line along each sideline
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const yy of [top - 14, bot + 11]) for (let x = this.toScreen(25, 0).sx; x < this.toScreen(95, 0).sx; x += 14) ctx.fillRect(x, yy, 8, 2);
     // goal posts behind each end line
     for (const gx of [fx0, fx1]) {
-      const cy = TOP + fh / 2, dir = gx === fx0 ? -1 : 1;
-      const px = gx + dir * 10;
+      const cy = TOP + fh / 2, dir = gx === fx0 ? -1 : 1, px = gx + dir * 10;
       ctx.fillStyle = '#ffd21f';
-      ctx.fillRect(px - 2, cy - 4, 4, 8);             // base pad
-      ctx.fillRect(px - 2 + dir * 6, cy - 3, 3, 6);   // neck
-      ctx.fillRect(px - 1 + dir * 8, cy - 46, 3, 92); // crossbar (seen from above, it runs along the end line)
+      ctx.fillRect(px - 2, cy - 4, 4, 8);
+      ctx.fillRect(px - 2 + dir * 6, cy - 3, 3, 6);
+      ctx.fillRect(px - 1 + dir * 8, cy - 46, 3, 92);
       ctx.fillRect(px - 1 + dir * 8, cy - 46, dir * 10, 3);
       ctx.fillRect(px - 1 + dir * 8, cy + 43, dir * 10, 3);
+    }
+    if (vy0 < top) this.drawBenches(s, colA, colB, top, t);
+    if (vy1 > bot) this.drawChainCrew(s, bot, t);
+  }
+
+  // A small picture of fans, repeated over the stands
+  crowdTile(colA, colB) {
+    const seat = 9, cols = 24, rows = 12;
+    const c = document.createElement('canvas');
+    c.width = seat * cols; c.height = seat * rows;
+    const g = c.getContext('2d');
+    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) this.drawFan(g, gx * seat, gy * seat, gx, gy, colA, colB, 0);
+    return c;
+  }
+  drawFan(g, x, y, gx, gy, colA, colB, hop) {
+    const seat = 9;
+    g.fillStyle = gy % 2 ? '#1c2438' : '#232c44';
+    g.fillRect(x, y, seat, seat);
+    const r = crowdHash(gx, gy);
+    if (r < 0.12) return; // empty seat
+    const shirts = ['#e74c3c', '#f6c445', '#3b7ddd', '#ffffff', '#2ecc71', '#9b59b6', '#ff8c2f', colA, colB, colA, colB];
+    const skins = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'];
+    g.fillStyle = shirts[Math.floor(crowdHash(gy, gx) * shirts.length)];
+    g.fillRect(x + 2, y + 4 - hop, 5, 4);
+    g.fillStyle = skins[Math.floor(r * 97) % skins.length];
+    g.fillRect(x + 3, y + 1 - hop, 3, 3);
+    if (r > 0.93) { g.fillStyle = r > 0.965 ? colA : '#ffe14d'; g.fillRect(x + 1, y - 3 - hop, 2, 4); g.fillRect(x + 6, y - 3 - hop, 2, 4); }
+  }
+
+  // Far sideline: each team's bench, backups standing in front of it, a coach and a water cooler
+  drawBenches(s, colA, colB, top, t) {
+    const ctx = this.x;
+    const scoring = s.ph === 'celebrate' && s.cel ? s.cel.side : null;
+    for (const [side, x0, x1, col] of [['A', 28, 50, colA], ['B', 70, 92, colB]]) {
+      const a = this.toScreen(x0, 0).sx, b = this.toScreen(x1, 0).sx;
+      const by = top - SIDE_FAR + 6;
+      // bench: a long seat with team-color backs
+      ctx.fillStyle = '#3a3f4a'; ctx.fillRect(a, by + 6, b - a, 5);
+      ctx.fillStyle = shade(col, -20); ctx.fillRect(a, by, b - a, 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(a, by, b - a, 1);
+      // water cooler at the end of the bench
+      ctx.fillStyle = '#ff8c2f'; ctx.fillRect(b + 6, by + 1, 9, 10);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(b + 6, by + 1, 9, 2);
+      // backup players standing in front of the bench, watching the game
+      const team = s.t[side];
+      const helm = helmetHex(team) || col;
+      const n = 8;
+      for (let i = 0; i < n; i++) {
+        const px = a + 10 + i * ((b - a - 20) / (n - 1));
+        const seed = crowdHash(i * 3 + (side === 'A' ? 1 : 7), 5);
+        const jump = scoring === side ? Math.max(0, Math.sin(t * 9 + seed * 20)) * 6 : Math.max(0, Math.sin(t * 2 + seed * 30)) * 0.8;
+        this.drawBackup(px, top - 6 - jump, col, helm, seed, scoring === side);
+      }
+      // head coach with a headset and a play sheet, pacing a little
+      const cx = (a + b) / 2 + Math.sin(t * 0.6 + (side === 'A' ? 0 : 2)) * 30;
+      const cy = top - 3;
+      ctx.fillStyle = '#20232a'; ctx.fillRect(cx - 3, cy - 8, 6, 8);          // pants
+      ctx.fillStyle = shade(col, 10); ctx.fillRect(cx - 4, cy - 17, 8, 9);    // team polo
+      ctx.fillStyle = '#e0ac69'; ctx.fillRect(cx - 3, cy - 23, 6, 6);        // head
+      ctx.fillStyle = '#111'; ctx.fillRect(cx - 4, cy - 24, 8, 2); ctx.fillRect(cx + 3, cy - 22, 2, 4); // cap + headset
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(cx + 4, cy - 15, 4, 5);        // play sheet
+    }
+  }
+  drawBackup(x, feet, col, helm, seed, cheering) {
+    const ctx = this.x;
+    ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, feet - 7, 2, 7); ctx.fillRect(x + 1, feet - 7, 2, 7); // pants
+    ctx.fillStyle = col; ctx.fillRect(x - 4, feet - 15, 8, 8);                                          // jersey
+    ctx.fillStyle = shade(col, -35); ctx.fillRect(x - 4, feet - 15, 8, 2);                              // shoulder pads
+    if (cheering) { ctx.fillStyle = col; ctx.fillRect(x - 6, feet - 21, 2, 7); ctx.fillRect(x + 4, feet - 21, 2, 7); } // arms up
+    else if (seed > 0.6) { ctx.fillStyle = helm; ctx.fillRect(x + 4, feet - 12, 5, 4); }                // helmet in hand
+    ctx.fillStyle = seed > 0.6 && !cheering ? ['#f1c27d', '#c68642', '#8d5524'][Math.floor(seed * 30) % 3] : helm;
+    ctx.fillRect(x - 3, feet - 21, 6, 6);                                                               // helmet / head
+  }
+
+  // Near sideline: the chain crew holding the down marker and the first-down stick, plus photographers
+  drawChainCrew(s, bot, t) {
+    const ctx = this.x;
+    const y = bot + 16;
+    const marks = [[s.lx, '#ff8c2f', String(Math.min(4, s.dn || 1))]];
+    if (s.lx + s.tg < 110) marks.push([s.lx + s.tg, '#ffe14d', '']);
+    for (const [yd, col, label] of marks) {
+      const x = this.toScreen(yd, 0).sx;
+      ctx.fillStyle = '#20232a'; ctx.fillRect(x - 3, y + 6, 6, 8);              // crew member
+      ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x - 4, y - 2, 8, 8);
+      ctx.fillStyle = '#111'; for (let k = 0; k < 4; k++) ctx.fillRect(x - 4 + k * 2, y - 2, 1, 8); // striped shirt
+      ctx.fillStyle = '#e0ac69'; ctx.fillRect(x - 2, y - 7, 5, 5);
+      ctx.fillStyle = col; ctx.fillRect(x - 1, y - 14, 3, 18);                  // pole
+      ctx.fillRect(x - 6, y - 20, 13, 8);                                       // sign on top
+      if (label) this.text(label, x + 1, y - 13, 7, '#000');
+    }
+    // photographers near each end zone
+    for (const yd of [8, 112]) {
+      const x = this.toScreen(yd, 0).sx + Math.sin(t * 0.4 + yd) * 6;
+      ctx.fillStyle = '#2b2f38'; ctx.fillRect(x - 4, y - 4, 8, 14);
+      ctx.fillStyle = '#c68642'; ctx.fillRect(x - 3, y - 10, 6, 6);
+      ctx.fillStyle = '#111'; ctx.fillRect(x - 9, y - 9, 6, 5); ctx.fillRect(x - 14, y - 8, 5, 3); // camera + lens
+      if ((Math.floor(t * 3 + yd) % 17) === 0) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(x - 12, y - 12, 4, 4); } // flash
     }
   }
 
