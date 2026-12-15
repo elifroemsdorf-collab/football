@@ -903,6 +903,10 @@ $$;
 create or replace function public._sunset_skins() returns text[] language sql immutable as $$
   select array['sn_boss','sn_queen']
 $$;
+-- Airborne: original paratrooper skins, 50 gold each or both in 'pack_trooper' for 85
+create or replace function public._trooper_skins() returns text[] language sql immutable as $$
+  select array['at_soldier','at_gold']
+$$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:
 -- 3 common, 2 rare, 1 legendary (see open_crate()).
@@ -965,7 +969,8 @@ alter table public.profiles add constraint profiles_jersey_color_check check (
   or jersey_color = any (public._neon_skins()) or jersey_color = any (public._hero_skins())
   or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
-  or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins()));
+  or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins())
+  or jersey_color = any (public._trooper_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -1022,7 +1027,7 @@ begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
           or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
-          or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()))
+          or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -1033,7 +1038,7 @@ begin
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
      or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
-     or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) then
+     or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -1105,6 +1110,14 @@ begin
   elsif item_id = any (_sunset_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
+  elsif item_id = any (_trooper_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 50;
+  elsif item_id = 'pack_trooper' then
+    -- both Airborne skins for 85; if you already have one, the other is just 50
+    select cardinality(_trooper_skins()) - count(*) into missing from owned_items where user_id = me and item = any (_trooper_skins());
+    if missing = 0 then raise exception 'YOU ALREADY OWN THE WHOLE PACK'; end if;
+    price := least(85, missing * 50);
   elsif item_id = 'pack_buddy' then
     -- All 7 Buddies for 280; if you already have some, you only pay 50 for each one you're missing (max 280)
     select cardinality(_earth_buddies()) - count(*) into missing from owned_items where user_id = me and item = any (_earth_buddies());
@@ -1136,6 +1149,9 @@ begin
       values (me, 'ff_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
   elsif hero is not null then
     insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
+  elsif item_id = 'pack_trooper' then
+    insert into owned_items (user_id, item, source)
+      select me, s, 'trooper_pack' from unnest(_trooper_skins()) as s on conflict do nothing;
   elsif bpack then
     insert into owned_items (user_id, item, source)
       select me, b, 'buddy_pack' from unnest(_earth_buddies()) as b on conflict do nothing;
@@ -1182,6 +1198,12 @@ begin
            (select count(*) from owned_items o where o.item = b.s and o.source = 'single')::int,
            (select count(*) from owned_items o where o.item = b.s and o.source = 'buddy_pack')::int
       from unnest(_buddy_skins() || _sunset_skins()) as b(s)
+    union all
+    select t.s,
+           (select count(*) from owned_items o where o.item = t.s)::int,
+           (select count(*) from owned_items o where o.item = t.s and o.source = 'single')::int,
+           (select count(*) from owned_items o where o.item = t.s and o.source = 'trooper_pack')::int
+      from unnest(_trooper_skins()) as t(s)
     union all
     select 'pack_buddy'::text,
            (select count(distinct o.user_id) from owned_items o where o.source = 'buddy_pack')::int, 0,
@@ -1615,7 +1637,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
       || _emote_shop() || _badge_items() || array['hk_hacker'] || _quest_items()
-      || _food_skins() || _food_balls() || _food_capes()
+      || _food_skins() || _food_balls() || _food_capes() || _trooper_skins()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$

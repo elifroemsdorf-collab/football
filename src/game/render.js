@@ -1948,6 +1948,26 @@ export class Renderer {
       px(-1, -18, 2, 7, h.alt); px(-3, -16, 6, 2, h.alt); px(-2, -13, 1, 2, h.alt); px(1, -13, 1, 2, h.alt);
       px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
       px(-4, -28, 8, 1, '#fff3b0');                                  // shine on the gold helmet
+    } else if (h.trooper) {
+      // Airborne paratrooper (original design): flight suit, chest harness, chute pack,
+      // leather flight helmet with ear flaps and goggles pushed up on the forehead
+      const bx = f > 0 ? -10 : 6;                                     // the back side
+      px(bx, -20, 4, 9, h.pack); px(bx, -20, 4, 1, h.trim); px(bx + 1, -16, 2, 1, h.trim); // chute pack
+      px(-6, -14, 12, 2, h.main);                                     // cover the jersey stripe
+      px(-6, -19, 12, 1, h.alt);                                      // collar
+      px(-4, -19, 1, 8, h.trim); px(3, -19, 1, 8, h.trim);             // shoulder straps
+      px(-4, -15, 8, 1, h.trim); px(-1, -16, 2, 2, h.buckle);          // chest strap + buckle
+      px(-6, -11, 12, 1, h.trim);                                     // belt
+      px(-9, -12 - armOff, 3, 1, h.trim); px(6, -12 + armOff, 3, 1, h.trim); // gloves
+      px(-3, -26, 6, 6, '#c68e64');                                   // face
+      px(f > 0 ? -1 : -2, -24, 1, 1, '#111111'); px(f > 0 ? 2 : 1, -24, 1, 1, '#111111'); // eyes
+      px(-3, -21, 6, 1, '#a8704c');                                   // chin shadow
+      px(-5, -29, 10, 4, h.helmet);                                   // flight helmet
+      px(-5, -25, 2, 5, h.helmet); px(3, -25, 2, 5, h.helmet);         // ear flaps
+      px(-3, -20, 6, 1, h.trim);                                      // chin strap
+      px(-4, -28, 3, 2, h.gog); px(1, -28, 3, 2, h.gog); px(-1, -28, 2, 1, h.trim); // goggles
+      px(-3, -28, 1, 1, '#ffffff'); px(2, -28, 1, 1, '#ffffff');       // lens shine
+      px(-5, -29, 10, 1, h.alt);                                      // helmet seam
     } else if (h.key === 'qs_allstar') {
       // Quest skin: white with a red sash and a blue star on the chest
       px(-6, -14, 12, 2, h.alt);                                     // red sash

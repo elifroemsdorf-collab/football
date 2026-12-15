@@ -101,6 +101,8 @@ export const HERO = {
   bd_gem: { name: 'GEM WATER BUDDY', hex: '#cfdceb', helmet: '#cfdceb', main: '#eef4fa', alt: '#aebdcf', trim: '#6d7f95', eye: '#111111', fx: '#8fb0dc', buddy: true },
   bd_holo: { name: 'HOLOFOIL WATER BUDDY', hex: '#7fd3c8', helmet: '#7fd3c8', main: '#4fb0f0', mid: '#5fe08f', alt: '#ef77d6', trim: '#8a3fb0', eye: '#111111', fx: '#d070e0', buddy: true },
   // Sunset City (shop, 50 gold each): original beach-town characters
+  at_soldier: { name: 'AIRBORNE ATTACK SOLDIER', hex: '#6b7a45', helmet: '#6b4a2b', main: '#6b7a45', alt: '#8a7a55', trim: '#3b2a1a', eye: '#111111', pants: '#5d6a3b', pack: '#4f5a33', gog: '#8fd3f4', buckle: '#c0c0c0', trooper: true },
+  at_gold: { name: 'AIRBORNE ATTACK SOLDIER – MIDNIGHT GOLD', hex: '#16161a', helmet: '#1f1f24', main: '#16161a', alt: '#d4a72c', trim: '#d4a72c', eye: '#ffffff', pants: '#101013', pack: '#26262c', gog: '#ffd54f', buckle: '#ffe9a0', trooper: true },
   sn_boss: { name: 'BEACH BOSS', hex: '#1fb3a5', helmet: '#2a1a10', main: '#1fb3a5', alt: '#ff6fa3', trim: '#2a1a10', eye: '#111111', pants: '#f2efe6', sunset: true },
   sn_queen: { name: 'SUNSET QUEEN', hex: '#ff7f45', helmet: '#5a2418', main: '#ff9a3d', alt: '#ff4f8b', trim: '#5a2418', eye: '#111111', pants: '#5b2a86', sunset: true },
   // Earth Buddies (shop, 50 gold each or 280 for all 7): blocky buddies with a carved bark mask, a sprout on top and a leaf drifting by.
@@ -130,6 +132,9 @@ export const HERO_PRICE = 50;
 export const HEROES_ON_SALE = false;
 export const SUNSET_ORDER = ['sn_boss', 'sn_queen'];
 export const SUNSET_PRICE = 50;
+// Airborne: original paratrooper skins (flight suit, chest harness, chute pack, flight helmet with goggles)
+export const TROOPER_ORDER = ['at_soldier', 'at_gold'];
+export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
 // Earth Buddies are sold now; Water Buddies are out of the shop (owners keep theirs)
 export const BUDDY_ORDER = ['eb_earth', 'eb_gold', 'eb_quack', 'eb_gummy', 'eb_galaxy', 'eb_cube', 'eb_gem'];
 export const WATER_BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy', 'bd_gem', 'bd_holo'];

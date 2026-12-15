@@ -983,3 +983,7 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .q-toast { border-color: #b388ff; }
 .q-toast .badge-ic { color: #b388ff; }
 @media (max-width: 560px) { .m-tiers { grid-template-columns: repeat(2, 1fr); } .q-crate { flex-direction: column; } }
+
+/* Airborne skins */
+.trooper-sec { border-color: #8a7a55; background: linear-gradient(180deg, rgba(107,122,69,0.28), rgba(22,22,26,0.4)); }
+.trooper-title { color: #e8dcb0; text-shadow: 2px 2px 0 #3b2a1a; }

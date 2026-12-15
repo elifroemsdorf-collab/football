@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'airborne',
+    title: 'NEW IN THE SHOP: AIRBORNE',
+    items: [
+      'TWO NEW PARATROOPER SKINS, RIGHT BELOW THE CHRISTMAS CRATES: AIRBORNE ATTACK SOLDIER AND AIRBORNE ATTACK SOLDIER – MIDNIGHT GOLD.',
+      'FLIGHT HELMET WITH GOGGLES, CHEST HARNESS AND A CHUTE PACK ON THE BACK.',
+      '50 GOLD EACH, OR THE AIRBORNE PACK WITH BOTH FOR 85 GOLD.',
+    ],
+  },
+  {
     id: 'quests',
     title: 'QUESTS ARE HERE',
     items: [

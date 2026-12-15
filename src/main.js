@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, TROOPER_PRICE, TROOPER_PACK_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -1284,6 +1284,26 @@ async function shopScreen() {
               </div>`; }).join('')}
           </div>
         </section>` : ''}
+        <section class="sunset-sec trooper-sec">
+          <h3 class="sunset-title trooper-title">AIRBORNE</h3>
+          <p class="dim tiny sunset-sub">FLIGHT SUITS, GOGGLES AND A CHUTE PACK. READY TO DROP IN.</p>
+          <p class="label">SKINS · ${TROOPER_PRICE} GOLD EACH</p>
+          <div class="skin-grid hero-grid">
+            ${TROOPER_ORDER.map((n) => `
+              <div class="skin hero ${owned.has(n) ? 'owned' : ''}">
+                <canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>
+                <span class="skin-name">${HERO[n].name}</span>
+                ${buyBtn(n, TROOPER_PRICE)}
+              </div>`).join('')}
+          </div>
+          ${(() => { const miss = TROOPER_ORDER.filter((n) => !owned.has(n)).length; const p = Math.min(TROOPER_PACK_PRICE, miss * TROOPER_PRICE); return `
+          <div class="skin hero buddy-pack ${miss ? '' : 'owned'}">
+            <div class="pack-row">${TROOPER_ORDER.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>
+            <span class="skin-name">AIRBORNE PACK · BOTH SKINS</span>
+            <span class="dim tiny">${miss === TROOPER_ORDER.length ? `SAVE ${TROOPER_ORDER.length * TROOPER_PRICE - TROOPER_PACK_PRICE} GOLD` : miss ? 'GETS THE ONE YOU\'RE MISSING' : ''}</span>
+            ${miss ? `<button class="btn small alt buy" data-item="pack_trooper" data-price="${p}" ${gold < p ? 'disabled' : ''}><i class="coin"></i> ${p}</button>` : '<span class="owned-tag">OWNED</span>'}
+          </div>`; })()}
+        </section>
         <section class="style-sec food-sec">
           <h3 class="style-title food-title">FOOD FIGHT</h3>
           <p class="dim tiny style-sub">TACO · DONUT · PIZZA · BURGER · HOT DOG · ICE CREAM</p>
@@ -1499,7 +1519,8 @@ async function shopScreen() {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
     const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk];
-    const what = item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
+    const what = item === 'pack_trooper' ? 'the AIRBORNE PACK (both Airborne skins)'
+      : item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
       : item.startsWith('pack_food_') ? `the ${HERO['ff_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_set_') ? `the ${HERO['sk_' + item.slice(9)].name} SET (skin + ball + cape)`
       : HERO[item.replace(/^pack_/, '')] && item.startsWith('pack_') ? `the ${HERO[item.slice(5)].name} PACK (skin + ${HERO_BALLS[heroBallOf(item.slice(5))].name})`
@@ -1542,7 +1563,7 @@ async function inventoryScreen() {
   const myFoodBalls = FOOD_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
   const myBuddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].filter((n) => owned.has(n));
-  const mySunset = SUNSET_ORDER.filter((n) => owned.has(n));
+  const mySunset = [...SUNSET_ORDER, ...TROOPER_ORDER].filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
@@ -1814,6 +1835,7 @@ const GIVE_ITEMS = () => [
   ['hk_hacker', 'HACKER SKIN (INSANE)'],
   ...[...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => [n, `${HERO[n].name} SKIN`]),
   ...SUNSET_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ...TROOPER_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
   ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),
