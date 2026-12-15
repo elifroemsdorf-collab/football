@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor, gameClock } from './constants.js';
 import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
@@ -47,10 +47,10 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-// Holiday season: it snows on the menu from Nov 25 through Jan 10 (by the player's clock)
+// Holiday season: it snows on the menu from Nov 25 through Jan 10 (game clock)
 export function holidaySeason(d = new Date()) {
-  const m = d.getMonth(), day = d.getDate();
-  return (m === 10 && day >= 25) || m === 11 || (m === 0 && day <= 10);
+  const c = gameClock(d);
+  return (c.m === 11 && c.d >= 25) || c.m === 12 || (c.m === 1 && c.d <= 10);
 }
 
 // Santa and his sleigh (pixel art, facing right; dir = -1 mirrors it). x, y = back of the sleigh's runner.

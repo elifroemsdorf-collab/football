@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -119,7 +119,7 @@ function startMenuTour() {
     { sel: '.menu [data-go=suggest]', title: 'SUGGESTIONS', text: 'SEND YOUR IDEAS TO THE ADMIN. THE ADMIN MIGHT MESSAGE YOU BACK: IT SHOWS UP AS A POPUP.' },
     { sel: '.menu [data-go=badges]', title: 'BADGES', text: 'CHALLENGES LIKE SCORING A 99-YARD TOUCHDOWN OR WINNING 10 GAMES. EACH ONE GIVES GOLD OR A SPECIAL ITEM YOU CAN ONLY GET THERE. FINISH THIS TOUR FOR YOUR FIRST ONE!' },
     { sel: '.menu [data-go=vote]', title: 'VOTING', text: 'VOTE YES OR NO ON WHAT COMES TO THE GAME NEXT, LIKE NEW SKINS. NEW VOTES ALSO POP UP WHEN YOU OPEN THE GAME.' },
-    { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT (US CENTRAL), WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
+    { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT, WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
     { sel: '.menu .xpass', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
     { sel: '.menu .leaderboard', title: 'GLOBAL TOP 10', text: 'THE HIGHEST RANKS IN THE GAME. #1 GETS A GOLD CROWN, #2 AN ALL-SILVER SKIN AND #3 AN ALL-BRONZE SKIN, FOR AS LONG AS THEY HOLD THE SPOT.' },
     { sel: '.menu .chat', title: 'GLOBAL CHAT', text: "TALK TO EVERYONE. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU." },
@@ -414,8 +414,8 @@ async function menuScreen() {
           <div class="rank-wrap"><span class="pc-rank-label">RANK</span><div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div></div>
         </div>
         ${configured ? (doubleWeekend()
-          ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight (US Central)">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT (CENTRAL)</span></div>'
-          : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT (CENTRAL)</div>') : ''}
+          ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT</span></div>'
+          : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT</div>') : ''}
         <nav class="menu-buttons" aria-label="Main menu">
           <button class="btn big play-btn" data-go="play">PLAY</button>
           <div class="play-row">
@@ -1955,7 +1955,7 @@ function adminPlayers(body) {
       <div class="prow ${isBanned ? 'banned' : ''}" data-id="${p.id}" data-banned="${isBanned ? 1 : ''}" data-warned="${isWarned ? 1 : ''}">
         <div class="pinfo">
           <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span> ${tags}</div>
-          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD · PASS ${p.xmas_wins || 0} · JOINED ${p.created_at ? `${new Date(p.created_at).toLocaleDateString()} (${agoText(p.created_at)})` : '?'}</div>
+          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD · PASS ${p.xmas_wins || 0} · JOINED ${p.created_at ? `${gameDateText(p.created_at)} (${agoText(p.created_at)})` : '?'}</div>
         </div>
         <div class="pact">
           <label class="inline">RANK <input class="r" type="number" min="1" step="1" value="${formatRank(p.rank)}"></label>
@@ -2095,7 +2095,7 @@ async function adminSuggestions(list) {
   const sentFor = (id) => (sent || []).filter((m) => m.suggestion_id === id);
   list.innerHTML = data.map((s) => `
     <div class="sugg" data-id="${s.id}" data-uid="${s.user_id || ''}">
-      <div class="meta">${esc(s.profiles?.username || 'deleted user')} · ${new Date(s.created_at).toLocaleString()}</div>
+      <div class="meta">${esc(s.profiles?.username || 'deleted user')} · ${gameTimeText(s.created_at)}</div>
       <div class="body">${esc(s.body)}</div>
       <div class="sent-msgs">${sentFor(s.id).map((m) => `<p class="mod-note">YOU: ${esc(m.body)} <span class="dim small">${m.read_at ? '· READ' : '· NOT READ YET'}</span></p>`).join('')}</div>
       ${s.user_id ? `<div class="sugg-reply">

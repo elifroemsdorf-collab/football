@@ -252,12 +252,24 @@ export const badgeItemName = (it) => (!it ? '' : it.startsWith('em_') ? `${EMOTE
 export const capeKind = (c) => (!c ? null : typeof c === 'string' && CAPES[c] ? c : 'xmas');
 export const capeOf = (p) => (p && p.cape_on ? capeKind(p.cape_skin || 'xmas') : null);
 
-// 2x rank weekends: Friday 4 PM to Sunday midnight, US Central (same rule as _boost() in schema.sql).
+// The game's clock: every day, weekend and season rule runs on this time zone (US Central),
+// no matter where the player is. The game never shows the zone's name.
+export const GAME_TZ = 'America/Chicago';
+// Date parts on the game's clock: { y, m (1-12), d, h, wd ('Mon'...) }
+export function gameClock(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: GAME_TZ, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), wd: p.weekday };
+}
+// Show a date / date + time on the game's clock
+export const gameDateText = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: GAME_TZ });
+export const gameTimeText = (t) => new Date(t).toLocaleString('en-US', { timeZone: GAME_TZ });
+
+// 2x rank weekends: Friday 4 PM to Sunday midnight on the game's clock (same rule as _boost() in schema.sql).
 // Rank won, rank lost and gold are all doubled.
 export function doubleWeekend(d = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
-    .formatToParts(d).map((p) => [p.type, p.value]));
-  return parts.weekday === 'Sat' || parts.weekday === 'Sun' || (parts.weekday === 'Fri' && Number(parts.hour) >= 16);
+  const c = gameClock(d);
+  return c.wd === 'Sat' || c.wd === 'Sun' || (c.wd === 'Fri' && c.h >= 16);
 }
 
 // Sword ball (tier 15): every win after getting it unlocks the next upgrade in the inventory.
@@ -282,7 +294,7 @@ export function ballSkinOf(p) {
   if (FOOD_BALLS[p.ball_skin]) return { k: p.ball_skin };  // Food Fight
   return null;
 }
-// The pass ends Jan 10 at midnight (US Central); rewards you earned stay forever.
+// The pass ends Jan 10 at midnight (game clock); rewards you earned stay forever.
 export const PASS_END = new Date('2027-01-11T06:00:00Z');
 export const passActive = (d = new Date()) => d < PASS_END;
 export const PASS_ITEMS = { 5: 'ball_neon', 10: 'cape_xmas', 15: 'ball_sword', 20: 'grinch' };

@@ -211,13 +211,20 @@ alter table public.matches add column if not exists p1_draw timestamptz;
 alter table public.matches add column if not exists p2_draw timestamptz;
 alter table public.matches add column if not exists drawn boolean not null default false;  -- 2 = settled during a 2x weekend
 
--- 2x rank weekends: from Friday 4 PM to Sunday midnight (US Central) every rank and gold
+-- The game's clock: every day / weekend / season rule uses this time zone (US Central).
+create or replace function public._game_tz() returns text language sql immutable as $$ select 'America/Chicago' $$;
+-- Midnight today on the game's clock
+create or replace function public._game_day_start() returns timestamptz language sql stable as $$
+  select date_trunc('day', now() at time zone _game_tz()) at time zone _game_tz()
+$$;
+
+-- 2x rank weekends: from Friday 4 PM to Sunday midnight (game clock) every rank and gold
 -- reward is doubled, and so is the rank you lose.
 create or replace function public._boost(t timestamptz default now()) returns int language sql stable as $$
   select case
-    when extract(isodow from t at time zone 'America/Chicago') in (6, 7) then 2
-    when extract(isodow from t at time zone 'America/Chicago') = 5
-     and extract(hour from t at time zone 'America/Chicago') >= 16 then 2
+    when extract(isodow from t at time zone _game_tz()) in (6, 7) then 2
+    when extract(isodow from t at time zone _game_tz()) = 5
+     and extract(hour from t at time zone _game_tz()) >= 16 then 2
     else 1 end
 $$;
 revoke execute on function public._boost(timestamptz) from public, anon, authenticated;
@@ -235,7 +242,7 @@ grant select on public.matches to authenticated;
 -- rounded to a whole number and always at least 1. The loser never drops below 1.
 -- The winner also gets 10 gold (online wins only; practice games never reach this).
 -- Challenge (friend duel) wins pay the same, but only the first 3 wins against the same
--- player in 24 hours; after that the game still counts as a win/loss with no rank or gold.
+-- player per day (game clock, resets at midnight); after that the game still counts as a win/loss with no rank or gold.
 create or replace function public._settle(mid uuid, win uuid, lose uuid, margin int)
 returns numeric language plpgsql security definer set search_path = public as $$
 declare pct numeric; lrank integer; amt integer; lost integer; mkind text; mult int := _boost();
@@ -244,7 +251,7 @@ begin
   if mkind = 'challenge' and (
     select count(*) from matches
      where id <> mid and kind = 'challenge' and status = 'finished' and rewarded and winner = win
-       and lose in (p1, p2) and finished_at > now() - interval '24 hours') >= 3 then
+       and lose in (p1, p2) and finished_at >= _game_day_start()) >= 3 then
     update profiles set losses = losses + 1 where id = lose;
     update profiles set wins = wins + 1 where id = win;
     update matches set status = 'finished', winner = win, rank_moved = 0, rank_lost = 0, rewarded = false, finished_at = now() where id = mid;
@@ -1180,7 +1187,7 @@ revoke execute on function public.shop_stats() from public, anon;
 grant execute on function public.shop_stats() to authenticated;
 
 -- ============================================================
--- Christmas pass: 20 tiers, 1 rewarded online win = 1 tier. Ends Jan 10 (midnight US Central).
+-- Christmas pass: 20 tiers, 1 rewarded online win = 1 tier. Ends Jan 10 (midnight, game clock).
 --   tiers 1-4: 10 gold    tier 5: neon ball (pick one color, once)
 --   tiers 6-9: 15 gold    tier 10: Christmas cape
 --   tiers 11-14: 20 gold  tier 15: wooden sword ball (upgrade it in the inventory)
@@ -1539,12 +1546,12 @@ grant execute on function public.concede_ai_game(uuid) to authenticated;
 
 -- ============================================================
 -- Christmas presents: every player gets 3 presents to open on Christmas Eve, Christmas Day
--- and the day after (US Central). Present 1: 1 in 50 for the exclusive SANTA skin.
+-- and the day after (game clock). Present 1: 1 in 50 for the exclusive SANTA skin.
 -- Present 2: 1 in 5 for 100 gold. Present 3: 1 in 10 for the candy-cane CHRISTMAS BALL.
 -- A present that misses (or holds something you already own) gives 10 gold.
 create or replace function public._presents_open(t timestamptz default now()) returns boolean language sql stable as $$
-  select extract(month from t at time zone 'America/Chicago') = 12
-     and extract(day from t at time zone 'America/Chicago') in (24, 25, 26)
+  select extract(month from t at time zone _game_tz()) = 12
+     and extract(day from t at time zone _game_tz()) in (24, 25, 26)
 $$;
 revoke execute on function public._presents_open(timestamptz) from public, anon, authenticated;
 
@@ -1573,7 +1580,7 @@ begin
   if not _presents_open() then
     raise exception 'PRESENTS CAN ONLY BE OPENED ON CHRISTMAS EVE, CHRISTMAS DAY AND THE DAY AFTER';
   end if;
-  y := extract(year from now() at time zone 'America/Chicago');
+  y := extract(year from now() at time zone _game_tz());
   perform 1 from profiles where id = me for update;
   if exists (select 1 from xmas_presents p where p.user_id = me and p.yr = y and p.slot = which) then
     raise exception 'YOU ALREADY OPENED THAT PRESENT';
@@ -1850,11 +1857,11 @@ revoke execute on function public.sync_badge_rewards() from public, anon;
 grant execute on function public.sync_badge_rewards() to authenticated;
 
 -- ============================================================ ADMIN STATS
--- One call for the admin panel's STATS tab. "Today" = since midnight Central time.
+-- One call for the admin panel's STATS tab. "Today" = since midnight on the game's clock.
 create or replace function public.admin_stats()
 returns json language plpgsql stable security definer set search_path = public as $$
 declare
-  day0 timestamptz := (date_trunc('day', now() at time zone 'America/Chicago')) at time zone 'America/Chicago';
+  day0 timestamptz := _game_day_start();
   wk0 timestamptz := now() - interval '7 days';
   mo0 timestamptz := now() - interval '30 days';
 begin
@@ -1883,10 +1890,10 @@ begin
     'items_owned',    (select count(*) from owned_items),
     'signups', (select json_agg(json_build_object('day', d::date, 'n', (
                   select count(*) from profiles
-                   where created_at >= (d at time zone 'America/Chicago')
-                     and created_at <  ((d + interval '1 day') at time zone 'America/Chicago'))) order by d)
-                from generate_series(date_trunc('day', now() at time zone 'America/Chicago') - interval '13 days',
-                                     date_trunc('day', now() at time zone 'America/Chicago'), interval '1 day') d)
+                   where created_at >= (d at time zone _game_tz())
+                     and created_at <  ((d + interval '1 day') at time zone _game_tz()))) order by d)
+                from generate_series(date_trunc('day', now() at time zone _game_tz()) - interval '13 days',
+                                     date_trunc('day', now() at time zone _game_tz()), interval '1 day') d)
   );
 end $$;
 revoke execute on function public.admin_stats() from public, anon;

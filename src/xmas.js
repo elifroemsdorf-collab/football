@@ -1,5 +1,5 @@
 // Christmas pass: the panel on the right of the main menu, reward icons, and win notifications.
-import { PASS_ITEMS, passGold, passActive, NEON, SWORD_LEVELS, GRINCH_HEX } from './constants.js';
+import { PASS_ITEMS, passGold, passActive, NEON, SWORD_LEVELS, GRINCH_HEX, gameClock } from './constants.js';
 import { drawSwordAt, drawCapeBack } from './xmas-art.js';
 
 export const PASS_TIERS = 20;
@@ -59,12 +59,8 @@ const icon = (item, size = 24) => `<canvas class="px-icon" data-icon="${item}" w
 
 // The pass panel (main menu, middle right)
 // ---- Christmas presents: 3 per player, opened on Christmas Eve, Christmas Day and the day after
-// (US Central; the server checks too, see open_present() in schema.sql).
-const chicagoDay = (d = new Date()) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric' })
-    .formatToParts(d).map((x) => [x.type, x.value]));
-  return { y: Number(p.year), m: Number(p.month), d: Number(p.day) };
-};
+// (game clock; the server checks too, see open_present() in schema.sql).
+const chicagoDay = (d = new Date()) => gameClock(d);
 export const presentsOpen = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d >= 24 && c.d <= 26; };
 const presentsComing = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d < 24; };
 export const presentsYear = () => chicagoDay().y;
