@@ -103,6 +103,21 @@ export const HERO = {
   // Sunset City (shop, 50 gold each): original beach-town characters
   at_soldier: { name: 'AIRBORNE ATTACK SOLDIER', hex: '#6b7a45', helmet: '#6b4a2b', main: '#6b7a45', alt: '#8a7a55', trim: '#3b2a1a', eye: '#111111', pants: '#5d6a3b', pack: '#4f5a33', gog: '#8fd3f4', buckle: '#c0c0c0', trooper: true },
   at_gold: { name: 'AIRBORNE ATTACK SOLDIER – MIDNIGHT GOLD', hex: '#16161a', helmet: '#1f1f24', main: '#16161a', alt: '#d4a72c', trim: '#d4a72c', eye: '#ffffff', pants: '#101013', pack: '#26262c', gog: '#ffd54f', buckle: '#ffe9a0', trooper: true },
+  // Daily skins: ROUGE RAIDER (original design: bandana, torn leather vest, skull buckle, fingerless gloves, tall boots)
+  rr_raider: { name: 'ROUGE RAIDER', hex: '#8a4b2a', helmet: '#c0392b', main: '#6b3f22', alt: '#6b3f22', trim: '#3b2214', eye: '#111111', pants: '#3a3f4a', shirt: '#d8c9a3', band: '#c0392b', dot: '#ffffff', belt: '#2b1a10', glove: '#2b1a10', boot: '#3b2214', raider: true },
+  rr_checker: { name: 'ROUGE RAIDER CHECKERED', hex: '#2d2d2d', helmet: '#111111', main: '#111111', alt: '#f2f2f2', trim: '#111111', eye: '#111111', pants: '#2a2a2a', shirt: '#8c1f1f', band: '#111111', dot: '#f2f2f2', belt: '#111111', glove: '#111111', boot: '#111111', raider: true, checker: true },
+  rr_gold: { name: 'ROUGE RAIDER – BLACK AND GOLD', hex: '#1a1712', helmet: '#d4a72c', main: '#16140f', alt: '#16140f', trim: '#d4a72c', eye: '#111111', pants: '#16140f', shirt: '#2a2620', band: '#d4a72c', dot: '#16140f', belt: '#d4a72c', glove: '#16140f', boot: '#16140f', raider: true },
+  // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
+  bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
+  bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
+  bm_drake: { name: 'SHADOW DRAKE', hex: '#2a1839', helmet: '#2a1839', main: '#2a1839', alt: '#4a2a63', trim: '#ff4fd8', eye: '#ff4fd8', pants: '#1c0f27', bm: 'drake' },
+  bm_lurker: { name: 'DEEP LURKER', hex: '#0f3b41', helmet: '#0f3b41', main: '#0f3b41', alt: '#1c5a60', trim: '#5ff2ff', eye: '#5ff2ff', pants: '#0a2a2e', bm: 'lurker' },
+  bm_boneking: { name: 'BONE KING', hex: '#e8e2cd', helmet: '#e8e2cd', main: '#2a2620', alt: '#e8e2cd', trim: '#f2c21b', eye: '#ff3b3b', pants: '#e8e2cd', bm: 'boneking' },
+  bm_golem: { name: 'CRYSTAL GOLEM', hex: '#7d8591', helmet: '#7d8591', main: '#7d8591', alt: '#5d6470', trim: '#8fe3ff', eye: '#8fe3ff', pants: '#5d6470', bm: 'golem' },
+  bm_shroom: { name: 'BOOM SHROOM', hex: '#d93a2f', helmet: '#d93a2f', main: '#efe2c2', alt: '#d93a2f', trim: '#ffffff', eye: '#111111', pants: '#d8c9a0', bm: 'shroom' },
+  bm_shambler: { name: 'SHAMBLER', hex: '#7a9a6b', helmet: '#7a9a6b', main: '#6a4a8a', alt: '#7a9a6b', trim: '#3a2a4a', eye: '#d9ff4f', pants: '#3a3a5a', bm: 'shambler' },
+  bm_cow: { name: 'MOO CRUISER', hex: '#f4f1ea', helmet: '#f4f1ea', main: '#f4f1ea', alt: '#1e1e1e', trim: '#f2a7b5', eye: '#111111', pants: '#f4f1ea', bm: 'cow' },
+  bm_sheep: { name: 'WOOLLY', hex: '#efe8d5', helmet: '#3a2e26', main: '#efe8d5', alt: '#d9d0b8', trim: '#3a2e26', eye: '#111111', pants: '#3a2e26', bm: 'sheep' },
   sn_boss: { name: 'BEACH BOSS', hex: '#1fb3a5', helmet: '#2a1a10', main: '#1fb3a5', alt: '#ff6fa3', trim: '#2a1a10', eye: '#111111', pants: '#f2efe6', sunset: true },
   sn_queen: { name: 'SUNSET QUEEN', hex: '#ff7f45', helmet: '#5a2418', main: '#ff9a3d', alt: '#ff4f8b', trim: '#5a2418', eye: '#111111', pants: '#5b2a86', sunset: true },
   // Earth Buddies (shop, 50 gold each or 280 for all 7): blocky buddies with a carved bark mask, a sprout on top and a leaf drifting by.
@@ -135,6 +150,23 @@ export const SUNSET_PRICE = 50;
 // Airborne: original paratrooper skins (flight suit, chest harness, chute pack, flight helmet with goggles)
 export const TROOPER_ORDER = ['at_soldier', 'at_gold'];
 export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
+export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
+// DAILY SKINS: every midnight (game clock) the shop shows 3 skins from this pool, 50 gold each.
+// Same rule as _daily_today() in schema.sql: day k (days since Jan 1 2026) shows pool[(3k + i) % 5].
+export const DAILY_POOL = ['rr_raider', 'at_soldier', 'rr_checker', 'at_gold', 'rr_gold'];
+export const DAILY_PRICE = 50, DAILY_COUNT = 3;
+export function dailySkins(d = new Date()) {
+  const c = gameClock(d);
+  const k = Math.round((Date.UTC(c.y, c.m - 1, c.d) - Date.UTC(2026, 0, 1)) / 86400000);
+  const n = DAILY_POOL.length;
+  return Array.from({ length: DAILY_COUNT }, (_, i) => DAILY_POOL[(((DAILY_COUNT * k + i) % n) + n) % n]);
+}
+// Milliseconds until the next midnight on the game's clock
+export function msToGameMidnight(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return Math.max(1000, ((24 - Number(p.hour)) * 3600 - Number(p.minute) * 60 - Number(p.second)) * 1000);
+}
 // Earth Buddies are sold now; Water Buddies are out of the shop (owners keep theirs)
 export const BUDDY_ORDER = ['eb_earth', 'eb_gold', 'eb_quack', 'eb_gummy', 'eb_galaxy', 'eb_cube', 'eb_gem'];
 export const WATER_BUDDY_ORDER = ['bd_water', 'bd_gold', 'bd_quack', 'bd_gummy', 'bd_galaxy', 'bd_gem', 'bd_holo'];
@@ -221,10 +253,15 @@ export const CAPES = {
   mvp: { name: 'MVP CAPE', main: '#3a1d6e', dark: '#26124a', trim: '#ffc93c', spot: '#ffc93c' },
   champ: { name: 'CHAMPION CAPE', main: '#b71c1c', dark: '#7f1010', trim: '#ffd23f', spot: '#ffffff' },
   hawk: { name: 'BALLHAWK CAPE', main: '#5d4037', dark: '#3e2723', trim: '#f5f5f5', spot: '#ffb300' },
+  // Block Mine event capes (gems)
+  drake: { name: 'SHADOW DRAKE CAPE', main: '#2a1838', dark: '#170c20', trim: '#ff4fd8', spot: '#9b5cff' },
+  ore: { name: 'ORE CAPE', main: '#5d5d66', dark: '#3c3c44', trim: '#2fd6c8', spot: '#ffd23f' },
+  cave: { name: 'CAVE CAPE', main: '#6e5a44', dark: '#4a3b2b', trim: '#9a9a9a', spot: '#2a2a2a' },
 };
+export const BM_CAPES = ['drake', 'ore', 'cave'];
 export const QUEST_CAPES = ['allstar', 'mvp', 'champ', 'hawk'];
 export const QUEST_SKINS = ['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon'];
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof', ...QUEST_CAPES];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof', ...QUEST_CAPES, ...BM_CAPES];
 
 // ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
 // Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
@@ -337,6 +374,8 @@ export function ballSkinOf(p) {
   if (!p) return null;
   if (p.ball_skin === 'neon' && NEON[p.neon_ball]) return { k: 'neon', c: p.neon_ball };
   if (p.ball_skin === 'sword') return { k: 'sword', l: Math.max(0, Math.min(6, p.sword_level | 0)) };
+  if (p.ball_skin === 'pickaxe') return { k: 'pickaxe', l: Math.max(0, Math.min(5, p.pick_level | 0)) };
+  if (BM_BALLS[p.ball_skin]) return { k: p.ball_skin };
   if (HERO_BALLS[p.ball_skin]) return { k: p.ball_skin };
   if (p.ball_skin === 'xmas') return { k: 'xmas' }; // candy-cane Christmas ball (from a present)
   if (XMAS_BALLS[p.ball_skin]) return { k: p.ball_skin }; // Christmas Ball Crate
@@ -404,3 +443,37 @@ export function resolveColors(a, b) {
   const alt = a === 'white' || a === 'neon_white' ? 'black' : 'white';
   return [a, alt];
 }
+
+// ------------------------------------------------------------------ BLOCK MINE EVENT
+// Until Jan 31 at midnight (game clock). Items stay forever. Same numbers as schema.sql.
+export const BM_END = new Date('2027-02-01T06:00:00Z');
+export const bmActive = (d = new Date()) => d < BM_END;
+export const BM_STARTERS = ['bm_pip', 'bm_dot'];
+export const BM_SKINS = ['bm_pip', 'bm_dot', 'bm_drake', 'bm_lurker', 'bm_boneking', 'bm_golem', 'bm_shroom', 'bm_shambler', 'bm_cow', 'bm_sheep'];
+export const BM_BALLS = { pickaxe: { name: 'PICKAXE' }, gem: { name: 'GEM BALL' }, dyn: { name: 'DYNAMITE BALL' }, magma: { name: 'MAGMA BALL' } };
+// SKIN TRADER: [item, gems], most expensive first
+export const BM_TRADES = [
+  ['bm_drake', 100, 'LEGENDARY'], ['bm_lurker', 90, 'EPIC'], ['bm_boneking', 80, 'EPIC'], ['bm_golem', 70, 'RARE'],
+  ['cape_drake', 60, 'RARE'], ['bm_shroom', 50, 'RARE'], ['ball_gem', 45, 'RARE'], ['cape_ore', 40, 'UNCOMMON'],
+  ['bm_shambler', 35, 'UNCOMMON'], ['ball_dyn', 30, 'UNCOMMON'], ['cape_cave', 30, 'UNCOMMON'], ['bm_cow', 25, 'COMMON'],
+  ['ball_magma', 20, 'COMMON'], ['bm_sheep', 15, 'COMMON'],
+];
+export const ARMOR_PRICE = 25;
+// Pickaxe tiers: upgrade with gems in the event; better = faster mining
+export const PICK_LEVELS = SWORD_LEVELS.slice(0, 6).map((L) => ({ ...L }));
+export const PICK_COSTS = [10, 20, 35, 55, 80];   // to reach stone, copper, iron, gold, diamond
+export const PICK_SPEED = [1, 1.4, 1.8, 2.3, 2.9, 3.6];
+// Armor tiers: every online win after buying it unlocks the next one (like the sword)
+export const ARMOR_LEVELS = SWORD_LEVELS.map((L, i) => ({ ...L, name: i === 6 ? 'DARK STEEL' : L.name }));
+// 0 = no armor, otherwise the armor tier + 1
+export const armorOf = (p) => (p && p.armor_on ? 1 + Math.max(0, Math.min(6, p.armor_level | 0)) : 0);
+// Ores: gems each and seconds a wooden pickaxe takes to break them
+export const ORES = {
+  coal: { name: 'COAL', gems: 1, secs: 1.6, fleck: '#1b1b1b' },
+  copper: { name: 'COPPER', gems: 2, secs: 2.4, fleck: '#e07a3f' },
+  iron: { name: 'IRON', gems: 3, secs: 3.2, fleck: '#e3c9a8' },
+  gold: { name: 'GOLD', gems: 4, secs: 4.2, fleck: '#ffd23f' },
+  diamond: { name: 'DIAMOND', gems: 5, secs: 5.5, fleck: '#5ff2e8' },
+};
+export const BM_DAILY_CAP = 300;
+export const bmItemName = (it) => (it.startsWith('ball_') ? BM_BALLS[it.slice(5)].name : it.startsWith('cape_') ? CAPES[it.slice(5)].name : it === 'armor_wood' ? 'WOODEN ARMOR' : HERO[it].name);

@@ -1,7 +1,8 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, TROOPER_PRICE, TROOPER_PACK_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_PRICE, dailySkins, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { mountBlockMine } from './blockmine.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -424,6 +425,7 @@ async function menuScreen() {
             <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">DYNASTY</button>
             ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE A FRIEND</button>' : ''}
           </div>
+          ${bmActive() ? `<button class="btn bm-event-btn" data-go="blockmine" title="Mine ores for gems, trade for skins and armor">⛏ BLOCK MINE EVENT<span>MINE GEMS · NEW SKINS · UNTIL JAN 31</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
           <div class="menu-grid">
             <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
             <button class="btn small menu-tile t-inv" data-go="inventory">INVENTORY</button>
@@ -505,6 +507,8 @@ async function menuScreen() {
   app.querySelector('[data-go=vote]').onclick = votingScreen;
   app.querySelector('[data-go=badges]').onclick = badgesScreen;
   app.querySelector('[data-go=quests]').onclick = questsScreen;
+  const bmBtn = app.querySelector('[data-go=blockmine]');
+  if (bmBtn) bmBtn.onclick = blockMineScreen;
   if (configured) claimWinBadges().then(syncBadgeRewards);
   // a dot on QUESTS when there's something to claim or a crate to open
   if (configured) sb.rpc('my_quests').then(({ data }) => {
@@ -520,6 +524,7 @@ async function menuScreen() {
     if (!configured || !app.querySelector('.menu')) return;
     await votePopups();
     await adminMessagesPopup();
+    await adminAlertPopup();
     showMuteNotice();
   })();
   if (configured) {
@@ -1025,7 +1030,7 @@ async function medalLookup() {
 // (#1 crown, #2 silver, #3 bronze) only while they actually hold that spot.
 function teamOf(p, medal) {
   const look = lookOf(p, medal);
-  return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: capeOf(p) || 0, crown: look.crown, emotes: emotesOf(p) };
+  return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: capeOf(p) || 0, armor: armorOf(p), crown: look.crown, emotes: emotesOf(p) };
 }
 
 async function renderLeaderboard(list) {
@@ -1258,7 +1263,7 @@ function crateReveal(kind, res, done, crate = CRATES[kind]) {
 // ------------------------------------------------------------------ shop: item close-up
 // Click a shop card to see the item big and moving, try it on your own player, read what it is, and buy it.
 const POP_INFO = {
-  'AIRBORNE': 'A FLIGHT SUIT WITH A CHEST HARNESS, A CHUTE PACK AND GOGGLES.',
+  'DAILY SKINS': 'ONLY IN THE SHOP TODAY. NEW SKINS EVERY MIDNIGHT, SO GRAB IT WHILE IT\'S HERE!',
   'FOOD FIGHT': 'SILLY FOOD MASCOT GEAR WITH A BIG FOOD HEAD.',
   'EARTH BUDDIES': 'BLOCKY BUDDIES WITH A CARVED MASK AND GLOWING EYES. YOU PLAY AS THE BUDDY.',
   'CELEBRATIONS': 'AFTER A TOUCHDOWN THE CAMERA ZOOMS IN AND YOU PICK IT FROM YOUR WHEEL.',
@@ -1271,7 +1276,6 @@ function popParts(item) {
   if (item.startsWith('ball_')) return { kind: 'ball', ball: item.slice(5) };
   if (item.startsWith('cape_')) return { kind: 'cape', cape: item.slice(5) };
   if (item.startsWith('em_')) return { kind: 'emote', em: item.slice(3) };
-  if (item === 'pack_trooper') return { kind: 'pack', skins: TROOPER_ORDER };
   if (item === 'pack_buddy') return { kind: 'pack', skins: BUDDY_ORDER };
   if (item.startsWith('pack_food_')) { const k = item.slice(10); return { kind: 'set', skins: ['ff_' + k], cape: k, ball: k }; }
   if (item.startsWith('pack_') && HERO[item.slice(5)]) return { kind: 'set', skins: [item.slice(5)], ball: heroBallOf(item.slice(5)) };
@@ -1371,7 +1375,9 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set(['at_soldier', 'at_gold', 'pack_trooper']);
+  const NEW_IN_SHOP = new Set(RAIDER_ORDER);
+  const today = dailySkins();
+  const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };
   const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
     <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}" data-item="${item}" data-price="${price}" data-name="${name}" tabindex="0" role="button" title="Click to see it bigger">
       ${NEW_IN_SHOP.has(item) && !have ? '<i class="sc-new">NEW</i>' : ''}${have ? '<i class="sc-own" title="Owned">✓</i>' : ''}
@@ -1387,7 +1393,6 @@ async function shopScreen() {
   const heroArt = (n) => `<canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>`;
   const packArt = (list) => `<div class="pack-row">${list.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>`;
   const foodOwned = (k) => owned.has('ff_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
-  const trooperMiss = TROOPER_ORDER.filter((n) => !owned.has(n)).length;
   const buddyMiss = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
   setScreen(`
     <div class="screen center">
@@ -1410,11 +1415,8 @@ async function shopScreen() {
                 <button class="btn alt open-crate" data-crate="${kind}" ${gold < cr.price ? 'disabled' : ''}><i class="coin"></i> ${cr.price} · OPEN</button>
               </div>`; }).join('')}
           </div>`) : ''}
-        ${sec('#c9b77a', 'AIRBORNE', 'FLIGHT SUITS, GOGGLES AND CHUTE PACKS', grid([
-          ...TROOPER_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: TROOPER_PRICE })),
-          card({ art: packArt(TROOPER_ORDER), name: 'AIRBORNE PACK', item: 'pack_trooper', wide: true, alt: true, have: !trooperMiss,
-            price: Math.min(TROOPER_PACK_PRICE, trooperMiss * TROOPER_PRICE), sub: trooperMiss === TROOPER_ORDER.length ? `BOTH SKINS · SAVE ${TROOPER_ORDER.length * TROOPER_PRICE - TROOPER_PACK_PRICE}` : 'GETS THE ONE YOU\'RE MISSING' }),
-        ]))}
+        ${sec('#e8503a', 'DAILY SKINS', `NEW SKINS IN <b class="daily-timer">${leftText(msToGameMidnight())}</b>`, grid(
+          today.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: DAILY_PRICE, sub: 'TODAY ONLY' }))))}
         ${sec('#ff8a3d', 'FOOD FIGHT', 'BIG-HEAD FOOD MASCOTS', `
           ${label('SKINS', FOOD_SKIN_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: heroArt('ff_' + k), name: HERO['ff_' + k].name, item: 'ff_' + k, price: FOOD_SKIN_PRICE })))}
           ${label('BALLS', FOOD_BALL_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: `<canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${FOOD_BALLS[k].name}"></canvas>`, name: FOOD_BALLS[k].name, item: 'ball_' + k, price: FOOD_BALL_PRICE })))}
@@ -1490,7 +1492,14 @@ async function shopScreen() {
   };
   drawHeroes(); drawCrates();
   const heroTimer = setInterval(() => { if (heroCvs[0] && heroCvs[0].isConnected) { drawHeroes(); drawCrates(); } else clearInterval(heroTimer); }, 80);
-  current = () => clearInterval(heroTimer);
+  // DAILY SKINS countdown; at midnight the shop reloads with the new skins
+  const dailyTimer = setInterval(() => {
+    const el = app.querySelector('.daily-timer');
+    if (!el) { clearInterval(dailyTimer); return; }
+    if (dailySkins().join() !== today.join()) { clearInterval(dailyTimer); if (!document.querySelector('.item-pop')) shopScreen(); return; }
+    el.textContent = leftText(msToGameMidnight());
+  }, 15000);
+  current = () => { clearInterval(heroTimer); clearInterval(dailyTimer); };
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.inv')?.addEventListener('click', inventoryScreen);
   const sales = app.querySelector('.sales');
@@ -1515,8 +1524,7 @@ async function shopScreen() {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
     const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk];
-    const what = item === 'pack_trooper' ? 'the AIRBORNE PACK (both Airborne skins)'
-      : item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
+    const what = item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
       : item.startsWith('pack_food_') ? `the ${HERO['ff_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_set_') ? `the ${HERO['sk_' + item.slice(9)].name} SET (skin + ball + cape)`
       : HERO[item.replace(/^pack_/, '')] && item.startsWith('pack_') ? `the ${HERO[item.slice(5)].name} PACK (skin + ${HERO_BALLS[heroBallOf(item.slice(5))].name})`
@@ -1539,6 +1547,18 @@ async function shopScreen() {
   app.querySelectorAll('.sc').forEach((c) => {
     c.addEventListener('click', (e) => { if (!e.target.closest('.buy')) openItemPop(c, buy); });
     c.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); openItemPop(c, buy); } });
+  });
+}
+
+// ------------------------------------------------------------------ BLOCK MINE EVENT (src/blockmine.js)
+function blockMineScreen() {
+  localStorage.setItem('bm-seen', '1');
+  setScreen('<div class="screen bm-screen"></div>', 'black');
+  if (configured) setMyStatus('menu');
+  current = mountBlockMine(app.querySelector('.bm-screen'), {
+    sb, configured, profile, onExit: () => menuScreen(),
+    // picking a miner, buying and upgrades change what you own: reload your profile for the menu/inventory
+    onProfile: async () => { if (!configured) return; const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single(); if (data) profile = data; },
   });
 }
 
@@ -1565,13 +1585,18 @@ async function inventoryScreen() {
   const myFoodBalls = FOOD_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
   const myBuddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].filter((n) => owned.has(n));
-  const mySunset = [...SUNSET_ORDER, ...TROOPER_ORDER].filter((n) => owned.has(n));
+  const mySunset = [...SUNSET_ORDER, ...DAILY_POOL].filter((n) => owned.has(n));
   const hasNeonBall = owned.has('ball_neon'), hasSword = owned.has('ball_sword');
   const myBalls = HERO_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
   const myXSkins = XMAS_SKIN_ORDER.filter((n) => owned.has(n));          // from the Christmas skin crate
   const myXBalls = XMAS_BALL_ORDER.filter((k) => owned.has('ball_' + k)); // from the Christmas ball crate
-  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall || myXBalls.length > 0 || myStyleBalls.length > 0 || myFoodBalls.length > 0;
+  const myBmBalls = Object.keys(BM_BALLS).filter((k) => owned.has('ball_' + k));   // Block Mine event
+  const myBmSkins = BM_SKINS.filter((n) => owned.has(n));
+  const hasArmor = owned.has('armor_wood');
+  let armorOn = !!profile.armor_on && hasArmor;
+  const armorLvl = Math.min(6, profile.armor_level | 0), armorWins = Math.min(6, profile.armor_wins | 0);
+  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall || myXBalls.length > 0 || myStyleBalls.length > 0 || myFoodBalls.length > 0 || myBmBalls.length > 0;
   const passItems = ['ball_neon', 'cape_xmas', 'ball_sword', 'grinch'].filter((i) => owned.has(i));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
@@ -1599,11 +1624,13 @@ async function inventoryScreen() {
     ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
     ...(owned.has('hk_hacker') ? [{ key: 'hk_hacker', name: HERO.hk_hacker.name + ' (INSANE)' }] : []),
     ...QUEST_SKINS.filter((k) => owned.has(k)).map((k) => ({ key: k, name: HERO[k].name + ' (QUEST)' })),
+    ...myBmSkins.map((k) => ({ key: k, name: HERO[k].name + ' (EVENT)' })),
   ];
   const costumeBtn = (c) => `<button type="button" class="costume ${c.metal ? 'metal-sw' : ''}" ${c.metal ? 'data-metal="1"' : `data-k="j" data-c="${c.key}"`} title="${c.name}" aria-label="${c.name} skin">
       <canvas class="face-ic" data-face="${c.key}" width="54" height="54"></canvas><span>${c.name}</span></button>`;
   if (invTab === 'upgrades' && !canUpgrade) invTab = 'skins';
-  const tabs = [['skins', 'SKINS'], ['helmet', 'HELMET'], ['balls', 'BALLS'], ['capes', 'CAPES'], ['emotes', 'EMOTES'], ...(canUpgrade ? [['upgrades', 'UPGRADES']] : [])];
+  if (invTab === 'armor' && !hasArmor) invTab = 'skins';
+  const tabs = [['skins', 'SKINS'], ['helmet', 'HELMET'], ['balls', 'BALLS'], ['capes', 'CAPES'], ['emotes', 'EMOTES'], ...(hasArmor ? [['armor', 'ARMOR']] : []), ...(canUpgrade ? [['upgrades', 'UPGRADES']] : [])];
   const myEmotes = EMOTE_ORDER.filter((k) => EMOTES[k].free || owned.has('em_' + k));
   let emotes = emotesOf(profile).filter((k) => myEmotes.includes(k));
   setScreen(`
@@ -1620,7 +1647,7 @@ async function inventoryScreen() {
           </div>
         </div>
         <div class="inv-tabs" role="tablist">
-          ${tabs.map(([k, l]) => `<button type="button" class="inv-tab" role="tab" data-tab="${k}">${l}${k === 'upgrades' && swordLvl < swordWins ? '<i class="new-dot"></i>' : ''}</button>`).join('')}
+          ${tabs.map(([k, l]) => `<button type="button" class="inv-tab" role="tab" data-tab="${k}">${l}${(k === 'upgrades' && swordLvl < swordWins) || (k === 'armor' && armorLvl < armorWins) ? '<i class="new-dot"></i>' : ''}</button>`).join('')}
         </div>
 
         <section class="inv-panel" data-panel="skins">
@@ -1657,6 +1684,7 @@ async function inventoryScreen() {
             ${myXBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${XMAS_BALLS[k].name}</button>`).join('')}
             ${myStyleBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${STYLE_BALLS[k].name}</button>`).join('')}
             ${myFoodBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${FOOD_BALLS[k].name}</button>`).join('')}
+            ${myBmBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${k === 'pickaxe' ? `${PICK_LEVELS[Math.min(5, profile.pick_level | 0)].name} PICKAXE` : BM_BALLS[k].name}</button>`).join('')}
           </div>
           ${hasNeonBall && !profile.neon_ball ? `
             <div class="pick-neon">
@@ -1682,6 +1710,23 @@ async function inventoryScreen() {
           <p class="dim tiny">PICK UP TO ${MAX_EMOTES}. THEY SHOW ON YOUR WHEEL AFTER EVERY TOUCHDOWN. GET MORE IN THE SHOP OR FROM BADGES.</p>
         </section>
 
+        ${hasArmor ? `
+        <section class="inv-panel" data-panel="armor">
+          <p class="label">BLOCK MINE ARMOR · ${ARMOR_LEVELS[armorLvl].name}</p>
+          <div class="row"><button class="btn small armor-toggle"></button></div>
+          <div class="sword-line" role="list">
+            ${ARMOR_LEVELS.map((L, i) => `
+              <div class="sp ${i <= armorLvl ? 'done' : i <= armorWins ? 'ready' : 'locked'} ${i === armorLvl ? 'cur' : ''}" role="listitem">
+                <span class="sp-win">${i === 0 ? 'START' : `WIN ${i}`}</span>
+                <span class="sp-dot"></span>
+                <i class="armor-chip" style="background:${L.blade};border-color:${L.dark}"></i>
+                <span class="sp-name">${L.name}</span>
+              </div>`).join('')}
+          </div>
+          <p class="dim tiny">IT GOES OVER ANY SKIN. EVERY ONLINE WIN AFTER YOU BOUGHT IT UNLOCKS THE NEXT TIER · WINS SO FAR: ${armorWins}/6.</p>
+          ${armorLvl < 6 ? (armorLvl < armorWins ? `<button class="btn alt armor-up">🛡 UPGRADE TO ${ARMOR_LEVELS[armorLvl + 1].name}</button>`
+            : `<p class="dim tiny">WIN 1 MORE ONLINE GAME TO UNLOCK ${ARMOR_LEVELS[armorLvl + 1].name}.</p>`) : '<p class="ok small">MAXED OUT: DARK STEEL!</p>'}
+        </section>` : ''}
         ${canUpgrade ? `
         <section class="inv-panel" data-panel="upgrades">
           <p class="label">SWORD · ${SWORD_LEVELS[swordLvl].name}</p>
@@ -1738,10 +1783,14 @@ async function inventoryScreen() {
     painter.cape = cape;
     painter.ballSkin = skinFor(ball);
     painter.crown = medal === 1 && crownOn;
+    painter.armor = armorOn ? 1 + armorLvl : 0;
     if (medalSkin) painter.drawPlayer(18, 33, JERSEY_COLORS[metalKey], 1, false, 0, 0, 0, 0, 0, 1, null);
     else painter.drawPlayer(18, 33, JERSEY_COLORS[color], 1, false, 0, 0, 0, 0, 0, 1, grinch || heroOn ? null : helmetHex({ color, helmet }));
     painter.cape = false;
     painter.crown = false;
+    painter.armor = 0;
+    const at = app.querySelector('.armor-toggle');
+    if (at) { at.textContent = armorOn ? 'WEARING IT · TAKE OFF' : 'PUT IT ON'; at.classList.toggle('alt', !armorOn); }
     if (!medalSkin && isBuddy(color)) painter.ballArt(30, 22, 0, false, true); // held out to the side so it doesn't cover the face
     else painter.ballArt(24, 19, 0, false, true);
     for (const { c, p } of ballPainters) { clear(c, 2); p.time = t; p.ballArt(16, 10, 0, true, true); }
@@ -1781,6 +1830,15 @@ async function inventoryScreen() {
     if (error) { err.textContent = error.message.toUpperCase(); return; }
     inventoryScreen();
   }));
+  app.querySelector('.armor-toggle')?.addEventListener('click', () => { armorOn = !armorOn; draw(); });
+  const aup = app.querySelector('.armor-up');
+  if (aup) aup.onclick = async () => {
+    aup.disabled = true;
+    const { data, error } = await sb.rpc('upgrade_armor');
+    if (error) { aup.disabled = false; err.textContent = /upgrade_armor/.test(error.message) ? 'RE-RUN supabase/schema.sql' : error.message.toUpperCase(); return; }
+    toast(`<div><b>ARMOR UPGRADED!</b><br>YOU NOW HAVE ${ARMOR_LEVELS[data].name} ARMOR.</div>`);
+    inventoryScreen();
+  };
   const up = app.querySelector('.upgrade');
   if (up) up.onclick = async () => {
     up.disabled = true;
@@ -1813,6 +1871,7 @@ async function inventoryScreen() {
     if (hasCape) { changes.cape_on = !!cape; if (cape) changes.cape_skin = cape; }
     if (metalKey) changes.medal_skin = medalSkin;
     if (medal === 1) changes.crown_on = crownOn;
+    if (hasArmor) changes.armor_on = armorOn;
     if (!configured) {
       profile = { ...profile, ...changes };
       localStorage.setItem(LOCAL_KEY, JSON.stringify(profile));
@@ -1822,7 +1881,7 @@ async function inventoryScreen() {
     if (error) {
       const m = error.message || '';
       err.textContent = /DON'T OWN|NEON BALL|CAPE|EMOTE/.test(m) ? m.toUpperCase()
-        : /helmet_color|jersey_color|ball_skin|cape_on|cape_skin|medal_skin|crown_on|emotes/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
+        : /helmet_color|jersey_color|ball_skin|cape_on|cape_skin|medal_skin|crown_on|emotes|armor_on/i.test(m) ? "NEW ITEMS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : 'COULD NOT SAVE. TRY AGAIN.';
       return;
     }
     profile = { ...profile, ...changes };
@@ -1837,7 +1896,7 @@ const GIVE_ITEMS = () => [
   ['hk_hacker', 'HACKER SKIN (INSANE)'],
   ...[...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => [n, `${HERO[n].name} SKIN`]),
   ...SUNSET_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
-  ...TROOPER_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
+  ...DAILY_POOL.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_ORDER.map((n) => [n, `${HERO[n].name} SKIN`]),
   ...HERO_BALL_ORDER.map((k) => ['ball_' + k, HERO_BALLS[k].name]),
   ...NEON_ORDER.map((n) => [n, `${skinLabel(n)} NEON SKIN`]),
@@ -1853,6 +1912,10 @@ const GIVE_ITEMS = () => [
   ...['em_robot', 'em_backflip', 'cape_hof', 'bg_legend'].map((k) => [k, `${badgeItemName(k)} (BADGE)`]),
   ...QUEST_SKINS.map((k) => [k, `${HERO[k].name} SKIN (QUEST)`]),
   ...QUEST_CAPES.map((k) => ['cape_' + k, `${CAPES[k].name} (QUEST)`]),
+  ...BM_SKINS.map((k) => [k, `${HERO[k].name} SKIN (EVENT)`]),
+  ...Object.keys(BM_BALLS).map((k) => ['ball_' + k, `${BM_BALLS[k].name}${k === 'pickaxe' ? ' BALL' : ''} (EVENT)`]),
+  ...BM_CAPES.map((k) => ['cape_' + k, `${CAPES[k].name} (EVENT)`]),
+  ['armor_wood', 'WOODEN ARMOR (EVENT)'],
 ];
 
 // ------------------------------------------------------------------ suggestions
@@ -1902,7 +1965,7 @@ async function adminScreen(tab = 'players') {
       <button class="btn small ${tab === 'stats' ? 'alt' : 'ghost'}" data-tab="stats">STATS</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
-      <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">FLAGS</button>
+      <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">ALERTS</button>
       <button class="btn small ${tab === 'votes' ? 'alt' : 'ghost'}" data-tab="votes">VOTES</button>
     </div>
     <div class="admin-body"></div>
@@ -1910,10 +1973,10 @@ async function adminScreen(tab = 'players') {
   app.querySelector('.back').onclick = () => go('/');
   app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => adminScreen(b.dataset.tab); });
   const body = app.querySelector('.admin-body');
-  if (tab === 'players') return adminPlayers(body);
-  // New flags since the admin last opened FLAGS
+  // New alerts since the admin last opened ALERTS
   const flagTab = app.querySelector('[data-tab=flags]');
-  if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `FLAGS <i class="flag-count">${data}</i>`; }, () => {});
+  if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `ALERTS <i class="flag-count">${data}</i>`; }, () => {});
+  if (tab === 'players') return adminPlayers(body);
   if (tab === 'live') return adminLive(body);
   if (tab === 'stats') return adminStats(body);
   if (tab === 'flags') return adminFlags(body);
@@ -1985,21 +2048,31 @@ async function adminVotes(body) {
   body.querySelector('.refresh').onclick = () => adminVotes(body);
 }
 
-// Players flagged by the chat: bad words (with what they really typed) or spam (10+ messages in 30 seconds).
-// Flags never do anything by themselves; WARN / BAN here sends the player the reason.
+// ALERTS: chat rule breaks and cheat checks (schema.sql _flag / _cheat_check). Alerts never punish anyone by
+// themselves. WARN / BAN sends the player the reason and clears their alerts until they get flagged again;
+// DISMISS just hides the alert. A player flagged again shows what already happened this month on the same alert.
+const ALERT_KINDS = {
+  spam: { name: 'SPAM', reason: 'SPAMMING', info: (f) => `${f.msgs} MESSAGES · AUTO-MUTED 5 MIN` },
+  words: { name: 'BAD WORDS', reason: 'INAPPROPRIATE LANGUAGE', info: (f) => `${f.msgs} MESSAGES TODAY` },
+  caps: { name: 'CAPS / FLOODING', reason: 'SPAMMING', info: (f) => `${f.msgs} MESSAGES TODAY` },
+  quitfarm: { name: 'QUIT FARMING', reason: 'CHEATING', info: (f) => `${f.msgs} QUICK QUITS` },
+  alt: { name: 'ALT ACCOUNT?', reason: 'CHEATING', info: (f) => `${f.msgs} GAMES` },
+};
 async function adminFlags(body) {
   body.innerHTML = '<p class="dim">LOADING...</p>';
   const { data, error } = await sb.rpc('admin_flags');
   if (!body.isConnected) return;
   if (error) {
-    body.innerHTML = `<p class="err">${esc(/admin_flags/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE FLAGS' : error.message.toUpperCase())}</p>`;
+    body.innerHTML = `<p class="err">${esc(/admin_flags|other_name|does not exist/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE ALERTS' : error.message.toUpperCase())}</p>`;
     return;
   }
   sb.rpc('admin_flags_seen').then(() => {}, () => {}); // opening the tab = seen
-  const head = `<div class="row flags-head"><p class="dim small">PLAYERS GET FLAGGED FOR BAD WORDS OR SPAM (10+ MESSAGES IN 30 SECONDS). FLAGS DON'T PUNISH ANYONE BY THEMSELVES.</p>
+  const head = `<div class="row flags-head"><p class="dim small">ALERTS FOR SPAM (5+ MESSAGES IN 10 SECONDS OR THE SAME MESSAGE 3 TIMES: AUTO-MUTED 5 MIN), BAD WORDS OR ALL CAPS (3+ IN A DAY),
+    QUIT FARMING (QUITTING TO THE SAME PLAYER IN UNDER 2 MINUTES) AND ALT ACCOUNTS (NEW ACCOUNTS THAT ONLY PLAY ONE PERSON).
+    WARN OR BAN CLEARS THE ALERT UNTIL THEY GET FLAGGED AGAIN. WARNINGS OLDER THAN A MONTH ARE DELETED.</p>
     <button class="btn small ghost refresh">REFRESH</button></div><p class="err msg"></p>`;
   if (!data.length) {
-    body.innerHTML = head + '<p class="dim">NO FLAGS YET.</p>';
+    body.innerHTML = head + '<p class="dim">NO ALERTS. ALL CLEAR!</p>';
     body.querySelector('.refresh').onclick = () => adminFlags(body);
     return;
   }
@@ -2009,23 +2082,28 @@ async function adminFlags(body) {
   };
   const future = (ts) => ts && new Date(ts).getTime() > Date.now();
   body.innerHTML = head + `<div class="flags">${data.map((f, i) => {
-    const spam = f.kind === 'spam';
+    const k = ALERT_KINDS[f.kind] || ALERT_KINDS.spam;
+    const game = f.kind === 'quitfarm' || f.kind === 'alt';
     const state = [
       f.banned ? '<span class="err">BANNED FOREVER</span>' : future(f.banned_until) ? `<span class="err">BANNED · ${timeLeftText(f.banned_until)} LEFT</span>` : '',
-      future(f.muted_until) ? `<span class="warn-tag">WARNED · ${timeLeftText(f.muted_until)} LEFT</span>` : '',
+      future(f.muted_until) ? `<span class="warn-tag">MUTED · ${timeLeftText(f.muted_until)} LEFT</span>` : '',
     ].join(' ');
-    return `<div class="prow flag ${spam ? 'spam' : 'words'} ${f.seen ? '' : 'unseen'}" data-i="${i}">
+    const month = [f.warns_month ? `WARNED ${f.warns_month}×` : '', f.bans_month ? `BANNED ${f.bans_month}×` : ''].filter(Boolean).join(' · ');
+    return `<div class="prow flag ${f.kind} ${f.seen ? '' : 'unseen'}" data-i="${i}">
       <div class="pinfo">
-        <div><span class="flag-kind">${spam ? 'SPAM' : 'BAD WORDS'}</span> <b>${esc(f.display_name)}</b> <span class="dim">@${esc(f.username)}</span>
-          ${f.seen ? '' : '<span class="new-tag">NEW</span>'} ${state}</div>
-        <div class="dim small">${ago(f.last_at)} · ${f.channel === 'global' ? 'GLOBAL CHAT' : 'GAME CHAT'}${spam ? ` · ${f.msgs} MESSAGES IN ${f.secs} SECOND${f.secs === 1 ? '' : 'S'}` : ''}</div>
-        <div class="flag-msg">${spam ? 'LAST MESSAGE: ' : 'SAID: '}<q>${esc(f.body)}</q></div>
+        <div><span class="flag-kind">${k.name}</span> <b>${esc(f.display_name)}</b> <span class="dim">@${esc(f.username)}</span>
+          ${f.seen ? '' : '<span class="new-tag">NEW</span>'} ${state}
+          ${month ? `<span class="month-tag" title="Already handled this month">ALREADY ${month} THIS MONTH</span>` : ''}</div>
+        <div class="dim small">${ago(f.last_at)} · ${game ? 'ONLINE GAMES' : f.channel === 'global' ? 'GLOBAL CHAT' : 'GAME CHAT'} · ${k.info(f)}${game && f.other_name ? ` · WITH ${esc(f.other_name.toUpperCase())}` : ''}</div>
+        <div class="flag-msg">${game ? '' : f.kind === 'words' ? 'SAID: ' : 'LAST: '}<q>${esc(f.body)}</q></div>
       </div>
       <div class="pact">
-        <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="5"></label>
+        ${game && f.other_id ? `<label class="inline">WHO <select class="who"><option value="${f.user_id}">${esc(f.display_name)}</option><option value="${f.other_id}">${esc(f.other_name || 'OTHER PLAYER')}</option></select></label>` : ''}
+        <label class="inline">MINUTES <input class="mins" type="number" min="1" step="1" placeholder="${game ? 'BLANK = FOREVER' : '5'}"></label>
         <label class="inline">MESSAGE <input class="note" maxlength="300" placeholder="OPTIONAL, SENT TO THE PLAYER"></label>
         <button class="btn small ghost warn">WARN</button>
         <button class="btn small ghost ban">BAN</button>
+        <button class="btn small ghost dismiss" title="Hide this alert (nothing happens to the player)">DISMISS</button>
       </div></div>`;
   }).join('')}</div>`;
   const msg = body.querySelector('.msg');
@@ -2033,8 +2111,9 @@ async function adminFlags(body) {
   body.querySelector('.refresh').onclick = () => adminFlags(body);
   body.querySelectorAll('.flag').forEach((row) => {
     const f = data[+row.dataset.i];
-    const reason = f.kind === 'spam' ? 'SPAMMING' : 'INAPPROPRIATE LANGUAGE';
-    const name = f.display_name;
+    const reason = (ALERT_KINDS[f.kind] || ALERT_KINDS.spam).reason;
+    const who = () => row.querySelector('.who')?.value || f.user_id;
+    const name = () => (who() === f.other_id ? f.other_name || 'THE OTHER PLAYER' : f.display_name);
     const readMins = () => {
       const raw = row.querySelector('.mins').value.trim();
       if (!raw) return null;
@@ -2045,20 +2124,46 @@ async function adminFlags(body) {
     row.querySelector('.warn').onclick = async () => {
       const m = readMins();
       if (m === null || Number.isNaN(m)) return say('TYPE HOW MANY MINUTES TO WARN FOR (1 TO 525600)');
-      const e = await modAction('warn', f.user_id, m, reason, note());
+      const e = await modAction('warn', who(), m, reason, note());
       if (e) return say(e);
-      say(`${name.toUpperCase()} WAS MUTED FOR ${modDur(m)} BECAUSE OF ${reason}.`, true);
+      say(`${name().toUpperCase()} WAS MUTED FOR ${modDur(m)} BECAUSE OF ${reason}.`, true);
       setTimeout(() => adminFlags(body), 1200);
     };
     row.querySelector('.ban').onclick = async () => {
       const m = readMins();
       if (Number.isNaN(m)) return say('MINUTES MUST BE A WHOLE NUMBER FROM 1 TO 525600 (BLANK = PERMANENT)');
-      if (!confirm(`Ban ${name} ${m ? 'for ' + modDur(m).toLowerCase() : 'PERMANENTLY'} because of ${reason.toLowerCase()}?`)) return;
-      const e = await modAction('ban', f.user_id, m, reason, note());
+      if (!confirm(`Ban ${name()} ${m ? 'for ' + modDur(m).toLowerCase() : 'PERMANENTLY'} because of ${reason.toLowerCase()}?`)) return;
+      const e = await modAction('ban', who(), m, reason, note());
       if (e) return say(e);
-      say(`${name.toUpperCase()} WAS BANNED ${m ? 'FOR ' + modDur(m) : 'PERMANENTLY'} BECAUSE OF ${reason}.`, true);
+      say(`${name().toUpperCase()} WAS BANNED ${m ? 'FOR ' + modDur(m) : 'PERMANENTLY'} BECAUSE OF ${reason}.`, true);
       setTimeout(() => adminFlags(body), 1200);
     };
+    row.querySelector('.dismiss').onclick = async () => {
+      const { error: e } = await sb.rpc('admin_dismiss_flag', { fid: f.id });
+      if (e) return say(/admin_dismiss_flag/.test(e.message) ? 'RE-RUN supabase/schema.sql' : e.message.toUpperCase());
+      row.remove();
+      if (!body.querySelector('.flag')) adminFlags(body);
+    };
+  });
+}
+
+// One popup when the admin opens the game and there are new alerts (once per visit)
+async function adminAlertPopup() {
+  if (!configured || !isAdmin() || sessionStorage.getItem('alert-pop') || document.querySelector('.duel-pop')) return;
+  const { data } = await sb.rpc('admin_new_flags');
+  if (!(data > 0) || !app.querySelector('.menu')) return;
+  sessionStorage.setItem('alert-pop', '1');
+  await new Promise((done) => {
+    const pop = document.createElement('div');
+    pop.className = 'duel-pop alert-pop';
+    pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true" aria-label="New alerts">
+      <h2 class="duel-title">⚠ ${data} NEW ALERT${data === 1 ? '' : 'S'}</h2>
+      <p class="duel-text">SOMEONE BROKE THE CHAT RULES OR MIGHT BE CHEATING.</p>
+      <div class="row"><button class="btn alt open">OPEN ALERTS</button><button class="btn ghost later">LATER</button></div></div>`;
+    const close = () => { pop.remove(); done(); };
+    pop.querySelector('.later').onclick = close;
+    pop.querySelector('.open').onclick = () => { close(); go('/admin'); setTimeout(() => adminScreen('flags'), 0); };
+    document.body.appendChild(pop);
   });
 }
 

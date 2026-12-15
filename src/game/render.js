@@ -1,3 +1,4 @@
+import { drawPickaxeAt, drawBmBall, drawArmor, drawBmSkin } from '../blockmine-art.js';
 import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, capeKind } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
@@ -127,6 +128,7 @@ export class Renderer {
     const defColor = JERSEY_COLORS[s.t[def].color];
     const offHelmet = helmetHex(s.t[s.o]), defHelmet = helmetHex(s.t[def]);
     const offCape = capeKind(s.t[s.o].cape), defCape = capeKind(s.t[def].cape);
+    const offArmor = s.t[s.o].armor || 0, defArmor = s.t[def].armor || 0;   // Block Mine armor (tier + 1)
     const offCrown = !!s.t[s.o].crown, defCrown = !!s.t[def].crown; // #1 on the leaderboard
     // Everyone sees the ball skin of the team that has the ball (returns: the returning team's)
     this.ballSkin = (s.t[s.ret ? def : s.o] || {}).ball || null;
@@ -211,11 +213,13 @@ export class Renderer {
         const moving = Math.hypot(p[2], p[3]) > 0.5;
         this.cape = off ? offCape : defCape;
         this.crown = off ? offCrown : defCrown;
+        this.armor = off ? offArmor : defArmor;
         if (i === celI && s.cel.em) { this.drawEmote(sc.sx, sc.sy, off ? offColor : defColor, off ? offHelmet : defHelmet, off ? 1 : -1, s.cel.em, s.cel.t, t); continue; }
         this.drawPlayer(sc.sx, sc.sy, off ? offColor : defColor, off ? 1 : -1, moving, t + i * 0.37, p[4], p[5] || 0, p[2], p[6] || 0, p[7] || 1, off ? offHelmet : defHelmet);
       }
       this.cape = false;
       this.crown = false;
+      this.armor = 0;
       // Labels
       if (s.ph === 'presnap' && iAmOffense) {
         const rb = this.playerScreen(1), qb = this.playerScreen(0);
@@ -1148,7 +1152,8 @@ export class Renderer {
       ctx.fillRect(facing > 0 ? sx + 4 : sx - 6, sy - 25, 2, 5);
     }
     if (metal) this.metalShine(sx, sy, metal, moving ? step / 2 : 0);
-    if (this.crown) drawCrown(ctx, sx, sy - 29);
+    if (this.armor) drawArmor(ctx, sx, sy, facing, this.armor - 1, moving ? step / 2 : 0);
+    if (this.crown) drawCrown(ctx, sx, sy - (this.armor ? 30 : 29));
   }
 
   // ---------------------------------------------------------------- touchdown celebrations
@@ -1737,7 +1742,9 @@ export class Renderer {
     const ctx = this.x;
     const f = facing > 0 ? 1 : -1;
     const px = (x, y, w, hh, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, hh); };
-    if (h.key === 'hero_web') {
+    if (h.bm) {
+      drawBmSkin(px, f, h, armOff, this.time || 0);   // Block Mine event skins (blockmine-art.js)
+    } else if (h.key === 'hero_web') {
       // Red and blue suit with a black web pattern and big white eyes
       px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // blue side panels
       px(-6, -14, 12, 2, h.main);                                    // cover the jersey stripe
@@ -1968,6 +1975,32 @@ export class Renderer {
       px(-4, -28, 3, 2, h.gog); px(1, -28, 3, 2, h.gog); px(-1, -28, 2, 1, h.trim); // goggles
       px(-3, -28, 1, 1, '#ffffff'); px(2, -28, 1, 1, '#ffffff');       // lens shine
       px(-5, -29, 10, 1, h.alt);                                      // helmet seam
+    } else if (h.raider) {
+      // Rouge Raider (original design): bandana with knot tails, torn leather vest over a shirt,
+      // skull belt buckle, fingerless gloves and tall boots
+      const skin = '#c68e64', hair = '#2a1a10';
+      px(-6, -19, 12, 8, h.shirt);                                    // shirt
+      for (const vx of [-6, 2]) {                                      // open vest: two panels
+        if (h.checker) {
+          for (let yy = -19; yy < -11; yy += 2) for (let xx = vx; xx < vx + 4; xx += 2) px(xx, yy, 2, 2, ((xx + yy) / 2) & 1 ? h.alt : h.main);
+        } else px(vx, -19, 4, 8, h.main);
+      }
+      px(-2, -19, 1, 8, h.trim); px(1, -19, 1, 8, h.trim);             // vest edges
+      px(-5, -12, 1, 1, h.shirt); px(-3, -12, 1, 1, h.shirt); px(3, -12, 1, 1, h.shirt); px(5, -12, 1, 1, h.shirt); // torn hem
+      px(-6, -11, 12, 1, h.belt);                                     // belt
+      px(-2, -12, 3, 2, '#ece6d6'); px(-2, -12, 1, 1, '#111111'); px(0, -12, 1, 1, '#111111'); // skull buckle
+      px(-9, -18 - armOff, 3, 7, h.shirt); px(6, -18 + armOff, 3, 7, h.shirt); // sleeves
+      px(-9, -13 - armOff, 3, 2, h.glove); px(6, -13 + armOff, 3, 2, h.glove); // fingerless gloves
+      px(-9, -11 - armOff, 3, 1, skin); px(6, -11 + armOff, 3, 1, skin);       // fingers
+      px(-5, -5, 4, 5, h.boot); px(1, -5, 4, 5, h.boot);               // tall boots
+      px(-5, -5, 4, 1, h.trim); px(1, -5, 4, 1, h.trim);               // boot cuffs
+      px(-5, -29, 10, 10, hair); px(-4, -26, 8, 6, skin);              // hair + face
+      px(f > 0 ? -5 : 3, -26, 2, 6, hair);                            // hair down the back
+      px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye); // eyes
+      px(-1, -21, 2, 1, '#7a3b2a');                                   // mouth
+      px(-5, -29, 10, 3, h.band);                                     // bandana
+      px(-3, -28, 1, 1, h.dot); px(0, -29, 1, 1, h.dot); px(2, -28, 1, 1, h.dot); // bandana dots
+      px(f > 0 ? -7 : 5, -28, 2, 2, h.band); px(f > 0 ? -8 : 6, -26, 2, 3, h.band); // knot tails
     } else if (h.key === 'qs_allstar') {
       // Quest skin: white with a red sash and a blue star on the chest
       px(-6, -14, 12, 2, h.alt);                                     // red sash
@@ -2103,6 +2136,18 @@ export class Renderer {
     if (skin && XMAS_BALLS[skin.k]) return this.crateBall(skin.k, sx, sy, spin, flying);
     if (skin && STYLE_BALLS[skin.k]) return this.styleBall(skin.k, sx, sy, spin);
     if (skin && FOOD_BALLS[skin.k]) return this.foodBall(skin.k, sx, sy, spin);
+    if (skin && skin.k === 'pickaxe') {
+      const ctx = this.x;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(flying ? (this.time || 0) * 14 : -0.7);
+      drawPickaxeAt(ctx, skin.l);
+      ctx.restore();
+      return;
+    }
+    if (skin && (skin.k === 'gem' || skin.k === 'dyn' || skin.k === 'magma')) {
+      const ctx = this.x;
+      ctx.save(); ctx.translate(sx, sy); drawBmBall(ctx, skin.k, spin, this.time || 0); ctx.restore();
+      return;
+    }
     if (skin && skin.k === 'sword') {
       const ctx = this.x;
       if (skin.l === 6) this.netheriteSparks(sx, sy, moving);

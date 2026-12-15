@@ -209,7 +209,9 @@ alter table public.matches add column if not exists boost int not null default 1
 -- Draws: each player's last "offer a draw" time; both within 30 seconds = the game ends as a draw
 alter table public.matches add column if not exists p1_draw timestamptz;
 alter table public.matches add column if not exists p2_draw timestamptz;
-alter table public.matches add column if not exists drawn boolean not null default false;  -- 2 = settled during a 2x weekend
+alter table public.matches add column if not exists drawn boolean not null default false;
+-- Who pressed QUIT / closed the tab (concede_match); used by the quit-farming check
+alter table public.matches add column if not exists conceded_by uuid;  -- 2 = settled during a 2x weekend
 
 -- The game's clock: every day / weekend / season rule uses this time zone (US Central).
 create or replace function public._game_tz() returns text language sql immutable as $$ select 'America/Chicago' $$;
@@ -255,6 +257,7 @@ begin
     update profiles set losses = losses + 1 where id = lose;
     update profiles set wins = wins + 1 where id = win;
     update matches set status = 'finished', winner = win, rank_moved = 0, rank_lost = 0, rewarded = false, finished_at = now() where id = mid;
+    perform _cheat_check(mid);
     return 0;
   end if;
   pct := least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40);
@@ -265,6 +268,7 @@ begin
   update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 * mult where id = win;
   update matches set status = 'finished', winner = win, rank_moved = amt, rank_lost = lost, boost = mult, finished_at = now() where id = mid;
   perform _xmas_win(win);  -- Christmas pass tier + sword upgrade (defined at the end of this file)
+  perform _cheat_check(mid); -- quit farming / alt account alerts for the admin (only alerts, nothing else happens)
   return amt;
 end $$;
 revoke execute on function public._settle(uuid, uuid, uuid, int) from public, anon, authenticated;
@@ -366,6 +370,7 @@ begin
   select * into m from matches where id = mid for update;
   if m.id is null or me not in (m.p1, m.p2) then raise exception 'not allowed'; end if;
   if m.status = 'active' then
+    update matches set conceded_by = me where id = mid;
     if me = m.p1 then perform _settle(mid, m.p2, m.p1, m.p2_score - m.p1_score);
     else perform _settle(mid, m.p1, m.p2, m.p1_score - m.p2_score);
     end if;
@@ -603,9 +608,75 @@ create index if not exists chat_flags_user on public.chat_flags (user_id, kind, 
 alter table public.chat_flags enable row level security;
 revoke all on public.chat_flags from anon, authenticated; -- read through admin_flags() only
 
+-- ---------- ALERTS (admin panel ALERTS tab; the flags above plus the cheat checks) ----------
+-- kinds: spam (5+ messages in 10 seconds, or the same message 3 times: auto-muted for 5 minutes),
+-- words (3+ bad-word messages in a day), caps (3+ all-caps / flooding messages in a day),
+-- quitfarm (someone keeps quitting to the same player in under 2 minutes),
+-- alt (a new account that has only ever played this one player).
+-- handled = the admin warned/banned the player (or pressed DISMISS): the alert goes away until
+-- the player gets flagged again (then a NEW alert starts).
+alter table public.chat_flags add column if not exists handled boolean not null default false;
+alter table public.chat_flags add column if not exists other_id uuid references public.profiles(id) on delete cascade;
+alter table public.chat_flags drop constraint if exists chat_flags_kind_check;
+alter table public.chat_flags add constraint chat_flags_kind_check check (kind in ('spam', 'words', 'caps', 'quitfarm', 'alt'));
+
+-- Adds to the player's open alert of that kind, or starts a new one
+create or replace function public._flag(uid uuid, k text, ch text, b text, other uuid default null, cnt int default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare fid bigint;
+begin
+  select f.id into fid from chat_flags f
+   where f.user_id = uid and f.kind = k and not f.handled and f.other_id is not distinct from other
+     and case when k in ('words', 'caps') then f.created_at >= _game_day_start()
+              when k = 'spam' then f.last_at > now() - interval '10 minutes'
+              else f.last_at > now() - interval '7 days' end
+   order by f.id desc limit 1;
+  if fid is null then
+    insert into chat_flags (user_id, kind, channel, body, msgs, other_id) values (uid, k, ch, left(b, 300), coalesce(cnt, 1), other);
+  else
+    update chat_flags set msgs = coalesce(cnt, msgs + 1), last_at = now(), channel = ch,
+           body = case when k in ('words', 'caps') then left(b || '  |  ' || body, 300) else left(b, 300) end,
+           seen = case when k = 'alt' then seen else false end
+     where id = fid;
+  end if;
+end $$;
+revoke execute on function public._flag(uuid, text, text, text, uuid, int) from public, anon, authenticated;
+
+-- Runs after every online game ends (from _settle). Only tells the admin; rewards still pay.
+create or replace function public._cheat_check(mid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare m matches; lose uuid; n int; games int; opps int; lost int; lname text; lnew boolean;
+begin
+  select * into m from matches where id = mid;
+  if m.id is null or m.winner is null then return; end if;
+  lose := case when m.winner = m.p1 then m.p2 else m.p1 end;
+  select display_name, created_at > now() - interval '7 days' into lname, lnew from profiles where id = lose;
+  -- Quit farming: the loser quit in under 2 minutes, 2+ times in 24 hours, to the same winner
+  if m.conceded_by = lose and m.finished_at - m.created_at < interval '2 minutes' then
+    select count(*) into n from matches
+     where status = 'finished' and winner = m.winner and conceded_by = lose
+       and finished_at > now() - interval '24 hours' and finished_at - created_at < interval '2 minutes';
+    if n >= 2 then
+      perform _flag(m.winner, 'quitfarm', 'game',
+        upper(lname) || ' QUIT ' || n || ' GAMES TO THEM IN UNDER 2 MINUTES (LAST 24 HOURS)', lose, n);
+    end if;
+  end if;
+  -- Alt account: a new account (under 7 days old) whose 3+ games were all against this one player
+  if lnew then
+    select count(*), count(distinct case when p1 = lose then p2 else p1 end), count(*) filter (where winner is distinct from lose)
+      into games, opps, lost
+      from matches where status = 'finished' and lose in (p1, p2);
+    if games >= 3 and opps = 1 then
+      perform _flag(m.winner, 'alt', 'game',
+        'NEW ACCOUNT ' || upper(lname) || ' HAS ONLY EVER PLAYED THEM: ' || games || ' GAMES, LOST ' || lost, lose, games);
+    end if;
+  end if;
+end $$;
+revoke execute on function public._cheat_check(uuid) from public, anon, authenticated;
+
 create or replace function public.send_chat(ch text, msg text)
 returns void language plpgsql security definer set search_path = public as $$
-declare me profiles; left_min int; n int; first_msg timestamptz; fid bigint;
+declare me profiles; left_min int; n int; rep int; letters text; cleaned text;
 begin
   select * into me from profiles where id = auth.uid();
   if me.id is null then raise exception 'not signed in'; end if;
@@ -624,25 +695,32 @@ begin
   if exists (select 1 from chat_messages where user_id = me.id and created_at > now() - interval '1 second') then
     raise exception 'SLOW DOWN';
   end if;
+  cleaned := _clean_chat(msg);
   insert into chat_messages (channel, user_id, name, body, is_admin)
-  values (ch, me.id, me.display_name, _clean_chat(msg), me.is_admin and lower(me.username) = _admin_username());
-  -- Flags for the admin (never for the admin's own messages)
+  values (ch, me.id, me.display_name, cleaned, me.is_admin and lower(me.username) = _admin_username());
+  -- Alerts for the admin (never for the admin's own messages)
   if lower(me.username) <> _admin_username() then
-    if _clean_chat(msg) <> msg then
-      insert into chat_flags (user_id, kind, channel, body) values (me.id, 'words', ch, msg);
+    -- bad words: the real message is kept for the admin; it becomes an alert at 3 in a day
+    if cleaned <> msg then perform _flag(me.id, 'words', ch, msg); end if;
+    -- all caps (12+ letters, no lowercase) or flooding (the same character 10+ times in a row)
+    letters := regexp_replace(msg, '[^A-Za-z]', '', 'g');
+    if (char_length(letters) >= 12 and letters = upper(letters)) or msg ~ '(.)\1{9,}' then
+      perform _flag(me.id, 'caps', ch, msg);
     end if;
-    select count(*), min(created_at) into n, first_msg from chat_messages
-     where user_id = me.id and kind = 'chat' and created_at > now() - interval '30 seconds';
-    if n >= 10 then
-      update chat_flags set msgs = msgs + 1, last_at = now(), body = msg, channel = ch, seen = false
-       where id = (select f.id from chat_flags f where f.user_id = me.id and f.kind = 'spam'
-                     and f.last_at > now() - interval '30 seconds' order by f.id desc limit 1)
-       returning id into fid;
-      if fid is null then
-        insert into chat_flags (user_id, kind, channel, body, msgs, first_at) values (me.id, 'spam', ch, msg, n, first_msg);
-      end if;
+    -- spam: 5+ messages in 10 seconds, or the same message 3 times in a row (2 minutes) = muted 5 minutes
+    select count(*) into n from chat_messages
+     where user_id = me.id and kind = 'chat' and created_at > now() - interval '10 seconds';
+    select count(*) into rep from (select body from chat_messages
+      where user_id = me.id and kind = 'chat' and created_at > now() - interval '2 minutes' order by id desc limit 3) x
+     where x.body = cleaned;
+    if n >= 5 or rep >= 3 then
+      perform _flag(me.id, 'spam', ch, case when rep >= 3 then 'SAME MESSAGE 3 TIMES: ' else '' end || msg, null,
+                    case when rep >= 3 then null else n end);
+      update profiles set muted_until = greatest(coalesce(muted_until, now()), now() + interval '5 minutes') where id = me.id;
+      insert into mod_notices (user_id, kind, minutes, reason, note, auto)
+      values (me.id, 'warn', 5, 'SPAMMING', 'THE GAME MUTED YOU AUTOMATICALLY FOR SENDING TOO MANY MESSAGES.', true);
     end if;
-    if random() < 0.02 then delete from chat_flags where created_at < now() - interval '30 days'; end if;
+    if random() < 0.02 then perform _mod_cleanup(); end if;
   end if;
   -- Keep the table small: forget messages older than a week now and then
   if random() < 0.02 then delete from chat_messages where created_at < now() - interval '7 days'; end if;
@@ -716,6 +794,8 @@ create table if not exists public.mod_notices (
   created_at timestamptz not null default now()
 );
 create index if not exists mod_notices_user on public.mod_notices (user_id, id desc);
+-- the game's own 5-minute spam mutes (not the admin's), so they don't count as "warned this month"
+alter table public.mod_notices add column if not exists auto boolean not null default false;
 alter table public.mod_notices enable row level security;
 drop policy if exists "players read their notices" on public.mod_notices;
 create policy "players read their notices" on public.mod_notices
@@ -729,6 +809,20 @@ returns void language sql security definer set search_path = public as $$
   values (uid, k, nullif(minutes, 0), nullif(left(btrim(coalesce(reason, '')), 60), ''), nullif(left(btrim(coalesce(note, '')), 300), ''));
 $$;
 revoke execute on function public._mod_notice(uuid, text, int, text, text) from public, anon, authenticated;
+
+-- Warnings older than a month are deleted (and so are alerts older than a month)
+create or replace function public._mod_cleanup()
+returns void language sql security definer set search_path = public as $$
+  delete from mod_notices where kind = 'warn' and created_at < now() - interval '30 days';
+  delete from chat_flags where last_at < now() - interval '30 days';
+$$;
+revoke execute on function public._mod_cleanup() from public, anon, authenticated;
+-- Warning or banning a player clears their open alerts (they come back only if they get flagged again)
+create or replace function public._alerts_handled(uid uuid)
+returns void language sql security definer set search_path = public as $$
+  update chat_flags set handled = true, seen = true where not handled and (user_id = uid or other_id = uid);
+$$;
+revoke execute on function public._alerts_handled(uuid) from public, anon, authenticated;
 
 drop function if exists public.admin_set_banned(uuid, boolean);
 drop function if exists public.admin_set_banned(uuid, boolean, int);
@@ -750,11 +844,13 @@ begin
     update profiles set banned = true, banned_until = null where id = uid;
     delete from match_queue where user_id = uid;
     perform _mod_notice(uid, 'ban', null, reason, note);
+    perform _alerts_handled(uid);
     perform _announce(admin_name || ' has banned ' || who || ' permanently.', uid);
   else
     update profiles set banned = false, banned_until = now() + make_interval(mins => minutes) where id = uid;
     delete from match_queue where user_id = uid;
     perform _mod_notice(uid, 'ban', minutes, reason, note);
+    perform _alerts_handled(uid);
     perform _announce(admin_name || ' has banned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
   end if;
 end $$;
@@ -776,6 +872,7 @@ begin
   else
     update profiles set muted_until = now() + make_interval(mins => minutes) where id = uid;
     perform _mod_notice(uid, 'warn', minutes, reason, note);
+    perform _alerts_handled(uid);
     perform _announce(admin_name || ' has warned ' || who || ' for ' || _dur_text(minutes) || '.', uid);
   end if;
 end $$;
@@ -791,29 +888,50 @@ grant execute on function public.admin_rename(uuid, text) to authenticated;
 grant execute on function public.admin_set_banned(uuid, boolean, int, text, text) to authenticated;
 grant execute on function public.admin_warn(uuid, int, text, text) to authenticated;
 
--- FLAGS tab: newest first, with the player's current warn/ban state
+-- Is this alert showing? (open, and bad words / caps only after 3 in a day)
+create or replace function public._alert_open(f chat_flags) returns boolean language sql immutable as $$
+  select not f.handled and (f.kind not in ('words', 'caps') or f.msgs >= 3)
+$$;
+-- ALERTS tab: open alerts, newest first, with the player's warn/ban state and how many times the
+-- admin warned / banned them in the last month (so one alert shows instead of a new popup each time)
+drop function if exists public.admin_flags();
 create or replace function public.admin_flags()
 returns table (id bigint, user_id uuid, username text, display_name text, kind text, channel text, body text,
                msgs int, secs int, created_at timestamptz, last_at timestamptz, seen boolean,
-               muted_until timestamptz, banned boolean, banned_until timestamptz)
-language plpgsql stable security definer set search_path = public as $$
+               muted_until timestamptz, banned boolean, banned_until timestamptz,
+               other_id uuid, other_name text, warns_month int, bans_month int)
+language plpgsql security definer set search_path = public as $$
 begin
   if not _is_admin() then raise exception 'not allowed'; end if;
+  perform _mod_cleanup();
   return query
     select f.id, f.user_id, p.username, p.display_name, f.kind, f.channel, f.body, f.msgs,
            greatest(1, ceil(extract(epoch from (f.last_at - f.first_at)))::int), f.created_at, f.last_at, f.seen,
-           p.muted_until, p.banned, p.banned_until
+           p.muted_until, p.banned, p.banned_until,
+           f.other_id, (select o.display_name from profiles o where o.id = f.other_id),
+           (select count(*) from mod_notices n where n.user_id = f.user_id and n.kind = 'warn' and not n.auto and n.created_at > now() - interval '30 days')::int,
+           (select count(*) from mod_notices n where n.user_id = f.user_id and n.kind = 'ban' and n.created_at > now() - interval '30 days')::int
       from chat_flags f join profiles p on p.id = f.user_id
+     where _alert_open(f)
      order by f.last_at desc
      limit 200;
 end $$;
--- How many flags the admin hasn't looked at yet (ADMIN button and FLAGS tab)
+-- How many alerts the admin hasn't looked at yet (red number on ADMIN and the ALERTS tab)
 create or replace function public.admin_new_flags()
 returns int language plpgsql stable security definer set search_path = public as $$
 begin
   if not _is_admin() then return 0; end if;
-  return (select count(*) from chat_flags where not seen);
+  return (select count(*) from chat_flags f where not f.seen and _alert_open(f));
 end $$;
+-- DISMISS: the alert goes away (a new one starts if the player gets flagged again)
+create or replace function public.admin_dismiss_flag(fid bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  update chat_flags set handled = true, seen = true where id = fid;
+end $$;
+revoke execute on function public.admin_dismiss_flag(bigint) from public, anon;
+grant execute on function public.admin_dismiss_flag(bigint) to authenticated;
 -- Opening the FLAGS tab marks everything as seen
 create or replace function public.admin_flags_seen()
 returns void language plpgsql security definer set search_path = public as $$
@@ -903,9 +1021,28 @@ $$;
 create or replace function public._sunset_skins() returns text[] language sql immutable as $$
   select array['sn_boss','sn_queen']
 $$;
--- Airborne: original paratrooper skins, 50 gold each or both in 'pack_trooper' for 85
+-- DAILY SKINS (was the Airborne section): 50 gold each, but only the 3 in today's rotation can be bought.
+-- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
+-- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['at_soldier','at_gold']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold']
+$$;
+-- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
+-- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
+create or replace function public._bm_skins() returns text[] language sql immutable as $$
+  select array['bm_pip','bm_dot','bm_drake','bm_lurker','bm_boneking','bm_golem','bm_shroom','bm_shambler','bm_cow','bm_sheep']
+$$;
+create or replace function public._bm_balls() returns text[] language sql immutable as $$
+  select array['ball_pickaxe','ball_gem','ball_dyn','ball_magma']
+$$;
+create or replace function public._bm_capes() returns text[] language sql immutable as $$
+  select array['cape_drake','cape_ore','cape_cave']
+$$;
+-- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
+create or replace function public._daily_today() returns text[] language sql stable as $$
+  select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
+    from (select _trooper_skins() as p, ((now() at time zone _game_tz())::date - date '2026-01-01') as k) x,
+         generate_series(0, 2) as i
 $$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:
@@ -970,7 +1107,7 @@ alter table public.profiles add constraint profiles_jersey_color_check check (
   or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
   or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins())
-  or jersey_color = any (public._trooper_skins()));
+  or jersey_color = any (public._trooper_skins()) or jersey_color = any (public._bm_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -1006,19 +1143,27 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
   and emotes <@ array['spike','flex','67','griddy','takel','reindeer','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
 alter table public.profiles add constraint sword_level_valid check (sword_level between 0 and 6 and sword_wins between 0 and 6);
 grant update (display_name, jersey_color, helmet_color, ball_skin, cape_on, cape_skin, emotes) on public.profiles to authenticated;
+-- Block Mine event: pickaxe tier (0 wooden .. 5 diamond, bought with gems) and the armor (upgrades with wins like the sword)
+alter table public.profiles add column if not exists pick_level int not null default 0;
+alter table public.profiles add column if not exists armor_wins int not null default 0;
+alter table public.profiles add column if not exists armor_level int not null default 0;  -- 0 wooden .. 6 dark steel
+alter table public.profiles add column if not exists armor_on boolean not null default false;
+alter table public.profiles drop constraint if exists bm_levels_valid;
+alter table public.profiles add constraint bm_levels_valid check (pick_level between 0 and 5 and armor_wins between 0 and 6 and armor_level between 0 and 6);
+grant update (armor_on) on public.profiles to authenticated;
 
 -- You can only wear skins and items you own. The Grinch skin's colors can't be changed.
 create or replace function public._check_skins() returns trigger language plpgsql security definer set search_path = public as $$
@@ -1027,7 +1172,8 @@ begin
   if new.jersey_color is distinct from old.jersey_color
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
           or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
-          or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins()))
+          or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
+          or new.jersey_color = any (_bm_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -1038,7 +1184,8 @@ begin
   -- Grinch and hero costumes come with their own helmet/mask
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
      or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
-     or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins()) then
+     or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
+     or new.jersey_color = any (_bm_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -1046,7 +1193,7 @@ begin
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls())
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls() || _bm_balls())
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1063,10 +1210,14 @@ begin
           and not exists (select 1 from owned_items where user_id = new.id and item = 'em_' || e)) then
     raise exception 'YOU DON''T OWN THAT EMOTE';
   end if;
+  -- Block Mine armor goes over any skin once you own it
+  if new.armor_on and not old.armor_on and not exists (select 1 from owned_items where user_id = new.id and item = 'armor_wood') then
+    raise exception 'YOU DON''T OWN ANY ARMOR';
+  end if;
   return new;
 end $$;
 drop trigger if exists check_skins on public.profiles;
-create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on, cape_skin, emotes on public.profiles
+create trigger check_skins before update of jersey_color, helmet_color, ball_skin, cape_on, cape_skin, emotes, armor_on on public.profiles
   for each row execute function public._check_skins();
 
 -- Buy one neon skin (20 gold), the whole pack ('pack_neon', 100 gold), a hero skin (50 gold),
@@ -1112,12 +1263,10 @@ begin
     price := 50;
   elsif item_id = any (_trooper_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    if not (item_id = any (_daily_today())) then raise exception 'THAT SKIN ISN''T IN TODAY''S SHOP. CHECK BACK TOMORROW'; end if;
     price := 50;
   elsif item_id = 'pack_trooper' then
-    -- both Airborne skins for 85; if you already have one, the other is just 50
-    select cardinality(_trooper_skins()) - count(*) into missing from owned_items where user_id = me and item = any (_trooper_skins());
-    if missing = 0 then raise exception 'YOU ALREADY OWN THE WHOLE PACK'; end if;
-    price := least(85, missing * 50);
+    raise exception 'THE AIRBORNE PACK ISN''T SOLD ANYMORE';   -- the skins are daily skins now
   elsif item_id = 'pack_buddy' then
     -- All 7 Buddies for 280; if you already have some, you only pay 50 for each one you're missing (max 280)
     select cardinality(_earth_buddies()) - count(*) into missing from owned_items where user_id = me and item = any (_earth_buddies());
@@ -1149,9 +1298,6 @@ begin
       values (me, 'ff_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
   elsif hero is not null then
     insert into owned_items (user_id, item, source) values (me, hero, 'pack'), (me, hball, 'pack') on conflict do nothing;
-  elsif item_id = 'pack_trooper' then
-    insert into owned_items (user_id, item, source)
-      select me, s, 'trooper_pack' from unnest(_trooper_skins()) as s on conflict do nothing;
   elsif bpack then
     insert into owned_items (user_id, item, source)
       select me, b, 'buddy_pack' from unnest(_earth_buddies()) as b on conflict do nothing;
@@ -1241,6 +1387,10 @@ begin
   update profiles set sword_wins = sword_wins + 1
    where id = uid and sword_wins < 6
      and exists (select 1 from owned_items where user_id = uid and item = 'ball_sword');
+  -- Block Mine armor: every win after buying it unlocks the next armor upgrade
+  update profiles set armor_wins = armor_wins + 1
+   where id = uid and armor_wins < 6
+     and exists (select 1 from owned_items where user_id = uid and item = 'armor_wood');
   if not pass_open then return null; end if;
   update profiles set xmas_wins = xmas_wins + 1 where id = uid and xmas_wins < 20 returning xmas_wins into t;
   if t is null then return null; end if;
@@ -1638,6 +1788,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _style_skins() || _style_balls() || _style_capes()
       || _emote_shop() || _badge_items() || array['hk_hacker'] || _quest_items()
       || _food_skins() || _food_balls() || _food_capes() || _trooper_skins()
+      || _bm_skins() || _bm_balls() || _bm_capes() || array['armor_wood']
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -2205,3 +2356,158 @@ begin
 end $$;
 revoke execute on function public.open_quest_crate() from public, anon;
 grant execute on function public.open_quest_crate() to authenticated;
+
+-- ============================================================
+-- BLOCK MINE EVENT (until Jan 31 at midnight, game clock). Items you get stay forever.
+-- Pick a free starter miner (PROSPECTOR PIP or DIGGER DOT) and get the free WOODEN PICKAXE ball.
+-- Walk the village, dig down into the mine and break ores for GEMS: coal 1, copper 2, iron 3, gold 4,
+-- diamond 5. Spend gems on pickaxe upgrades (faster mining), the SKIN TRADER and the ARMOR TRADER.
+-- Mining happens in the game; the database checks you can't mine faster than your pickaxe allows
+-- and caps gems at 300 a day.
+-- ============================================================
+create or replace function public._bm_end() returns timestamptz language sql immutable as $$
+  select timestamptz '2027-02-01 06:00:00+00'   -- Jan 31 midnight on the game clock
+$$;
+create table if not exists public.bm_players (
+  user_id     uuid primary key references public.profiles(id) on delete cascade,
+  skin        text not null check (skin in ('bm_pip', 'bm_dot')),   -- the miner you play as in the event
+  gems        int not null default 0 check (gems >= 0),
+  gems_total  int not null default 0,                               -- every gem ever mined
+  gems_day    date,
+  gems_today  int not null default 0,
+  last_mine   timestamptz,
+  created_at  timestamptz not null default now()
+);
+alter table public.bm_players enable row level security;
+drop policy if exists "players read their miner" on public.bm_players;
+create policy "players read their miner" on public.bm_players for select to authenticated using (user_id = auth.uid());
+revoke all on public.bm_players from anon, authenticated;
+grant select on public.bm_players to authenticated;
+
+-- Seconds a WOODEN pickaxe takes to break each ore (src/blockmine.js uses the same numbers)
+create or replace function public._bm_ore(ore text, out gems int, out secs numeric) language sql immutable as $$
+  select g, s from (values ('coal', 1, 1.6), ('copper', 2, 2.4), ('iron', 3, 3.2), ('gold', 4, 4.2), ('diamond', 5, 5.5)) v(o, g, s) where o = ore
+$$;
+-- How much faster each pickaxe tier mines (wooden, stone, copper, iron, gold, diamond)
+create or replace function public._bm_speed(lvl int) returns numeric language sql immutable as $$
+  select (array[1.0, 1.4, 1.8, 2.3, 2.9, 3.6])[lvl + 1]
+$$;
+-- Gem prices: pickaxe upgrades (to level 1..5) and the two traders
+create or replace function public._bm_pick_cost(lvl int) returns int language sql immutable as $$
+  select (array[10, 20, 35, 55, 80])[lvl]
+$$;
+create or replace function public._bm_price(item text) returns int language sql immutable as $$
+  select p from (values ('bm_drake', 100), ('bm_lurker', 90), ('bm_boneking', 80), ('bm_golem', 70), ('bm_shroom', 50),
+    ('bm_shambler', 35), ('bm_cow', 25), ('bm_sheep', 15), ('ball_gem', 45), ('ball_dyn', 30), ('ball_magma', 20),
+    ('cape_drake', 60), ('cape_ore', 40), ('cape_cave', 30), ('armor_wood', 25)) v(i, p) where i = item
+$$;
+
+-- Your event state (null = you haven't picked a miner yet)
+create or replace function public.bm_state() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('skin', b.skin, 'gems', b.gems, 'gems_total', b.gems_total,
+           'gems_today', case when b.gems_day = (now() at time zone _game_tz())::date then b.gems_today else 0 end,
+           'cap', 300, 'pick_level', p.pick_level, 'armor_level', p.armor_level, 'armor_wins', p.armor_wins,
+           'open', now() < _bm_end())
+    from bm_players b join profiles p on p.id = b.user_id where b.user_id = auth.uid()
+$$;
+
+-- Pick your free starter miner. Also gives the free WOODEN PICKAXE ball.
+create or replace function public.bm_join(pick text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _bm_end() then raise exception 'THE BLOCK MINE EVENT IS OVER'; end if;
+  if pick is null or pick not in ('bm_pip', 'bm_dot') then raise exception 'PICK ONE OF THE TWO MINERS'; end if;
+  insert into bm_players (user_id, skin) values (me, pick) on conflict do nothing;
+  if not found then raise exception 'YOU ALREADY PICKED YOUR MINER'; end if;
+  insert into owned_items (user_id, item, source) values (me, pick, 'event'), (me, 'ball_pickaxe', 'event') on conflict do nothing;
+  return bm_state();
+end $$;
+
+-- Break an ore: adds its gems. Refused if it came faster than your pickaxe can break it.
+create or replace function public.bm_mine(ore text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); b bm_players; o record; lvl int; today date := (now() at time zone _game_tz())::date; n int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _bm_end() then raise exception 'THE BLOCK MINE EVENT IS OVER'; end if;
+  select * into o from _bm_ore(ore);
+  if o.gems is null then raise exception 'NOT AN ORE'; end if;
+  select * into b from bm_players where user_id = me for update;
+  if b.user_id is null then raise exception 'PICK YOUR MINER FIRST'; end if;
+  select pick_level into lvl from profiles where id = me;
+  if b.last_mine is not null and now() - b.last_mine < make_interval(secs => (o.secs / _bm_speed(lvl) * 0.5)::double precision) then
+    raise exception 'TOO FAST';
+  end if;
+  n := case when b.gems_day = today then b.gems_today else 0 end;
+  if n >= 300 then raise exception 'YOU MINED 300 GEMS TODAY. THE MINE OPENS AGAIN AT MIDNIGHT'; end if;
+  update bm_players set gems = gems + o.gems, gems_total = gems_total + o.gems, gems_day = today,
+         gems_today = n + o.gems, last_mine = now()
+   where user_id = me;
+  return bm_state();
+end $$;
+
+-- Upgrade your pickaxe with gems: stone 10, copper 20, iron 35, gold 55, diamond 80
+create or replace function public.bm_upgrade_pick() returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); lvl int; cost int; g int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _bm_end() then raise exception 'THE BLOCK MINE EVENT IS OVER'; end if;
+  select gems into g from bm_players where user_id = me for update;
+  if g is null then raise exception 'PICK YOUR MINER FIRST'; end if;
+  select pick_level into lvl from profiles where id = me for update;
+  if lvl >= 5 then raise exception 'YOUR PICKAXE IS ALREADY DIAMOND'; end if;
+  cost := _bm_pick_cost(lvl + 1);
+  if g < cost then raise exception 'NOT ENOUGH GEMS: YOU NEED % MORE', cost - g; end if;
+  update bm_players set gems = gems - cost where user_id = me;
+  update profiles set pick_level = lvl + 1 where id = me;
+  return bm_state();
+end $$;
+
+-- Buy from the SKIN TRADER or the ARMOR TRADER with gems
+create or replace function public.bm_buy(item text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); price int := _bm_price(item); g int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _bm_end() then raise exception 'THE BLOCK MINE EVENT IS OVER'; end if;
+  if price is null then raise exception 'THE TRADERS DON''T SELL THAT'; end if;
+  select gems into g from bm_players where user_id = me for update;
+  if g is null then raise exception 'PICK YOUR MINER FIRST'; end if;
+  if exists (select 1 from owned_items where user_id = me and owned_items.item = bm_buy.item) then raise exception 'YOU ALREADY OWN THAT'; end if;
+  if g < price then raise exception 'NOT ENOUGH GEMS: YOU NEED % MORE', price - g; end if;
+  update bm_players set gems = gems - price where user_id = me;
+  insert into owned_items (user_id, item, source) values (me, item, 'event');
+  if item = 'armor_wood' then update profiles set armor_on = true where id = me; end if;
+  return bm_state();
+end $$;
+
+-- Use one unlocked armor upgrade (wooden -> stone -> copper -> iron -> gold -> diamond -> dark steel)
+create or replace function public.upgrade_armor() returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); lvl int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  update profiles set armor_level = armor_level + 1
+   where id = me and armor_level < least(armor_wins, 6)
+     and exists (select 1 from owned_items where user_id = me and item = 'armor_wood')
+   returning armor_level into lvl;
+  if lvl is null then raise exception 'WIN AN ONLINE GAME TO UNLOCK THE NEXT UPGRADE'; end if;
+  return lvl;
+end $$;
+
+revoke execute on function public.bm_state() from public, anon;
+revoke execute on function public.bm_join(text) from public, anon;
+revoke execute on function public.bm_mine(text) from public, anon;
+revoke execute on function public.bm_upgrade_pick() from public, anon;
+revoke execute on function public.bm_buy(text) from public, anon;
+revoke execute on function public.upgrade_armor() from public, anon;
+grant execute on function public.bm_state() to authenticated;
+grant execute on function public.bm_join(text) to authenticated;
+grant execute on function public.bm_mine(text) to authenticated;
+grant execute on function public.bm_upgrade_pick() to authenticated;
+grant execute on function public.bm_buy(text) to authenticated;
+grant execute on function public.upgrade_armor() to authenticated;

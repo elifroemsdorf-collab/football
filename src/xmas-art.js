@@ -45,6 +45,9 @@ function capeColor(kind, C, i, t) {
   if (kind === 'mvp') return i % 4 === 2 ? C.spot : i % 3 === 0 ? C.dark : C.main;       // gold bands
   if (kind === 'champ') return i === 4 || i === 5 ? C.trim : i % 3 === 0 ? C.dark : C.main;
   if (kind === 'hawk') return i % 5 === 4 ? C.spot : i % 2 ? C.dark : C.main;            // feathers
+  if (kind === 'ore') return i % 5 === 1 ? C.trim : i % 7 === 3 ? C.spot : i % 3 === 0 ? C.dark : C.main;  // ore flecks
+  if (kind === 'cave') return i % 4 === 2 ? C.trim : i % 6 === 5 ? C.spot : i % 3 === 0 ? C.dark : C.main;
+  if (kind === 'drake') return i % 3 === 1 ? C.spot : i === 6 ? C.trim : C.main;                         // scales
   if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;   // Food Fight: sprinkles/toppings
   return i % 3 === 0 ? C.dark : C.main;
 }
