@@ -9,6 +9,7 @@ import { resolveColors, formatRank } from '../constants.js';
 import { mountChat } from '../chat.js';
 import { supabaseUrl, supabaseKey } from '../supabase.js';
 import { fullscreenButton } from '../fullscreen.js';
+import { gameSounds, soundButton } from '../sound.js';
 import { mountTouchControls, isTouchDevice } from './touch.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
@@ -82,6 +83,8 @@ export function startMatch(root, opts) {
       </div>
     </div>`;
   root.querySelector('.game-bar .row').prepend(fullscreenButton());
+  root.querySelector('.game-bar .row').prepend(soundButton());
+  const sounds = gameSounds();
   const canvas = root.querySelector('canvas');
   const overlay = root.querySelector('.overlay');
   const netEl = root.querySelector('.netstatus');
@@ -743,6 +746,7 @@ export function startMatch(root, opts) {
 
     if (draw) {
       try { renderer.render(snap, { me: mySide, localAim: input.localAim }, dt); } catch (e) { if (errors++ < 5) console.error(e); }
+      try { sounds.update(snap, mySide); } catch (e) { if (errors++ < 5) console.error(e); }
       updateOverlay(snap);
       updateTimeoutBtn(snap);
       updateNewPlayBtn(snap);
@@ -779,6 +783,7 @@ export function startMatch(root, opts) {
 
   function cleanup() {
     if (!alive) return;
+    sounds.stop();
     if (watchName && !ended) send('quit', 1); // the admin's view says the player left
     abandon(); // leaving mid-game by any route (back button, accepting another screen) = quit
     window.removeEventListener('pagehide', abandon);

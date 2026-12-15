@@ -11,6 +11,7 @@ import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
 import { dynastyScreen } from './dynasty.js';
+import { sound, soundButton } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
@@ -41,10 +42,14 @@ let profile = null;   // { id, username, display_name, rank, jersey_color, is_ad
 let current = null;   // cleanup for the active screen
 const LOCAL_KEY = 'gridiron-rank-offline-profile';
 
+// Menu click sound for every button
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button, .btn') && !e.target.closest('.snd-btn')) sound.click(); }, true);
+
 function setScreen(html, cls = '') {
   if (current) { try { current(); } catch (_) { /* ignore */ } current = null; }
   app.className = cls;
   app.innerHTML = html;
+  sound.music(html.includes('game-root') ? null : 'menu'); // the theme plays in menus, the crowd in games
 }
 
 function go(path) {
@@ -471,6 +476,7 @@ async function menuScreen() {
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
+  app.querySelector('.menu .topline').appendChild(soundButton('btn small ghost fs-menu'));
   app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
   const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
   current = () => { stopStadium(); stopPass(); stopOnline(); if (chat) chat.destroy(); };
@@ -888,11 +894,21 @@ function settingsScreen() {
           <button class="btn save">SAVE</button>
           <button class="btn ghost back">BACK</button>
         </div>
+        <div class="snd-set">
+          <p class="small">SOUND</p>
+          <label class="snd-row"><input type="checkbox" name="snd-on" ${sound.prefs.on ? 'checked' : ''}> SOUND ON</label>
+          <label class="snd-row">MUSIC <input type="range" name="snd-music" min="0" max="100" value="${Math.round(sound.prefs.music * 100)}"></label>
+          <label class="snd-row">EFFECTS + CROWD <input type="range" name="snd-sfx" min="0" max="100" value="${Math.round(sound.prefs.sfx * 100)}"></label>
+        </div>
         <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
     </div>`);
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.replay-tut').onclick = () => { setTutorialStage(profile.id, 'start'); menuScreen(); };
+  app.querySelector('[name=snd-on]').onchange = (e) => sound.set({ on: e.target.checked });
+  app.querySelector('[name=snd-music]').oninput = (e) => sound.set({ music: e.target.value / 100 });
+  app.querySelector('[name=snd-sfx]').oninput = (e) => sound.set({ sfx: e.target.value / 100 });
+  app.querySelector('[name=snd-sfx]').onchange = () => sound.click();
   app.querySelector('.save').onclick = async () => {
     const name = app.querySelector('[name=n]').value.trim();
     const err = app.querySelector('.err');

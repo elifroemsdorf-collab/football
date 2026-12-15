@@ -43,6 +43,8 @@ A retro arcade American football game where your **rank is the main menu**. Ever
 
 **Lag protection (online):** the realtime channel resubscribes after an error, the game keeps ticking in a hidden tab (a small worker timer), a crash in one frame no longer stops the loop, and a forfeit needs 45 seconds of silence (`claim_forfeit`), 60 for abandoned games (`_settle_stale`).
 
+**Sound:** all music and sound effects are made in code with the Web Audio API in `src/sound.js` (no audio files). An original 8-bit theme plays in menus; in games a crowd murmur runs and `gameSounds()` turns snapshot changes into sounds (snap, throw, catch, incomplete, tackles, kicks, whistle, fumbles, turnovers, halftime, win/lose). Touchdowns get an air horn plus a crowd roar, applause and "woo"s, much louder for your own team. Browsers only allow sound after the first click. The speaker button mutes; Settings has music and effects volume (saved in the browser).
+
 **Phones & iPads:** touch screens get on-screen controls during games: a **joystick** in the bottom left to run, and **SPRINT** (hold), **DIVE/JUMP**, **SWITCH** (defense) and **SNAP** (offense, before the snap) buttons in the bottom right. Tap the running back to run; touch anywhere and drag back to pass, same as with a mouse. Tap a defender to control him. Phones need to be turned **sideways** to play (a message asks you to). The game chat starts minimized on touch screens.
 
 **Who's online:** the top left of the main menu shows how many players are online. Click it to see everyone's username (orange dot = in a game). Click a name to challenge that player.
@@ -247,6 +249,7 @@ src/fullscreen.js        fullscreen button (Add to Home Screen tip on iPhone)
 src/stadium.js           menu background, sideline players, light show and holiday snow
 src/updates.js           the update notes and the "what's new" popup
 src/dynasty.js           Dynasty mode: franchise, season, offseason and screens
+src/sound.js             music, sound effects and the crowd (Web Audio, no files)
 src/xmas.js              Christmas pass panel, reward icons, unlock notifications
 src/xmas-art.js          pixel art for the cape, sword ball and Grinch skin
 src/constants.js         jersey colors, neon skins and prices, clock lengths

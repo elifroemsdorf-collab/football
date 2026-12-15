@@ -1,0 +1,328 @@
+// Sound: every sound and the music are made in code with the Web Audio API (no audio files).
+// Browsers only allow sound after the first click or key press, so everything waits for that.
+//   sound.music('menu' | null)   menu theme on/off
+//   sound.click()                menu button click
+//   gameSounds()                 { update(snap, me), stop() }: turns game snapshots into sounds + crowd
+//   soundButton()                speaker button that mutes / unmutes everything
+
+const KEY = 'sbr_audio';
+const prefs = (() => {
+  try { return { on: true, music: 0.5, sfx: 0.8, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (_) { return { on: true, music: 0.5, sfx: 0.8 }; }
+})();
+const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (_) { /* ignore */ } };
+
+let ac = null;          // AudioContext
+let master, musicBus, sfxBus, crowdBus, noiseBuf;
+let wantMusic = null;   // what should be playing once sound is allowed
+const listeners = new Set();
+
+function init() {
+  if (ac) return ac;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ac = new AC();
+  master = ac.createGain();
+  // a gentle limiter so a big touchdown roar never clips
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.2;
+  master.connect(comp).connect(ac.destination);
+  musicBus = ac.createGain(); musicBus.connect(master);
+  sfxBus = ac.createGain(); sfxBus.connect(master);
+  crowdBus = ac.createGain(); crowdBus.connect(sfxBus);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  applyPrefs();
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.hidden) ac.suspend().catch(() => {}); else ac.resume().catch(() => {});
+  });
+  return ac;
+}
+function applyPrefs() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  master.gain.setTargetAtTime(prefs.on ? 1 : 0, t, 0.02);
+  musicBus.gain.setTargetAtTime(prefs.music * 0.55, t, 0.05);
+  sfxBus.gain.setTargetAtTime(prefs.sfx, t, 0.05);
+}
+const ready = () => !!ac && ac.state === 'running' && prefs.on;
+
+// First click / key / touch: turn sound on
+function unlock() {
+  if (!init()) return;
+  if (ac.state !== 'running') ac.resume().then(() => { if (wantMusic) startMusic(wantMusic); }).catch(() => {});
+  else if (wantMusic && !seq) startMusic(wantMusic);
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.addEventListener(e, unlock, { capture: true, passive: true }));
+
+// ---------------------------------------------------------------- building blocks
+function env(g, t, a, peak, hold, rel) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
+  g.gain.setValueAtTime(Math.max(0.0002, peak), t + a + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel);
+}
+function tone(type, f0, f1, t, dur, vol, bus = sfxBus, a = 0.004) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env(g, t, a, vol, 0, dur);
+  o.connect(g).connect(bus);
+  o.start(t); o.stop(t + a + dur + 0.05);
+  return o;
+}
+function noise(t, dur, vol, { type = 'lowpass', f = 1000, f1 = null, q = 0.7, bus = sfxBus, a = 0.003 } = {}) {
+  const src = ac.createBufferSource(), flt = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; src.loop = true;
+  flt.type = type; flt.frequency.setValueAtTime(f, t); flt.Q.value = q;
+  if (f1) flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env(g, t, a, vol, 0, dur);
+  src.connect(flt).connect(g).connect(bus);
+  src.start(t, Math.random()); src.stop(t + a + dur + 0.05);
+}
+const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+
+// ---------------------------------------------------------------- music (original 8-bit theme)
+// 8 bars, C - Am - F - G twice. Lead in 8th notes (0 = rest), bass and drums from the chord roots.
+const LEAD = [
+  72, 76, 79, 76, 84, 0, 79, 76,
+  81, 0, 79, 76, 72, 76, 81, 0,
+  77, 81, 84, 81, 79, 77, 76, 74,
+  79, 0, 74, 79, 83, 0, 79, 0,
+  84, 83, 84, 79, 76, 79, 84, 0,
+  81, 79, 76, 72, 69, 72, 76, 0,
+  77, 0, 81, 0, 84, 86, 84, 81,
+  79, 83, 86, 83, 79, 0, 0, 0,
+];
+const ROOTS = [48, 45, 41, 43, 48, 45, 41, 43];
+const BPM = 132;
+let seq = null;
+
+function startMusic(name) {
+  stopMusic();
+  if (!ac || name !== 'menu') return;
+  const eighth = 60 / BPM / 2;
+  let step = 0, next = ac.currentTime + 0.08;
+  const tick = () => {
+    if (!ac) return;
+    while (next < ac.currentTime + 0.2) {
+      const bar = Math.floor(step / 8) % 8, i = step % 64;
+      const n = LEAD[i];
+      if (n) {
+        tone('square', midi(n), null, next, eighth * 0.85, 0.07, musicBus, 0.005);
+        tone('square', midi(n) * 1.004, null, next, eighth * 0.6, 0.025, musicBus, 0.005); // slight chorus
+      }
+      const r = ROOTS[bar], b = [r, r + 12, r + 7, r + 12][step % 4];
+      tone('triangle', midi(b), null, next, eighth * 0.9, 0.16, musicBus, 0.004);
+      if (step % 4 === 0) { tone('sine', 140, 45, next, 0.12, 0.3, musicBus); }                       // kick
+      if (step % 4 === 2) noise(next, 0.09, 0.08, { type: 'highpass', f: 1800, bus: musicBus });        // snare
+      noise(next, 0.025, 0.025, { type: 'highpass', f: 7000, bus: musicBus });                          // hat
+      step++; next += eighth;
+    }
+  };
+  tick();
+  seq = setInterval(tick, 40);
+}
+function stopMusic() { if (seq) { clearInterval(seq); seq = null; } }
+
+// short music cues
+function jingle(notes, len, vol = 0.09, type = 'square') {
+  if (!ready()) return;
+  let t = ac.currentTime + 0.02;
+  for (const n of notes) {
+    if (n) { tone(type, midi(n), null, t, len * 0.9, vol); tone('triangle', midi(n - 12), null, t, len * 0.9, vol * 1.4); }
+    t += len;
+  }
+}
+
+// ---------------------------------------------------------------- crowd
+let crowd = null; // { src, flt, flt2, g, lfo, base }
+function crowdStart() {
+  if (!ac || crowd) return;
+  const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const flt = ac.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 700; flt.Q.value = 0.6;
+  const flt2 = ac.createBiquadFilter(); flt2.type = 'lowpass'; flt2.frequency.value = 2200;
+  const g = ac.createGain(); g.gain.value = 0.0001;
+  // slow random swell so it sounds like many people, not static
+  const lfo = ac.createOscillator(), lg = ac.createGain();
+  lfo.frequency.value = 0.37; lg.gain.value = 0.012;
+  lfo.connect(lg).connect(g.gain);
+  src.connect(flt).connect(flt2).connect(g).connect(crowdBus);
+  src.start(); lfo.start();
+  crowd = { src, flt, flt2, g, lfo, base: 0.045 };
+  g.gain.setTargetAtTime(crowd.base, ac.currentTime, 0.8);
+}
+function crowdStop() {
+  if (!crowd) return;
+  const c = crowd; crowd = null;
+  c.g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.3);
+  setTimeout(() => { try { c.src.stop(); c.lfo.stop(); } catch (_) { /* already stopped */ } }, 1500);
+}
+// The crowd swells to `level`, holds, then settles back down
+function crowdSwell(level, hold = 0.6, fall = 1.5, bright = 1) {
+  if (!crowd || !ac) return;
+  const t = ac.currentTime, g = crowd.g.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(Math.max(g.value, 0.0001), t);
+  g.linearRampToValueAtTime(level, t + 0.25);
+  g.setValueAtTime(level, t + 0.25 + hold);
+  g.setTargetAtTime(crowd.base, t + 0.25 + hold, fall / 3);
+  crowd.flt.frequency.cancelScheduledValues(t);
+  crowd.flt.frequency.setTargetAtTime(700 * bright, t, 0.1);
+  crowd.flt.frequency.setTargetAtTime(700, t + 0.25 + hold, fall / 3);
+}
+// fans yelling "WOOO": a few voices sliding up
+function woos(n, t0, vol = 0.03) {
+  for (let i = 0; i < n; i++) {
+    const t = t0 + Math.random() * 2.2, f = 260 + Math.random() * 380;
+    const o = ac.createOscillator(), flt = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.5, t + 0.25); o.frequency.linearRampToValueAtTime(f * 1.3, t + 0.7);
+    flt.type = 'bandpass'; flt.frequency.value = 900; flt.Q.value = 3;
+    env(g, t, 0.06, vol, 0.3, 0.4);
+    o.connect(flt).connect(g).connect(crowdBus);
+    o.start(t); o.stop(t + 0.9);
+  }
+}
+// clapping: lots of tiny noise ticks
+function applause(t0, dur, vol = 0.05) {
+  const n = Math.floor(dur * 60);
+  for (let i = 0; i < n; i++) {
+    const t = t0 + Math.random() * dur * (0.4 + 0.6 * Math.random());
+    noise(t, 0.012 + Math.random() * 0.01, vol * (0.4 + Math.random() * 0.6), { type: 'bandpass', f: 1200 + Math.random() * 1800, q: 1.2, bus: crowdBus, a: 0.001 });
+  }
+}
+
+// ---------------------------------------------------------------- sound effects
+const sfx = {
+  click() { if (!ready()) return; const t = ac.currentTime; tone('square', 2600, 2200, t, 0.018, 0.05); noise(t, 0.01, 0.03, { type: 'highpass', f: 5000 }); },
+  blip(f = 880) { if (!ready()) return; tone('triangle', f, f * 1.5, ac.currentTime, 0.05, 0.08); },
+  hut() { if (!ready()) return; const t = ac.currentTime; tone('square', 196, 160, t, 0.08, 0.06); },
+  tackle(big) {
+    if (!ready()) return;
+    const t = ac.currentTime;
+    tone('sine', big ? 150 : 120, 40, t, big ? 0.22 : 0.15, big ? 0.55 : 0.4);
+    noise(t, big ? 0.16 : 0.1, big ? 0.35 : 0.22, { f: big ? 1400 : 900, f1: 200 });
+    if (big) { tone('square', 90, 50, t, 0.12, 0.12); crowdSwell(0.12, 0.2, 1, 1.1); }
+  },
+  throw() { if (!ready()) return; noise(ac.currentTime, 0.28, 0.07, { type: 'bandpass', f: 400, f1: 2400, q: 1.5 }); },
+  kick() { if (!ready()) return; const t = ac.currentTime; tone('sine', 170, 55, t, 0.14, 0.5); noise(t, 0.04, 0.2, { type: 'highpass', f: 1500 }); crowdSwell(0.1, 0.3, 1.2); },
+  catch() { if (!ready()) return; const t = ac.currentTime; tone('square', 1047, null, t, 0.06, 0.06); tone('square', 1568, null, t + 0.06, 0.14, 0.06); crowdSwell(0.1, 0.2, 1, 1.05); },
+  incomplete() { if (!ready()) return; const t = ac.currentTime; tone('sine', 110, 70, t, 0.1, 0.25); if (crowd) { crowd.flt.frequency.setTargetAtTime(450, t, 0.1); crowd.flt.frequency.setTargetAtTime(700, t + 0.8, 0.4); crowdSwell(0.08, 0.3, 1, 0.7); } },
+  fumble() { if (!ready()) return; crowdSwell(0.16, 0.5, 1.5, 1.2); tone('square', 600, 300, ac.currentTime, 0.2, 0.05); },
+  whistle() { if (!ready()) return; const t = ac.currentTime; const o = tone('sine', 2900, 2800, t, 0.28, 0.035); const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 38; lg.gain.value = 120; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + 0.32); },
+  // stadium air horn: a loud brassy chord, two blasts
+  horn(t0) {
+    const blast = (t, d) => {
+      for (const f of [233, 294, 349]) {
+        const o = ac.createOscillator(), flt = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.94, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+        flt.type = 'lowpass'; flt.frequency.value = 2200; flt.Q.value = 2;
+        env(g, t, 0.03, 0.09, d, 0.15);
+        o.connect(flt).connect(g).connect(sfxBus); o.start(t); o.stop(t + d + 0.3);
+      }
+    };
+    blast(t0, 0.35); blast(t0 + 0.55, 1.1);
+  },
+  // TOUCHDOWN: horn + the crowd goes wild (much louder when it's your team)
+  touchdown(mine) {
+    if (!ready()) return;
+    const t = ac.currentTime;
+    sfx.horn(t);
+    crowdSwell(mine ? 0.55 : 0.28, mine ? 3.2 : 1.6, 3.5, mine ? 1.5 : 1.2);
+    applause(t + 0.3, mine ? 4 : 2.5, mine ? 0.07 : 0.045);
+    woos(mine ? 9 : 4, t + 0.2, mine ? 0.035 : 0.025);
+    if (mine) jingle([72, 76, 79, 84, 0, 79, 84], 0.11, 0.06);
+  },
+  score(mine, pts) { // field goal, extra point, 2-point try, safety
+    if (!ready()) return;
+    const t = ac.currentTime;
+    crowdSwell(mine ? (pts >= 3 ? 0.32 : 0.22) : 0.14, pts >= 3 ? 1.4 : 0.8, 2, 1.25);
+    applause(t + 0.1, pts >= 3 ? 2.2 : 1.4, mine ? 0.05 : 0.03);
+    if (mine && pts >= 3) woos(4, t, 0.03);
+  },
+  turnover() { if (!ready()) return; crowdSwell(0.3, 1, 2, 1.3); applause(ac.currentTime, 1.5, 0.04); },
+  halftime() { jingle([67, 72, 76, 72, 79, 0, 84], 0.13); },
+  win() { jingle([72, 76, 79, 84, 0, 84, 86, 88], 0.12, 0.08); if (ready()) { crowdSwell(0.4, 2, 3, 1.4); applause(ac.currentTime, 3, 0.06); } },
+  lose() { jingle([67, 65, 64, 62, 60, 0, 48], 0.16, 0.07, 'triangle'); },
+};
+
+// ---------------------------------------------------------------- public API
+export const sound = {
+  get prefs() { return { ...prefs }; },
+  set(p) { Object.assign(prefs, p); savePrefs(); applyPrefs(); listeners.forEach((f) => f()); if (prefs.on && wantMusic && ac && ac.state === 'running' && !seq) startMusic(wantMusic); },
+  toggle() { sound.set({ on: !prefs.on }); },
+  music(name) {
+    if (wantMusic === name) return;
+    wantMusic = name;
+    if (!name) { stopMusic(); return; }
+    if (ac && ac.state === 'running') startMusic(name);
+  },
+  click: () => sfx.click(),
+  blip: (f) => sfx.blip(f),
+};
+
+// Game sounds from snapshots (works the same for the host, the guest and spectators)
+export function gameSounds() {
+  let prev = null, lastHit = 0, started = false;
+  return {
+    update(s, me) {
+      if (!s) return;
+      if (!started && ac) { crowdStart(); started = true; }
+      if (!prev) { prev = s; return; }
+      const p = prev; prev = s;
+      if (!ready()) return;
+      const now = ac.currentTime;
+      // points
+      for (const side of ['A', 'B']) {
+        const d = (s.s[side] || 0) - (p.s[side] || 0);
+        if (d <= 0) continue;
+        const mine = me === side || me === 'S';
+        if (d >= 6) sfx.touchdown(mine); else sfx.score(mine, d);
+      }
+      // snap, whistle, halftime, final
+      if (p.ph === 'presnap' && s.ph === 'live') sfx.hut();
+      if (p.ph === 'live' && s.ph === 'dead') sfx.whistle();
+      if (p.ph !== 'halftime' && s.ph === 'halftime') sfx.halftime();
+      if (p.ph !== 'final' && s.ph === 'final' && (me === 'A' || me === 'B')) {
+        const them = me === 'A' ? 'B' : 'A';
+        if (s.s[me] > s.s[them]) sfx.win(); else if (s.s[me] < s.s[them]) sfx.lose();
+      }
+      // the ball
+      const pb = p.b, b = s.b;
+      if (pb.st !== b.st) {
+        if (b.st === 'air' && (pb.st === 'tee' || pb.st === 'onside' || p.ph === 'kick' || s.ko)) sfx.kick();
+        else if (b.st === 'air' && pb.st === 'held') sfx.throw();
+        else if (pb.st === 'air' && b.st === 'held') sfx.catch();
+        else if (pb.st === 'air' && (b.st === 'bounce' || b.st === 'dead' || b.st === 'roll') && !s.ko && p.ph !== 'kick') sfx.incomplete();
+        else if (pb.st === 'held' && b.st === 'loose') sfx.fumble();
+      }
+      if (s.m && s.m !== p.m && /INTERCEPTED|RECOVER|TURNOVER ON DOWNS|BLOCKED|KICK RETURN/.test(s.m)) sfx.turnover();
+      if (s.m && s.m !== p.m && /FIRST DOWN|BROKEN TACKLE|SPIN MOVE|HURDLE!/.test(s.m) && !/BAD/.test(s.m)) crowdSwell(0.14, 0.4, 1.2, 1.15);
+      // tackles: someone just started falling
+      if (now - lastHit > 0.2) {
+        let fell = false, big = false;
+        for (let i = 0; i < s.p.length; i++) {
+          if (s.p[i][5] === 3 && p.p[i] && p.p[i][5] !== 3) fell = true;
+          if (p.p[i] && p.p[i][5] === 1) big = true; // someone was diving
+        }
+        if (fell) { lastHit = now; sfx.tackle(big || /SACK/.test(s.m || '')); }
+      }
+    },
+    stop() { crowdStop(); prev = null; },
+  };
+}
+
+// Speaker button (next to the fullscreen button)
+export function soundButton(cls = 'btn small ghost') {
+  const b = document.createElement('button');
+  b.className = `${cls} snd-btn`;
+  b.type = 'button';
+  const paint = () => { if (!b.isConnected && b.dataset.mounted) { listeners.delete(paint); return; } b.dataset.mounted = '1'; b.textContent = prefs.on ? '🔊' : '🔇'; b.title = prefs.on ? 'Sound on (click to mute)' : 'Sound off (click to turn on)'; };
+  paint();
+  listeners.add(paint);
+  b.addEventListener('click', (e) => { e.stopPropagation(); sound.toggle(); unlock(); });
+  return b;
+}

@@ -931,3 +931,11 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .dyn-fac { border: 2px solid #333; padding: 10px; background: #111; }
 .dyn-fac p { margin: 6px 0; }
 .dyn-lvl { color: #f6c445; letter-spacing: 2px; }
+
+/* ---- sound ---- */
+.snd-btn { font-size: 12px; padding: 6px 9px; line-height: 1; }
+.snd-set { display: flex; flex-direction: column; gap: 8px; border: 2px solid #333; padding: 10px; }
+.snd-set p { margin: 0; }
+.snd-row { flex-direction: row; align-items: center; gap: 10px; }
+.snd-row input[type=range] { flex: 1; accent-color: #f6c445; padding: 0; }
+.snd-row input[type=checkbox] { width: auto; }

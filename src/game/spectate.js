@@ -4,6 +4,7 @@
 // Games vs the computer pass match.channel (the player's game only streams while the admin watches).
 import { Renderer } from './render.js';
 import { fullscreenButton } from '../fullscreen.js';
+import { gameSounds, soundButton } from '../sound.js';
 import { isTouchDevice } from './touch.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,6 +25,8 @@ export function watchMatch(root, { sb, match, onExit }) {
       </div>
     </div>`;
   root.querySelector('.game-bar .row').prepend(fullscreenButton());
+  root.querySelector('.game-bar .row').prepend(soundButton());
+  const sounds = gameSounds();
   const canvas = root.querySelector('canvas');
   const overlay = root.querySelector('.overlay');
   const netEl = root.querySelector('.netstatus');
@@ -72,6 +75,7 @@ export function watchMatch(root, { sb, match, onExit }) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     renderer.render(snap, { me: 'S' }, dt); // 'S' = spectator: on neither team, sees no hidden aim
+    try { sounds.update(snap, 'S'); } catch (_) { /* never stop the view */ }
     if (snap && snap.over) finish('FINAL');
     requestAnimationFrame(frame);
   }
@@ -80,6 +84,7 @@ export function watchMatch(root, { sb, match, onExit }) {
   function cleanup() {
     if (!alive) return;
     alive = false;
+    sounds.stop();
     timers.forEach(clearInterval);
     sb.removeChannel(channel);
   }

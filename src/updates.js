@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'sound',
+    title: 'SOUND AND MUSIC!',
+    items: [
+      'THE GAME HAS SOUND NOW: A BRAND-NEW 8-BIT THEME IN THE MENUS, BUTTON CLICKS, AND A STADIUM CROWD DURING GAMES.',
+      'TOUCHDOWN? THE AIR HORN BLASTS AND THE CROWD GOES WILD, LOUDEST WHEN IT IS YOUR TEAM THAT SCORED.',
+      'YOU ALSO HEAR THE SNAP, THROWS, CATCHES, BIG HITS, KICKS, THE WHISTLE, AND A JINGLE WHEN YOU WIN OR LOSE.',
+      'THE SPEAKER BUTTON (NEXT TO FULLSCREEN) MUTES EVERYTHING. SETTINGS HAS MUSIC AND EFFECTS VOLUME SLIDERS.',
+    ],
+  },
+  {
     id: 'celebration-stadium',
     title: 'A STADIUM BEHIND THE END ZONE',
     items: [
