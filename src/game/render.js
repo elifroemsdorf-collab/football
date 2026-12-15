@@ -581,20 +581,26 @@ export class Renderer {
       [ax1 + 6, ay0 - 6, vx1 - ax1 - 6, ay1 - ay0 + 12],  // behind the right end zone
     ];
     const celebrating = this.celZ > 1;
+    // The crowd is fixed to the stadium (not the screen), and every seat is a different fan,
+    // so when the camera follows the play it pans past new people in the stands.
+    const camOff = this.camX * XS - W / 2; // screen x + camOff = position along the stadium
     if (!celebrating) {
-      // a repeating picture of the crowd (cheap to draw every frame)
       const key = colA + colB;
-      if (!this.crowdPat || this.crowdKey !== key) { this.crowdPat = ctx.createPattern(this.crowdTile(colA, colB), 'repeat'); this.crowdKey = key; }
-      ctx.fillStyle = this.crowdPat;
-      for (const [x, y, w, h] of rects) if (w > 0 && h > 0) ctx.fillRect(x, y, w, h);
+      if (!this.crowdImg || this.crowdKey !== key) { this.crowdImg = this.crowdCanvas(colA, colB, fh); this.crowdKey = key; }
+      const C = this.crowdImg;
+      // copy just the part of the stands that's on screen
+      const sx0 = Math.max(0, vx0 + camOff - C.x0), sy0 = Math.max(0, vy0 - C.y0);
+      const sx1 = Math.min(C.c.width, vx1 + camOff - C.x0), sy1 = Math.min(C.c.height, vy1 - C.y0);
+      if (sx1 > sx0 && sy1 > sy0) ctx.drawImage(C.c, sx0, sy0, sx1 - sx0, sy1 - sy0, sx0 + C.x0 - camOff, sy0 + C.y0, sx1 - sx0, sy1 - sy0);
     } else {
       // celebration close-up: every fan is drawn, and they jump
       const seat = 9;
-      const x0 = Math.floor(vx0 / seat) * seat, y0 = Math.floor(vy0 / seat) * seat;
+      const x0 = Math.floor((vx0 + camOff) / seat) * seat, y0 = Math.floor(vy0 / seat) * seat;
       for (let y = y0; y < vy1; y += seat) {
-        for (let x = x0; x < vx1; x += seat) {
+        for (let fx = x0; fx < vx1 + camOff; fx += seat) {
+          const x = fx - camOff;
           if (!inStands(x, y, seat, seat)) continue;
-          const gx = Math.round(x / seat), gy = Math.round(y / seat);
+          const gx = Math.round(fx / seat), gy = Math.round(y / seat);
           this.drawFan(ctx, x, y, gx, gy, colA, colB, Math.max(0, Math.sin(t * 7 + crowdHash(gx, gy) * 40)) * 2.5);
         }
       }
@@ -632,14 +638,24 @@ export class Renderer {
     if (vy1 > bot) this.drawChainCrew(s, bot, t);
   }
 
-  // A small picture of fans, repeated over the stands
-  crowdTile(colA, colB) {
-    const seat = 9, cols = 24, rows = 12;
+  // The whole stadium's crowd drawn once (every seat different), in stadium coordinates:
+  // x = yards * XS (0 = left end line), y = the same screen y as the field
+  crowdCanvas(colA, colB, fh) {
+    const seat = 9, pad = 640;
+    const top = TOP - 3, bot = TOP + fh + 3;
+    const ax0 = -SIDE_END - 6, ax1 = 120 * XS + SIDE_END + 6, ay0 = top - SIDE_FAR - 6, ay1 = bot + SIDE_NEAR + 6;
+    const x0 = Math.floor((ax0 - pad) / seat) * seat, y0 = Math.floor((ay0 - 150) / seat) * seat;
+    const x1 = ax1 + pad, y1 = ay1 + 150;
     const c = document.createElement('canvas');
-    c.width = seat * cols; c.height = seat * rows;
+    c.width = Math.ceil(x1 - x0); c.height = Math.ceil(y1 - y0);
     const g = c.getContext('2d');
-    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) this.drawFan(g, gx * seat, gy * seat, gx, gy, colA, colB, 0);
-    return c;
+    for (let y = y0; y < y1; y += seat) {
+      for (let x = x0; x < x1; x += seat) {
+        if (x + seat > ax0 && x < ax1 && y + seat > ay0 && y < ay1) continue; // field, sideline and walls
+        this.drawFan(g, x - x0, y - y0, Math.round(x / seat), Math.round(y / seat), colA, colB, 0);
+      }
+    }
+    return { c, x0, y0 };
   }
   drawFan(g, x, y, gx, gy, colA, colB, hop) {
     const seat = 9;
@@ -647,13 +663,27 @@ export class Renderer {
     g.fillRect(x, y, seat, seat);
     const r = crowdHash(gx, gy);
     if (r < 0.12) return; // empty seat
-    const shirts = ['#e74c3c', '#f6c445', '#3b7ddd', '#ffffff', '#2ecc71', '#9b59b6', '#ff8c2f', colA, colB, colA, colB];
+    const shirts = ['#e74c3c', '#f6c445', '#3b7ddd', '#ffffff', '#2ecc71', '#9b59b6', '#ff8c2f', '#222831', '#8d99ae', colA, colB, colA, colB, colA, colB];
     const skins = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'];
+    const hairs = ['#2b1d14', '#5a3a22', '#e8c36a', '#111111', '#a0522d', '#cfcfcf'];
+    const r2 = crowdHash(gx + 31, gy * 7), r3 = crowdHash(gx * 13, gy + 5);
+    const kid = r3 < 0.1 ? 1 : 0;                     // kids sit lower
+    const lean = r3 > 0.85 ? 1 : r3 > 0.7 ? -1 : 0;   // some lean to talk to a neighbor
+    const yy = y - hop + kid, xx = x + lean;
     g.fillStyle = shirts[Math.floor(crowdHash(gy, gx) * shirts.length)];
-    g.fillRect(x + 2, y + 4 - hop, 5, 4);
+    g.fillRect(xx + 2, yy + 4, 5, 4 - kid);
+    if (r3 > 0.4 && r3 < 0.47) { g.fillStyle = '#ffffff'; g.fillRect(xx + 4, yy + 4, 1, 4 - kid); } // stripe / jersey number
     g.fillStyle = skins[Math.floor(r * 97) % skins.length];
-    g.fillRect(x + 3, y + 1 - hop, 3, 3);
-    if (r > 0.93) { g.fillStyle = r > 0.965 ? colA : '#ffe14d'; g.fillRect(x + 1, y - 3 - hop, 2, 4); g.fillRect(x + 6, y - 3 - hop, 2, 4); }
+    g.fillRect(xx + 3, yy + 1, 3, 3);
+    // hair or a hat
+    if (r2 < 0.22) { g.fillStyle = r2 < 0.11 ? colA : colB; g.fillRect(xx + 2, yy, 5, 1); g.fillRect(xx + 3, yy - 1, 3, 1); } // team cap
+    else if (r2 < 0.3) { g.fillStyle = '#d63a3a'; g.fillRect(xx + 3, yy - 1, 3, 2); }                                         // beanie
+    else if (r2 < 0.85) { g.fillStyle = hairs[Math.floor(r2 * 61) % hairs.length]; g.fillRect(xx + 3, yy, 3, 1); }
+    if (r > 0.975) {
+      // a homemade sign held up high
+      g.fillStyle = '#f4f4f4'; g.fillRect(xx - 1, yy - 6, 11, 5);
+      g.fillStyle = r2 > 0.5 ? colA : '#d63a3a'; g.fillRect(xx + 1, yy - 4, 7, 1);
+    } else if (r > 0.93) { g.fillStyle = r > 0.955 ? colA : '#ffe14d'; g.fillRect(xx + 1, yy - 3, 2, 4); g.fillRect(xx + 6, yy - 3, 2, 4); } // arms up / foam fingers
   }
 
   // Far sideline: each team's bench, backups standing in front of it, a coach and a water cooler
