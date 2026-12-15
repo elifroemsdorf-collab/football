@@ -1065,3 +1065,44 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .card.inventory .swatches.wide .sw { width: 32px; height: 32px; }
 }
 @media (max-width: 720px) { .sc-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); } .sc-name { font-size: 7px; } }
+
+/* ---------- shop: bigger cards (about 1.5x) ---------- */
+.shop-sections { columns: 6 330px; }
+.sc-grid { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 8px; }
+.sc { min-height: 206px; padding: 12px 5px 7px; cursor: zoom-in; }
+.sc-art { height: 108px; }
+.sc-art .hero-pv { width: 92px; height: 101px; }
+.sc-art .hero-pv.small { width: 52px; height: 57px; }
+.sc-art .ci-pv.style-ball { width: 88px; height: 58px; }
+.sc-art .cape-shop { width: 86px; height: 86px; }
+.sc-art .emote-pv { width: 98px; height: 98px; }
+.sc-art .hb-pv { width: 96px; height: 58px; }
+.set-art { width: 96px; height: 104px; }
+.set-art .hero-pv.small { left: 14px; width: 68px; height: 75px; }
+.set-art .cape-shop.small { width: 38px; height: 38px; }
+.set-art .ci-pv.small, .set-art .hb-pv.small { width: 44px; height: 29px; }
+.sc-name { font-size: 7px; }
+.sc .btn.buy { font-size: 9px; padding: 7px 2px; }
+.sc::after { content: 'VIEW'; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 6px; color: var(--acc); opacity: 0; transition: opacity 0.15s; }
+.sc:hover::after { opacity: 1; }
+.sc:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+@media (max-width: 720px) { .sc-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); } .sc { min-height: 196px; } }
+
+/* ---------- shop: item close-up popup ---------- */
+.item-pop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,0.78); animation: ipFade 0.15s ease-out; }
+.ip-box { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px 16px; text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 22%, #0c1020), #0c1020 60%); border: 3px solid var(--acc); box-shadow: 0 0 0 3px #000, 0 0 40px color-mix(in srgb, var(--acc) 40%, transparent); animation: ipPop 0.2s ease-out; }
+.ip-x { position: absolute; top: 8px; right: 8px; font: inherit; font-size: 12px; color: #fff; background: #000; border: 2px solid #444; width: 32px; height: 32px; cursor: pointer; }
+.ip-x:hover { border-color: var(--acc); }
+.ip-set { font-size: 8px; letter-spacing: 2px; color: var(--acc); }
+.ip-cv { width: 100%; max-width: 480px; aspect-ratio: 480 / 300; height: auto; image-rendering: pixelated; background: radial-gradient(circle at 50% 60%, #2b3554, #0a0d17 75%); border: 2px solid #000; }
+.ip-labels { display: flex; justify-content: space-around; width: 100%; font-size: 7px; color: #9aa3bd; }
+.ip-box h3 { margin: 4px 0 0; font-size: 16px; line-height: 1.4; color: #fff; text-shadow: 2px 2px 0 #000; }
+.ip-kind { margin: 0; font-size: 8px; color: var(--acc); line-height: 1.6; }
+.ip-info { margin: 0; font-size: 8px; color: #c4cbe0; line-height: 1.7; }
+.ip-buy { margin-top: 6px; }
+.ip-buy .btn { font-size: 12px; padding: 12px 22px; display: inline-flex; align-items: center; gap: 8px; }
+.ip-buy .sc-owned { font-size: 10px; }
+@keyframes ipFade { from { opacity: 0; } }
+@keyframes ipPop { from { transform: scale(0.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .item-pop, .ip-box { animation: none; } }

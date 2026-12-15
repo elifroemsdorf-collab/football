@@ -1255,13 +1255,125 @@ function crateReveal(kind, res, done, crate = CRATES[kind]) {
   btn.onclick = () => { clearTimeout(timer); clearInterval(anim); ov.remove(); done(); };
 }
 
+// ------------------------------------------------------------------ shop: item close-up
+// Click a shop card to see the item big and moving, try it on your own player, read what it is, and buy it.
+const POP_INFO = {
+  'AIRBORNE': 'A FLIGHT SUIT WITH A CHEST HARNESS, A CHUTE PACK AND GOGGLES.',
+  'FOOD FIGHT': 'SILLY FOOD MASCOT GEAR WITH A BIG FOOD HEAD.',
+  'EARTH BUDDIES': 'BLOCKY BUDDIES WITH A CARVED MASK AND GLOWING EYES. YOU PLAY AS THE BUDDY.',
+  'CELEBRATIONS': 'AFTER A TOUCHDOWN THE CAMERA ZOOMS IN AND YOU PICK IT FROM YOUR WHEEL.',
+  'SUNSET CITY': 'BEACH-TOWN CHARACTERS FROM A CITY WHERE THE SUN NEVER SETS.',
+  'SUPER HEROES': 'A FULL COSTUME. THE HELMET COMES WITH THE SUIT.',
+};
+// What an item id is: { kind, skins?, ball?, cape?, em? }
+function popParts(item) {
+  if (HERO[item]) return { kind: 'skin', skins: [item] };
+  if (item.startsWith('ball_')) return { kind: 'ball', ball: item.slice(5) };
+  if (item.startsWith('cape_')) return { kind: 'cape', cape: item.slice(5) };
+  if (item.startsWith('em_')) return { kind: 'emote', em: item.slice(3) };
+  if (item === 'pack_trooper') return { kind: 'pack', skins: TROOPER_ORDER };
+  if (item === 'pack_buddy') return { kind: 'pack', skins: BUDDY_ORDER };
+  if (item.startsWith('pack_food_')) { const k = item.slice(10); return { kind: 'set', skins: ['ff_' + k], cape: k, ball: k }; }
+  if (item.startsWith('pack_') && HERO[item.slice(5)]) return { kind: 'set', skins: [item.slice(5)], ball: heroBallOf(item.slice(5)) };
+  return { kind: 'skin', skins: [] };
+}
+const POP_KIND_LINE = {
+  skin: 'SKIN · YOUR WHOLE TEAM WEARS IT',
+  ball: 'FOOTBALL · EVERYONE SEES IT WHEN YOUR TEAM HAS THE BALL',
+  cape: 'CAPE · ALL YOUR PLAYERS WEAR IT AND IT BLOWS IN THE WIND',
+  emote: 'CELEBRATION · EQUIP UP TO 4 IN YOUR INVENTORY',
+  pack: 'PACK · EVERY SKIN IN THE SET',
+  set: 'FULL SET · EVERYTHING SHOWN',
+};
+function openItemPop(cardEl, onBuy) {
+  const item = cardEl.dataset.item, price = Number(cardEl.dataset.price), have = cardEl.classList.contains('owned');
+  const secEl = cardEl.closest('.ss');
+  const acc = secEl ? secEl.style.getPropertyValue('--acc') : '#ffe14d';
+  const setName = secEl ? secEl.querySelector('h3').textContent : '';
+  const name = cardEl.dataset.name || item;
+  const parts = popParts(item);
+  const canBuy = !have && !cardEl.querySelector('.buy')?.disabled;
+  const ov = document.createElement('div');
+  ov.className = 'item-pop';
+  ov.innerHTML = `<div class="ip-box" style="--acc:${acc}" role="dialog" aria-label="${esc(name)}">
+      <button class="ip-x" aria-label="Close">✕</button>
+      <span class="ip-set">${esc(setName)}</span>
+      <canvas class="ip-cv" width="480" height="300"></canvas>
+      <div class="ip-labels">${parts.kind === 'ball' || parts.kind === 'cape' ? '<span>THE ITEM</span><span>ON YOUR PLAYER</span>' : parts.kind === 'emote' ? '<span>ON YOUR PLAYER</span>' : ''}</div>
+      <h3>${esc(name)}</h3>
+      <p class="ip-kind">${POP_KIND_LINE[parts.kind]}</p>
+      <p class="ip-info">${esc(POP_INFO[setName] || '')}</p>
+      <div class="ip-buy">${have ? '<span class="sc-owned">✓ YOU OWN THIS</span>'
+        : `<button class="btn alt ip-buy-btn" data-item="${item}" data-price="${price}" ${canBuy ? '' : 'disabled'}><i class="coin"></i> ${price} · BUY</button>`}</div>
+      ${!have && !canBuy && configured ? `<p class="dim tiny">YOU NEED ${Math.max(0, price - Math.floor(Number(profile.gold) || 0))} MORE GOLD</p>` : ''}
+    </div>`;
+  document.body.appendChild(ov);
+  const cv = ov.querySelector('.ip-cv'), g = cv.getContext('2d');
+  const p = Object.assign(Object.create(Renderer.prototype), { x: g, capeWind: true, toScreen: (x, y) => ({ sx: x, sy: y }) });
+  // your own look (team color key -> colors)
+  const look = lookOf(profile);
+  const me = { color: JERSEY_COLORS[look.color] || JERSEY_COLORS.blue,
+    helmet: isHero(look.color) || look.color === 'grinch' || !JERSEY_COLORS[look.color] ? null : helmetHex({ color: look.color, helmet: look.helmet }) };
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  ov.querySelector('.ip-x').onclick = close;
+  const bb = ov.querySelector('.ip-buy-btn');
+  if (bb) bb.onclick = () => { close(); onBuy(bb); };
+  ov.querySelector('.ip-x').focus();
+  // the scene, in 80 x 50 world pixels (x6 on the canvas)
+  const S = 6;
+  const player = (x, y, hex, helmet, facing, moving, t, cape = null, ball = null) => {
+    p.cape = cape; p.time = t;
+    p.drawPlayer(x, y, hex, facing, moving, t, 0, 0, 0, 0, 1, helmet);
+    p.cape = false;
+    if (ball) { p.ballSkin = { k: ball }; p.ballArt(x + 6, y - 14, 0, false, true); }
+  };
+  const frame = () => {
+    if (!ov.isConnected) return;
+    const t = performance.now() / 1000;
+    g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    g.setTransform(S, 0, 0, S, 0, 0);
+    const facing = Math.sin(t * 0.7) > 0 ? 1 : -1;
+    if (parts.kind === 'skin') {
+      player(40, 44, JERSEY_COLORS[parts.skins[0]], null, facing, true, t);
+    } else if (parts.kind === 'pack') {
+      const n = parts.skins.length, w = 76 / n;
+      const sc = Math.min(1, 2.2 / n * 1.1);
+      g.setTransform(S * sc, 0, 0, S * sc, 0, 0);
+      parts.skins.forEach((k, i) => player((2 + w * i + w / 2) / sc, 44 / sc, JERSEY_COLORS[k], null, Math.sin(t * 0.7 + i) > 0 ? 1 : -1, true, t + i * 0.3));
+    } else if (parts.kind === 'set') {
+      player(40, 44, JERSEY_COLORS[parts.skins[0]], null, facing, true, t, parts.cape || null, parts.ball);
+    } else if (parts.kind === 'ball') {
+      g.setTransform(S * 2, 0, 0, S * 2, 0, 0);
+      p.ballSkin = { k: parts.ball }; p.time = t;
+      p.ballArt(10, 12.5 - Math.abs(Math.sin(t * 2.5)) * 3, t * 5, true, true);
+      g.setTransform(S, 0, 0, S, 0, 0);
+      player(60, 44, me.color, me.helmet, -1, false, t, null, parts.ball);
+    } else if (parts.kind === 'cape') {
+      g.setTransform(S * 0.75, 0, 0, S * 0.75, 0, 0);
+      drawCapeBack(g, 26, 10, 24, 34, t, 0, parts.cape);
+      g.setTransform(S, 0, 0, S, 0, 0);
+      player(60, 44, me.color, me.helmet, facing, true, t, parts.cape);
+    } else if (parts.kind === 'emote') {
+      g.setTransform(S * 0.8, 0, 0, S * 0.8, 0, 0);
+      p.time = t;
+      p.drawEmote(50, 50, me.color, me.helmet, 1, parts.em, t % 3.4, t);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 async function shopScreen() {
+
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
   const NEW_IN_SHOP = new Set(['at_soldier', 'at_gold', 'pack_trooper']);
   const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
-    <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}">
+    <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}" data-item="${item}" data-price="${price}" data-name="${name}" tabindex="0" role="button" title="Click to see it bigger">
       ${NEW_IN_SHOP.has(item) && !have ? '<i class="sc-new">NEW</i>' : ''}${have ? '<i class="sc-own" title="Owned">✓</i>' : ''}
       <div class="sc-art">${art}</div>
       <span class="sc-name">${name}</span>${sub ? `<span class="sc-sub">${sub}</span>` : ''}
@@ -1399,7 +1511,7 @@ async function shopScreen() {
     crateReveal(kind, data, () => shopScreen());
   }));
   animateEmotes(() => profile.jersey_color);
-  app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', async () => {
+  const buy = async (b) => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
     const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk];
@@ -1421,7 +1533,13 @@ async function shopScreen() {
     }
     profile = { ...profile, gold: data };
     shopScreen();
-  }));
+  };
+  app.querySelectorAll('.buy').forEach((b) => b.addEventListener('click', () => buy(b)));
+  // click a card (not its buy button) to see the item up close
+  app.querySelectorAll('.sc').forEach((c) => {
+    c.addEventListener('click', (e) => { if (!e.target.closest('.buy')) openItemPop(c, buy); });
+    c.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); openItemPop(c, buy); } });
+  });
 }
 
 // ------------------------------------------------------------------ inventory
