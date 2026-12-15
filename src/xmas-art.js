@@ -41,6 +41,10 @@ function capeColor(kind, C, i, t) {
   if (kind === 'zebra') return i % 2 ? C.spot : C.main;
   if (kind === 'chrome') return i === Math.floor(t * 9) % 14 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (kind === 'ice') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;
+  if (kind === 'allstar') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;   // white stars
+  if (kind === 'mvp') return i % 4 === 2 ? C.spot : i % 3 === 0 ? C.dark : C.main;       // gold bands
+  if (kind === 'champ') return i === 4 || i === 5 ? C.trim : i % 3 === 0 ? C.dark : C.main;
+  if (kind === 'hawk') return i % 5 === 4 ? C.spot : i % 2 ? C.dark : C.main;            // feathers
   if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;   // Food Fight: sprinkles/toppings
   return i % 3 === 0 ? C.dark : C.main;
 }
@@ -116,6 +120,30 @@ function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
     }
     if (kind === 'burger') for (let row = 2; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); }
     if (kind === 'hotdog') for (let row = 1; row < len - 1; row++) dot(row, 0.5 + Math.sin(row * 1.3) * 0.15, C.spot);
+  } else if (kind === 'allstar') {
+    // red stripe across the middle with white stars above it
+    const mid = Math.floor(len * 0.55);
+    for (let row = mid; row < mid + 2 && row < len - 1; row++) { const [x0, wd] = rows[row]; ctx.fillStyle = C.trim; ctx.fillRect(x0, top + row, wd, 1); }
+    for (let k = 0; k < 5; k++) { const row = 2 + ((k * 3) % Math.max(1, mid - 3)), f = 0.12 + k * 0.18; dot(row, f, C.spot); dot(row + 1, f, Math.sin(t * 4 + k + phase) > 0.3 ? C.spot : C.main); }
+  } else if (kind === 'mvp') {
+    // two gold bands and a twinkling gold crown in the middle
+    for (const row of [2, len - 4]) if (row > 0 && row < len - 1) { const [x0, wd] = rows[row]; ctx.fillStyle = C.spot; ctx.fillRect(x0, top + row, wd, 1); }
+    const cr = Math.floor(len / 2) - 1;
+    dot(cr, 0.3, C.spot); dot(cr, 0.5, C.spot); dot(cr, 0.7, C.spot);
+    dot(cr + 1, 0.3, C.spot, 2); dot(cr + 1, 0.5, C.spot, 2); dot(cr + 1, 0.65, C.spot, 2);
+    if (Math.sin(t * 3 + phase) > 0.6) dot(cr - 1, 0.5, '#ffffff');
+  } else if (kind === 'champ') {
+    // a gold trophy in the middle
+    const r = Math.floor(len / 2) - 3;
+    dot(r, 0.5, C.trim, 3); dot(r + 1, 0.5, C.trim, 3); dot(r + 2, 0.5, C.trim); dot(r + 3, 0.5, C.trim); dot(r + 4, 0.5, C.trim, 3);
+    dot(r, 0.3, C.trim); dot(r, 0.7, C.trim);
+    if (Math.sin(t * 4 + phase) > 0.5) dot(r - 1, 0.62, C.spot);
+  } else if (kind === 'hawk') {
+    // rows of feathers with orange tips
+    for (let row = 2; row < len - 1; row += 3) {
+      const [x0, wd] = rows[row];
+      for (let x = 1; x < wd - 1; x += 3) { ctx.fillStyle = C.dark; ctx.fillRect(x0 + x, top + row, 2, 1); ctx.fillStyle = C.spot; ctx.fillRect(x0 + x, top + row + 1, 1, 1); }
+    }
   } else if (kind === 'chrome') {
     const r0 = Math.floor(((t * 0.8 + phase * 0.05) % 1.6) * len);
     for (let k = 0; k < 3; k++) { const row = r0 - k; if (row >= 1 && row < len) { const [x0, wd] = rows[row]; ctx.fillStyle = C.spot; ctx.fillRect(x0 + Math.floor(wd * 0.15) + k, top + row, 2, 1); } }

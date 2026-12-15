@@ -154,7 +154,7 @@ export class Game {
     this.ai = { t: 0, plan: null, throwAt: 0 };
     this.cel = null;        // touchdown celebration: { i: scorer, side, em: emote or null, t }
     // Game stats for badges (per team)
-    const st0 = () => ({ tds: 0, longTd: 0, pick6: 0, twoPt: 0, fgLong: 0, hurdles: 0, hurdled: 0, spins: 0, celebrated: 0, maxBehind: 0 });
+    const st0 = () => ({ fgs: 0, ints: 0, tds: 0, longTd: 0, pick6: 0, twoPt: 0, fgLong: 0, hurdles: 0, hurdled: 0, spins: 0, celebrated: 0, maxBehind: 0 });
     this.gstats = { A: st0(), B: st0() };
     this.timeouts = { A: TIMEOUTS, B: TIMEOUTS };
     this.runClock = false;  // clock keeps running between plays
@@ -1027,6 +1027,7 @@ export class Game {
     this.ret = true;
     this.retKind = kind;
     this.retX = P[i].x; // where the return started (for the 99-yard touchdown badge)
+    if (kind === 'int') this.statAdd(P[i], 'ints');
     this.retOut = P[i].x < 110;
     this.ball = { st: 'held', c: i, x: P[i].x, y: P[i].y, h: 0.9 };
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
@@ -1855,6 +1856,7 @@ export class Game {
     } else if (good) {
       this.score[side] += 3;
       this.statMax(side, 'fgLong', k.dist);
+      this.gstats[side].fgs++;
       this.banner('FIELD GOAL IS GOOD!', `${k.dist} YARDS · +3`, 2.2);
       this.next = { kind: 'possession', team: other, los: 25, kickoff: side };
     } else {

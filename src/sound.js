@@ -317,6 +317,7 @@ export const sound = {
   },
   click: () => sfx.click(),
   blip: (f) => sfx.blip(f),
+  reward: () => sfx.score(true, 3),
 };
 
 // Game sounds from snapshots (works the same for the host, the guest and spectators)

@@ -116,6 +116,11 @@ export const HERO = {
   hk_hacker: { name: 'HACKER', hex: '#071a0c', helmet: '#050805', main: '#0b100c', alt: '#00ff41', trim: '#00c832', eye: '#00ff41', pants: '#0b100c', hacker: true },
   // Badge-only: the LEGEND skin (win 10 ranked games)
   bg_legend: { name: 'LEGEND', hex: '#17130a', helmet: '#d4a017', main: '#17130a', alt: '#d4a017', trim: '#d4a017', eye: '#ffffff', pants: '#d4a017', badge: true },
+  // Quest-only skins: ALL-STAR and MVP from quest crates, END ZONE and MARATHON from milestones
+  qs_allstar: { name: 'ALL-STAR', hex: '#f3f6fd', helmet: '#1e4fbf', main: '#f3f6fd', alt: '#d32f2f', trim: '#1e4fbf', eye: '#111111', pants: '#f3f6fd', quest: true },
+  qs_mvp: { name: 'MVP', hex: '#3a1d6e', helmet: '#ffc93c', main: '#3a1d6e', alt: '#ffc93c', trim: '#ffc93c', eye: '#ffffff', pants: '#3a1d6e', quest: true },
+  qs_endzone: { name: 'END ZONE', hex: '#0e3b2a', helmet: '#0e3b2a', main: '#0e3b2a', alt: '#ffffff', trim: '#f2f2f2', eye: '#ffffff', pants: '#ffffff', quest: true },
+  qs_marathon: { name: 'MARATHON', hex: '#5c6470', helmet: '#5c6470', main: '#5c6470', alt: '#ff8a1f', trim: '#ff8a1f', eye: '#ffffff', pants: '#3e444d', quest: true },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
 export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
@@ -206,8 +211,15 @@ export const CAPES = {
   hotdog: { name: 'HOT DOG CAPE', main: '#e0a25a', dark: '#c4472d', trim: '#ffd400', spot: '#ffd400', food: true },
   icecream: { name: 'ICE CREAM CAPE', main: '#f7c9d9', dark: '#d9a15a', trim: '#d9a15a', spot: '#e0203a', food: true },
   hof: { name: 'HALL OF FAME CAPE', main: '#1c160a', dark: '#0d0a04', trim: '#ffd23f', spot: '#ffd23f' }, // badge: 99-yard touchdown
+  // quest-only capes
+  allstar: { name: 'ALL-STAR CAPE', main: '#1e4fbf', dark: '#163a8f', trim: '#d32f2f', spot: '#ffffff' },
+  mvp: { name: 'MVP CAPE', main: '#3a1d6e', dark: '#26124a', trim: '#ffc93c', spot: '#ffc93c' },
+  champ: { name: 'CHAMPION CAPE', main: '#b71c1c', dark: '#7f1010', trim: '#ffd23f', spot: '#ffffff' },
+  hawk: { name: 'BALLHAWK CAPE', main: '#5d4037', dark: '#3e2723', trim: '#f5f5f5', spot: '#ffb300' },
 };
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof'];
+export const QUEST_CAPES = ['allstar', 'mvp', 'champ', 'hawk'];
+export const QUEST_SKINS = ['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon'];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof', ...QUEST_CAPES];
 
 // ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
 // Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
@@ -245,9 +257,42 @@ export const BADGES = [
   { id: 'comeback', name: 'COMEBACK KID', desc: 'WIN AFTER BEING DOWN BY 14 OR MORE', tier: 'hard', item: 'em_backflip' },
   { id: 'td99', name: '99 YARDS', desc: 'SCORE A 99-YARD TOUCHDOWN', tier: 'hard', item: 'cape_hof' },
   { id: 'ten_wins', name: 'LEGEND', desc: 'WIN 10 RANKED GAMES', tier: 'hard', item: 'bg_legend' },
+  { id: 'nail_biter', name: 'NAIL BITER', desc: 'WIN BY 3 POINTS OR LESS', tier: 'easy', gold: 30 },
+  { id: 'spin_cycle', name: 'SPIN CYCLE', desc: 'DO 3 SPIN MOVES IN ONE GAME', tier: 'medium', gold: 30 },
+  { id: 'leapfrog', name: 'LEAPFROG', desc: 'HURDLE 3 DEFENDERS IN ONE GAME', tier: 'medium', gold: 30 },
+  { id: 'ballhawk', name: 'BALLHAWK', desc: 'INTERCEPT 2 PASSES IN ONE GAME', tier: 'medium', gold: 40 },
+  { id: 'automatic', name: 'AUTOMATIC', desc: 'MAKE 3 FIELD GOALS IN ONE GAME', tier: 'medium', gold: 40 },
+  { id: 'blowout', name: 'BLOWOUT', desc: 'WIN BY 28 OR MORE', tier: 'medium', gold: 40 },
+  { id: 'fifty', name: 'FIFTY BURGER', desc: 'SCORE 50 OR MORE POINTS IN ONE GAME', tier: 'medium', gold: 50 },
+  { id: 'five_tds', name: 'TOUCHDOWN MACHINE', desc: 'SCORE 5 TOUCHDOWNS IN ONE GAME', tier: 'hard', crates: 2 },
+  { id: 'quest_first', name: 'ON A MISSION', desc: 'FINISH YOUR FIRST QUEST', tier: 'easy', gold: 20, quest: true },
+  { id: 'daily_sweep', name: 'CLEAN SWEEP', desc: 'FINISH ALL 3 DAILY QUESTS IN ONE DAY', tier: 'medium', crates: 1, quest: true },
+  { id: 'weekly_done', name: 'WEEK WARRIOR', desc: 'FINISH A WEEKLY QUEST', tier: 'medium', crates: 1, quest: true },
+  { id: 'lucky', name: 'LUCKY', desc: 'GET A LEGENDARY FROM A QUEST CRATE', tier: 'hard', gold: 60, quest: true },
+  { id: 'milestone_max', name: 'MAXED OUT', desc: 'FINISH EVERY TIER OF ONE MILESTONE', tier: 'hard', crates: 3, quest: true },
 ];
+// ---- Quests: the same lists as _quest_pool() and _milestones() in schema.sql
+export const QUESTS = {
+  d_play3: 'PLAY 3 GAMES', d_win1: 'WIN A GAME', d_td3: 'SCORE 3 TOUCHDOWNS', d_pts30: 'SCORE 30 POINTS',
+  d_hurdle2: 'HURDLE 2 DEFENDERS', d_spin2: 'DO 2 SPIN MOVES', d_dance3: 'CELEBRATE 3 TOUCHDOWNS',
+  d_fg2: 'MAKE 2 FIELD GOALS', d_int1: 'INTERCEPT A PASS', d_two1: 'MAKE A 2-POINT CONVERSION',
+  w_win10: 'WIN 10 GAMES', w_play20: 'PLAY 20 GAMES', w_td25: 'SCORE 25 TOUCHDOWNS', w_int5: 'INTERCEPT 5 PASSES',
+  w_fg8: 'MAKE 8 FIELD GOALS', w_hurdle12: 'HURDLE 12 DEFENDERS', w_pts200: 'SCORE 200 POINTS',
+  w_shut2: 'WIN 2 GAMES WITHOUT LETTING THE OTHER TEAM SCORE',
+};
+// Milestones: lifetime goals. Each tier pays gold, quest crates or a quest-only item.
+export const MILESTONES = [
+  { track: 'tds', name: 'TOUCHDOWNS', tiers: [{ goal: 10, gold: 50 }, { goal: 50, crates: 1 }, { goal: 150, gold: 150 }, { goal: 300, item: 'qs_endzone' }] },
+  { track: 'wins', name: 'WINS', tiers: [{ goal: 5, gold: 50 }, { goal: 25, crates: 1 }, { goal: 50, gold: 150 }, { goal: 100, item: 'cape_champ' }] },
+  { track: 'games', name: 'GAMES PLAYED', tiers: [{ goal: 10, gold: 40 }, { goal: 50, crates: 1 }, { goal: 100, gold: 120 }, { goal: 200, item: 'qs_marathon' }] },
+  { track: 'ints', name: 'INTERCEPTIONS', tiers: [{ goal: 5, gold: 50 }, { goal: 20, crates: 1 }, { goal: 40, gold: 150 }, { goal: 75, item: 'cape_hawk' }] },
+  { track: 'hurdled', name: 'HURDLES', tiers: [{ goal: 10, gold: 40 }, { goal: 40, crates: 1 }, { goal: 100, gold: 150 }, { goal: 200, crates: 2 }] },
+];
+// Quest crate: only earned. Common = 40-80 gold, rare = ALL-STAR skin or cape, legendary = MVP skin or cape.
+export const QUEST_CRATE = { name: 'QUEST CRATE', items: [{ id: 'gold', rarity: 'common' }, { id: 'qs_allstar', rarity: 'rare' }, { id: 'cape_allstar', rarity: 'rare' }, { id: 'qs_mvp', rarity: 'legendary' }, { id: 'cape_mvp', rarity: 'legendary' }] };
+export const QUEST_ODDS = { common: '55%', rare: '33%', legendary: '12%' };
 export const BEGINNER_BADGES = ['first_td', 'celebrate', 'two_pt', 'hurdle'];
-export const badgeItemName = (it) => (!it ? '' : it.startsWith('em_') ? `${EMOTES[it.slice(3)].name} EMOTE` : it.startsWith('cape_') ? CAPES[it.slice(5)].name : `${HERO[it].name} SKIN`);
+export const badgeItemName = (it) => (!it ? '' : it === 'gold' ? 'GOLD' : it.startsWith('em_') ? `${EMOTES[it.slice(3)].name} EMOTE` : it.startsWith('cape_') ? CAPES[it.slice(5)].name : `${HERO[it].name} SKIN`);
 // A team's cape value: 0 = none, otherwise the cape key (old clients sent 1 = Christmas cape)
 export const capeKind = (c) => (!c ? null : typeof c === 'string' && CAPES[c] ? c : 'xmas');
 export const capeOf = (p) => (p && p.cape_on ? capeKind(p.cape_skin || 'xmas') : null);

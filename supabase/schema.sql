@@ -945,7 +945,11 @@ $$;
 -- Badge-only items (earned with badges, never sold)
 -- (also the HACKER skin, won by beating the Insane computer)
 create or replace function public._badge_skins() returns text[] language sql immutable as $$
-  select array['bg_legend', 'hk_hacker']
+  select array['bg_legend', 'hk_hacker', 'qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon']
+$$;
+-- Quest-only items (quest crates and milestones, never sold). The 4 skins are also in _badge_skins().
+create or replace function public._quest_items() returns text[] language sql immutable as $$
+  select array['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon', 'cape_allstar', 'cape_mvp', 'cape_champ', 'cape_hawk']
 $$;
 create or replace function public._badge_items() returns text[] language sql immutable as $$
   select array['em_robot', 'em_backflip', 'cape_hof', 'bg_legend']
@@ -997,7 +1001,7 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
@@ -1610,7 +1614,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || array['grinch', 'santa', 'cape_xmas', 'ball_sword', 'ball_neon', 'ball_xmas']
       || _xmas_crate_skins() || _xmas_crate_balls()
       || _style_skins() || _style_balls() || _style_capes()
-      || _emote_shop() || _badge_items() || array['hk_hacker']
+      || _emote_shop() || _badge_items() || array['hk_hacker'] || _quest_items()
       || _food_skins() || _food_balls() || _food_capes()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
@@ -1805,12 +1809,11 @@ grant select on public.badges to authenticated;   -- earning only through claim_
 
 -- Claim a badge. Returns {gold: your gold now, item?: the item given, extra?: gold paid instead
 -- because you already owned the item}. Win badges are checked against your real win count.
-create or replace function public.claim_badge(bid text) returns json
-language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); g int := 0; it text; w int; extra int; total int;
+-- What each badge pays: gold, an item, or quest crates. Keep in step with BADGES in src/constants.js.
+create or replace function public._badge_prize(bid text, out g int, out it text, out c int)
+language plpgsql immutable as $$
 begin
-  if me is null then raise exception 'not signed in'; end if;
-  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T EARN BADGES'; end if;
+  g := 0; c := 0;
   case bid
     when 'tutorial' then g := 25;   when 'first_td' then g := 15;  when 'celebrate' then g := 15;
     when 'two_pt' then g := 20;     when 'hurdle' then g := 20;    when 'first_win' then g := 30;
@@ -1818,19 +1821,51 @@ begin
     when 'shutout' then g := 60;
     when 'hat_trick' then it := 'em_robot';   when 'comeback' then it := 'em_backflip';
     when 'td99' then it := 'cape_hof';        when 'ten_wins' then it := 'bg_legend';
-    else raise exception 'NO SUCH BADGE';
+    -- more game badges
+    when 'spin_cycle' then g := 30; when 'leapfrog' then g := 30;  when 'ballhawk' then g := 40;
+    when 'automatic' then g := 40;  when 'fifty' then g := 50;     when 'blowout' then g := 40;
+    when 'nail_biter' then g := 30; when 'five_tds' then c := 2;
+    -- quest badges (given by the quest functions, can't be claimed by hand)
+    when 'quest_first' then g := 20; when 'daily_sweep' then c := 1; when 'weekly_done' then c := 1;
+    when 'lucky' then g := 60;       when 'milestone_max' then c := 3;
+    else g := null;
   end case;
+end $$;
+
+-- Gives a badge and its prize (once). Returns null if you already had it.
+create or replace function public._award_badge(me uuid, bid text) returns json
+language plpgsql security definer set search_path = public as $$
+declare p record; extra int; total int;
+begin
+  p := _badge_prize(bid);
+  if p.g is null then raise exception 'NO SUCH BADGE'; end if;
+  insert into badges (user_id, badge) values (me, bid) on conflict do nothing;
+  if not found then return null; end if;
+  if p.it is not null then
+    insert into owned_items (user_id, item, source) values (me, p.it, 'badge') on conflict do nothing;
+    if not found then extra := 50; p.g := 50; end if;   -- already owned it (admin gift): 50 gold instead
+  end if;
+  update profiles set gold = gold + p.g, quest_crates = quest_crates + p.c where id = me returning gold into total;
+  return json_build_object('badge', bid, 'gold', total, 'item', p.it, 'extra', extra, 'crates', p.c);
+end $$;
+revoke execute on function public._award_badge(uuid, text) from public, anon, authenticated;
+
+create or replace function public.claim_badge(bid text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); w int; r json;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T EARN BADGES'; end if;
+  if (_badge_prize(bid)).g is null then raise exception 'NO SUCH BADGE'; end if;
+  if bid in ('quest_first', 'daily_sweep', 'weekly_done', 'lucky', 'milestone_max') then
+    raise exception 'NO SUCH BADGE: THAT ONE COMES FROM QUESTS';
+  end if;
   select wins into w from profiles where id = me for update;
   if bid = 'first_win' and w < 1 then raise exception 'WIN A GAME FIRST'; end if;
   if bid = 'ten_wins' and w < 10 then raise exception 'WIN 10 GAMES FIRST'; end if;
-  insert into badges (user_id, badge) values (me, bid) on conflict do nothing;
-  if not found then raise exception 'YOU ALREADY HAVE THAT BADGE'; end if;
-  if it is not null then
-    insert into owned_items (user_id, item, source) values (me, it, 'badge') on conflict do nothing;
-    if not found then extra := 50; g := 50; end if;   -- already owned it (admin gift): 50 gold instead
-  end if;
-  update profiles set gold = gold + g where id = me returning gold into total;
-  return json_build_object('gold', total, 'item', it, 'extra', extra);
+  r := _award_badge(me, bid);
+  if r is null then raise exception 'YOU ALREADY HAVE THAT BADGE'; end if;
+  return r;
 end $$;
 revoke execute on function public.claim_badge(text) from public, anon;
 grant execute on function public.claim_badge(text) to authenticated;
@@ -1898,3 +1933,253 @@ begin
 end $$;
 revoke execute on function public.admin_stats() from public, anon;
 grant execute on function public.admin_stats() to authenticated;
+
+-- ============================================================ QUESTS
+-- Daily quests (3, new ones every midnight on the game's clock) and weekly quests (3, new ones
+-- every Monday), a milestone track of lifetime goals, and QUEST CRATES (only earned, never sold).
+-- Every finished game is reported with record_quest_game(); claiming pays gold and crates.
+-- Keep the quest and milestone lists in step with QUESTS / MILESTONES in src/constants.js.
+alter table public.profiles add column if not exists quest_crates int not null default 0;
+alter table public.profiles add column if not exists quest_game_at timestamptz;
+
+-- id, day/week, the stat it counts, goal, gold, quest crates
+create or replace function public._quest_pool()
+returns table (qid text, period text, stat text, goal int, gold int, crates int) language sql immutable as $$
+  values
+    ('d_play3', 'day', 'games', 3, 20, 0),       ('d_win1', 'day', 'wins', 1, 25, 0),
+    ('d_td3', 'day', 'tds', 3, 20, 0),           ('d_pts30', 'day', 'points', 30, 20, 0),
+    ('d_hurdle2', 'day', 'hurdled', 2, 20, 0),   ('d_spin2', 'day', 'spins', 2, 20, 0),
+    ('d_dance3', 'day', 'celebrated', 3, 15, 0), ('d_fg2', 'day', 'fgs', 2, 20, 0),
+    ('d_int1', 'day', 'ints', 1, 25, 0),         ('d_two1', 'day', 'twoPt', 1, 20, 0),
+    ('w_win10', 'week', 'wins', 10, 100, 1),     ('w_play20', 'week', 'games', 20, 80, 1),
+    ('w_td25', 'week', 'tds', 25, 100, 1),       ('w_int5', 'week', 'ints', 5, 100, 1),
+    ('w_fg8', 'week', 'fgs', 8, 80, 1),          ('w_hurdle12', 'week', 'hurdled', 12, 80, 1),
+    ('w_pts200', 'week', 'points', 200, 100, 1), ('w_shut2', 'week', 'shutouts', 2, 120, 1)
+$$;
+-- Milestones: lifetime totals. track, stat, tier, goal, gold, crates, item
+create or replace function public._milestones()
+returns table (track text, stat text, tier int, goal int, gold int, crates int, item text) language sql immutable as $$
+  values
+    ('tds', 'tds', 1, 10, 50, 0, null::text),   ('tds', 'tds', 2, 50, 0, 1, null),
+    ('tds', 'tds', 3, 150, 150, 0, null),       ('tds', 'tds', 4, 300, 0, 0, 'qs_endzone'),
+    ('wins', 'wins', 1, 5, 50, 0, null),        ('wins', 'wins', 2, 25, 0, 1, null),
+    ('wins', 'wins', 3, 50, 150, 0, null),      ('wins', 'wins', 4, 100, 0, 0, 'cape_champ'),
+    ('games', 'games', 1, 10, 40, 0, null),     ('games', 'games', 2, 50, 0, 1, null),
+    ('games', 'games', 3, 100, 120, 0, null),   ('games', 'games', 4, 200, 0, 0, 'qs_marathon'),
+    ('ints', 'ints', 1, 5, 50, 0, null),        ('ints', 'ints', 2, 20, 0, 1, null),
+    ('ints', 'ints', 3, 40, 150, 0, null),      ('ints', 'ints', 4, 75, 0, 0, 'cape_hawk'),
+    ('hurdled', 'hurdled', 1, 10, 40, 0, null), ('hurdled', 'hurdled', 2, 40, 0, 1, null),
+    ('hurdled', 'hurdled', 3, 100, 150, 0, null), ('hurdled', 'hurdled', 4, 200, 0, 2, null)
+$$;
+-- Today and this week on the game's clock
+create or replace function public._quest_day() returns date language sql stable as $$
+  select (now() at time zone _game_tz())::date $$;
+create or replace function public._quest_week() returns date language sql stable as $$
+  select date_trunc('week', now() at time zone _game_tz())::date $$;
+
+create table if not exists public.quests (
+  user_id  uuid not null references public.profiles(id) on delete cascade,
+  period   text not null check (period in ('day', 'week')),
+  starts   date not null,
+  slot     int not null,
+  qid      text not null,
+  progress int not null default 0,
+  claimed  boolean not null default false,
+  primary key (user_id, period, starts, slot)
+);
+create table if not exists public.quest_totals (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  stat    text not null,
+  total   bigint not null default 0,
+  primary key (user_id, stat)
+);
+create table if not exists public.quest_milestones (
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  track      text not null,
+  tier       int not null,
+  claimed_at timestamptz not null default now(),
+  primary key (user_id, track, tier)
+);
+alter table public.quests enable row level security;
+alter table public.quest_totals enable row level security;
+alter table public.quest_milestones enable row level security;
+drop policy if exists "players see their quests" on public.quests;
+create policy "players see their quests" on public.quests for select to authenticated using (auth.uid() = user_id);
+drop policy if exists "players see their totals" on public.quest_totals;
+create policy "players see their totals" on public.quest_totals for select to authenticated using (auth.uid() = user_id);
+drop policy if exists "players see their milestones" on public.quest_milestones;
+create policy "players see their milestones" on public.quest_milestones for select to authenticated using (auth.uid() = user_id);
+revoke all on public.quests, public.quest_totals, public.quest_milestones from anon, authenticated;
+grant select on public.quests, public.quest_totals, public.quest_milestones to authenticated;
+-- quest crates are logged with the other crates
+alter table public.crate_opens drop constraint if exists crate_opens_crate_check;
+alter table public.crate_opens add constraint crate_opens_crate_check check (crate in ('skin', 'ball', 'quest'));
+
+-- Deal today's and this week's quests if they aren't there yet (3 different ones each)
+create or replace function public._ensure_quests(me uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare d date := _quest_day(); w date := _quest_week();
+begin
+  if not exists (select 1 from quests where user_id = me and period = 'day' and starts = d) then
+    insert into quests (user_id, period, starts, slot, qid)
+    select me, 'day', d, row_number() over (), x.qid
+      from (select p.qid from _quest_pool() p where p.period = 'day' order by random() limit 3) x
+    on conflict do nothing;
+  end if;
+  if not exists (select 1 from quests where user_id = me and period = 'week' and starts = w) then
+    insert into quests (user_id, period, starts, slot, qid)
+    select me, 'week', w, row_number() over (), x.qid
+      from (select p.qid from _quest_pool() p where p.period = 'week' order by random() limit 3) x
+    on conflict do nothing;
+  end if;
+  delete from quests where user_id = me and starts < w - 14;   -- old ones aren't needed
+end $$;
+revoke execute on function public._ensure_quests(uuid) from public, anon, authenticated;
+
+-- Everything the QUESTS screen shows
+create or replace function public.my_quests() returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); d date := _quest_day(); w date := _quest_week();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  perform _ensure_quests(me);
+  return json_build_object(
+    'day', (select coalesce(json_agg(json_build_object('slot', q.slot, 'qid', q.qid, 'stat', p.stat, 'goal', p.goal,
+               'progress', q.progress, 'claimed', q.claimed, 'gold', p.gold, 'crates', p.crates) order by q.slot), '[]')
+              from quests q join _quest_pool() p on p.qid = q.qid
+             where q.user_id = me and q.period = 'day' and q.starts = d),
+    'week', (select coalesce(json_agg(json_build_object('slot', q.slot, 'qid', q.qid, 'stat', p.stat, 'goal', p.goal,
+               'progress', q.progress, 'claimed', q.claimed, 'gold', p.gold, 'crates', p.crates) order by q.slot), '[]')
+              from quests q join _quest_pool() p on p.qid = q.qid
+             where q.user_id = me and q.period = 'week' and q.starts = w),
+    'day_ends', ((d + 1)::timestamp at time zone _game_tz()),
+    'week_ends', ((w + 7)::timestamp at time zone _game_tz()),
+    'totals', (select coalesce(json_object_agg(stat, total), '{}') from quest_totals where user_id = me),
+    'milestones', (select coalesce(json_agg(track || ':' || tier), '[]') from quest_milestones where user_id = me),
+    'crates', (select quest_crates from profiles where id = me));
+end $$;
+revoke execute on function public.my_quests() from public, anon;
+grant execute on function public.my_quests() to authenticated;
+
+-- One game's numbers, each capped (a game always counts as 1 game). Only the ones above 0.
+create or replace function public._quest_stats(st json) returns table (stat text, n int) language sql immutable as $$
+  select * from (
+    select k, least(greatest(coalesce((st ->> k)::numeric, 0), 0), cap)::int
+      from (values ('wins', 1), ('tds', 12), ('points', 120), ('hurdled', 30), ('spins', 30),
+                   ('celebrated', 12), ('fgs', 10), ('ints', 10), ('twoPt', 10), ('shutouts', 1)) c(k, cap)
+    union all select 'games', 1) x(stat, n)
+  where n > 0
+$$;
+
+-- A game just ended: add what you did to your quests and lifetime totals. Numbers are capped
+-- per game, and games less than 30 seconds apart don't count. Returns my_quests().
+create or replace function public.record_quest_game(st json) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); last timestamptz; d date := _quest_day(); w date := _quest_week();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T DO QUESTS'; end if;
+  select quest_game_at into last from profiles where id = me for update;
+  if last is not null and now() - last < interval '30 seconds' then raise exception 'TOO FAST: THAT GAME DIDN''T COUNT'; end if;
+  update profiles set quest_game_at = now() where id = me;
+  perform _ensure_quests(me);
+  update quests q set progress = least(p.goal, q.progress + g.n)
+    from _quest_pool() p, _quest_stats(st) g
+   where q.user_id = me and q.qid = p.qid and p.stat = g.stat and not q.claimed
+     and ((q.period = 'day' and q.starts = d) or (q.period = 'week' and q.starts = w));
+  insert into quest_totals (user_id, stat, total) select me, g.stat, g.n from _quest_stats(st) g
+  on conflict (user_id, stat) do update set total = quest_totals.total + excluded.total;
+  return my_quests();
+end $$;
+revoke execute on function public.record_quest_game(json) from public, anon;
+grant execute on function public.record_quest_game(json) to authenticated;
+
+-- Claim a finished quest. Finishing all 3 daily quests gives a bonus quest crate.
+-- Returns {gold, crates (you have now), got_gold, got_crates, sweep, badges: [...]}
+create or replace function public.claim_quest(per text, s int) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); q record; st date; sweep boolean := false; gg int; gc int; total int; crates int;
+        bs json[] := '{}'; b json;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T DO QUESTS'; end if;
+  st := case per when 'day' then _quest_day() when 'week' then _quest_week() end;
+  if st is null then raise exception 'NO SUCH QUEST'; end if;
+  select x.*, p.goal, p.gold, p.crates into q from quests x join _quest_pool() p on p.qid = x.qid
+   where x.user_id = me and x.period = per and x.starts = st and x.slot = s for update of x;
+  if not found then raise exception 'NO SUCH QUEST'; end if;
+  if q.claimed then raise exception 'ALREADY CLAIMED'; end if;
+  if q.progress < q.goal then raise exception 'NOT DONE YET'; end if;
+  update quests set claimed = true where user_id = me and period = per and starts = st and slot = s;
+  gg := q.gold; gc := q.crates;
+  if per = 'day' and (select count(*) from quests where user_id = me and period = 'day' and starts = st and claimed) = 3 then
+    sweep := true; gc := gc + 1;
+  end if;
+  update profiles set gold = gold + gg, quest_crates = quest_crates + gc where id = me;
+  b := _award_badge(me, 'quest_first'); if b is not null then bs := bs || b; end if;
+  if sweep then b := _award_badge(me, 'daily_sweep'); if b is not null then bs := bs || b; end if; end if;
+  if per = 'week' then b := _award_badge(me, 'weekly_done'); if b is not null then bs := bs || b; end if; end if;
+  select gold, quest_crates into total, crates from profiles where id = me;
+  return json_build_object('gold', total, 'crates', crates, 'got_gold', gg, 'got_crates', gc, 'sweep', sweep, 'badges', array_to_json(bs));
+end $$;
+revoke execute on function public.claim_quest(text, int) from public, anon;
+grant execute on function public.claim_quest(text, int) to authenticated;
+
+-- Claim a milestone tier you reached. An item you already own pays 100 gold instead.
+create or replace function public.claim_milestone(tr text, ti int) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); m record; have bigint; extra int; total int; crates int; bs json[] := '{}'; b json;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T DO QUESTS'; end if;
+  select * into m from _milestones() x where x.track = tr and x.tier = ti;
+  if not found then raise exception 'NO SUCH MILESTONE'; end if;
+  perform 1 from profiles where id = me for update;
+  select coalesce((select t.total from quest_totals t where t.user_id = me and t.stat = m.stat), 0) into have;
+  if have < m.goal then raise exception 'NOT DONE YET'; end if;
+  insert into quest_milestones (user_id, track, tier) values (me, tr, ti) on conflict do nothing;
+  if not found then raise exception 'ALREADY CLAIMED'; end if;
+  if m.item is not null then
+    insert into owned_items (user_id, item, source) values (me, m.item, 'quest') on conflict do nothing;
+    if not found then extra := 100; end if;
+  end if;
+  update profiles set gold = gold + m.gold + coalesce(extra, 0), quest_crates = quest_crates + m.crates where id = me
+  returning gold, quest_crates into total, crates;
+  if (select count(*) from quest_milestones where user_id = me and track = tr) = (select count(*) from _milestones() x where x.track = tr) then
+    b := _award_badge(me, 'milestone_max'); if b is not null then bs := bs || b; end if;
+    select gold, quest_crates into total, crates from profiles where id = me;
+  end if;
+  return json_build_object('gold', total, 'crates', crates, 'item', m.item, 'extra', extra,
+                           'got_gold', m.gold, 'got_crates', m.crates, 'badges', array_to_json(bs));
+end $$;
+revoke execute on function public.claim_milestone(text, int) from public, anon;
+grant execute on function public.claim_milestone(text, int) to authenticated;
+
+-- Open a quest crate: common 55% = 40-80 gold, rare 33% = ALL-STAR skin or cape,
+-- legendary 12% = MVP skin or cape. An item you already own gives 60 gold instead.
+create or replace function public.open_quest_crate() returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n int; roll double precision := random(); rarity text; pick text;
+        g int := 0; dup boolean := false; total int; b json;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T OPEN CRATES'; end if;
+  select quest_crates into n from profiles where id = me for update;
+  if n < 1 then raise exception 'NO QUEST CRATES: FINISH QUESTS TO EARN THEM'; end if;
+  if roll < 0.55 then rarity := 'common'; pick := 'gold'; g := 40 + floor(random() * 41)::int;
+  elsif roll < 0.88 then rarity := 'rare'; pick := (array['qs_allstar', 'cape_allstar'])[1 + floor(random() * 2)::int];
+  else rarity := 'legendary'; pick := (array['qs_mvp', 'cape_mvp'])[1 + floor(random() * 2)::int];
+  end if;
+  if pick <> 'gold' then
+    insert into owned_items (user_id, item, source) values (me, pick, 'crate') on conflict do nothing;
+    if not found then dup := true; g := 60; end if;
+  end if;
+  update profiles set quest_crates = quest_crates - 1, gold = gold + g where id = me returning gold, quest_crates into total, n;
+  insert into crate_opens (user_id, crate, item, rarity, refund) values (me, 'quest', pick, rarity, case when dup then g else 0 end);
+  if rarity = 'legendary' then b := _award_badge(me, 'lucky'); end if;
+  if b is not null then select gold into total from profiles where id = me; end if;
+  return json_build_object('item', pick, 'rarity', rarity, 'gold_won', g, 'duplicate', dup, 'gold', total, 'crates', n,
+                           'badges', case when b is null then '[]'::json else json_build_array(b) end);
+end $$;
+revoke execute on function public.open_quest_crate() from public, anon;
+grant execute on function public.open_quest_crate() to authenticated;

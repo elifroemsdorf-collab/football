@@ -1948,6 +1948,29 @@ export class Renderer {
       px(-1, -18, 2, 7, h.alt); px(-3, -16, 6, 2, h.alt); px(-2, -13, 1, 2, h.alt); px(1, -13, 1, 2, h.alt);
       px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
       px(-4, -28, 8, 1, '#fff3b0');                                  // shine on the gold helmet
+    } else if (h.key === 'qs_allstar') {
+      // Quest skin: white with a red sash and a blue star on the chest
+      px(-6, -14, 12, 2, h.alt);                                     // red sash
+      px(-1, -20, 2, 1, h.trim); px(-3, -19, 6, 1, h.trim);            // blue star: point + arms
+      px(-2, -18, 4, 1, h.trim); px(-2, -17, 1, 1, h.trim); px(1, -17, 1, 1, h.trim); // body + legs
+      px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
+      px(-4, -28, 8, 1, '#ffffff');                                   // white helmet stripe
+    } else if (h.key === 'qs_mvp') {
+      // Quest skin: purple and gold, "MVP" crown on the chest
+      px(-6, -14, 12, 2, h.main);
+      px(-3, -18, 1, 3, h.alt); px(-1, -19, 2, 4, h.alt); px(2, -18, 1, 3, h.alt); px(-3, -16, 6, 1, h.alt);
+      px(-9, -18 - armOff, 3, 7, h.alt); px(6, -18 + armOff, 3, 7, h.alt);   // gold sleeves
+      px(-4, -28, 8, 1, '#fff3b0');                                   // shine on the gold helmet
+    } else if (h.key === 'qs_endzone') {
+      // Quest skin: end-zone green with white yard-line stripes
+      for (let y = -19; y < -11; y += 3) px(-6, y, 12, 1, h.alt);
+      px(-1, -29, 2, 10, h.alt);                                      // white helmet stripe
+    } else if (h.key === 'qs_marathon') {
+      // Quest skin: steel gray with an orange race number
+      px(-6, -14, 12, 2, h.main);
+      px(-3, -19, 6, 5, '#ffffff'); px(-2, -18, 1, 3, h.alt); px(0, -18, 2, 1, h.alt); px(1, -17, 1, 2, h.alt);
+      px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
+      px(-4, -28, 8, 1, h.alt);                                       // orange helmet stripe
     } else if (h.key === 'sn_queen') {
       // Sunset Queen: orange-to-pink sunset crop top, high-waist purple pants, long wavy hair, hoops, heart shades
       const skin = '#a8694a';

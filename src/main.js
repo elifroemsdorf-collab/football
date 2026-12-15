@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES } from './constants.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
@@ -432,6 +432,7 @@ async function menuScreen() {
             <button class="btn small menu-tile" data-go="suggest">SUGGESTIONS</button>
             <button class="btn small menu-tile t-vote" data-go="vote">VOTING</button>
             <button class="btn small menu-tile t-badge" data-go="badges">★ BADGES</button>
+            <button class="btn small menu-tile t-quest" data-go="quests">QUESTS</button>
             ${isAdmin() ? '<button class="btn small menu-tile alt" data-go="admin">ADMIN</button>' : ''}
           </div>
           ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
@@ -503,7 +504,13 @@ async function menuScreen() {
   app.querySelector('[data-go=suggest]').onclick = suggestScreen;
   app.querySelector('[data-go=vote]').onclick = votingScreen;
   app.querySelector('[data-go=badges]').onclick = badgesScreen;
+  app.querySelector('[data-go=quests]').onclick = questsScreen;
   if (configured) claimWinBadges().then(syncBadgeRewards);
+  // a dot on QUESTS when there's something to claim or a crate to open
+  if (configured) sb.rpc('my_quests').then(({ data }) => {
+    const b = app.querySelector('[data-go=quests]');
+    if (b && data && questsReady(data)) b.insertAdjacentHTML('beforeend', '<i class="new-dot" title="Rewards ready"></i>');
+  }, () => {});
   // New players get the tutorial first (it covers everything the popups would). Otherwise popups,
   // one after another: what's new (once per update), votes you haven't answered (each time you
   // open the game), messages from the admin, then why you were warned
@@ -719,7 +726,8 @@ async function loadBadges() {
   myBadges = new Set(error ? [] : (data || []).map((r) => r.badge));
   return myBadges;
 }
-const badgeReward = (b) => (b.gold ? `${b.gold} GOLD` : badgeItemName(b.item));
+const crateText = (n) => `${n} QUEST CRATE${n === 1 ? '' : 'S'}`;
+const badgeReward = (b) => (b.gold ? `${b.gold} GOLD` : b.crates ? crateText(b.crates) : badgeItemName(b.item));
 // Badges whose claim didn't go through (no connection, the game closed...) are kept here and tried again
 const PENDING_KEY = () => 'sbr_badges_' + (profile && profile.id);
 const pendingBadges = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY()) || '[]'); } catch { return []; } };
@@ -736,7 +744,7 @@ async function claimBadges(ids) {
     const { data, error } = await sb.rpc('claim_badge', { bid: id });
     if (error) {
       // a network hiccup: try again next time. Rule errors (not earned, already have it) are final.
-      if (!/WIN|ALREADY|NO SUCH|BANNED/i.test(error.message || '')) retry.push(id);
+      if (!/WIN|ALREADY|NO SUCH|BANNED|QUESTS/i.test(error.message || '')) retry.push(id);
       continue;
     }
     have.add(id);
@@ -774,6 +782,9 @@ function badgesFromGame(r) {
     first_td: st.tds >= 1, celebrate: st.celebrated >= 1, two_pt: st.twoPt >= 1, hurdle: st.hurdled >= 1,
     pick6: st.pick6 >= 1, chaos_win: won && r.mode === 'chaos', long_fg: st.fgLong >= 50, hat_trick: st.tds >= 3,
     shutout: won && r.theirs === 0, comeback: won && st.maxBehind >= 14, td99: st.longTd >= 99,
+    nail_biter: won && r.mine - r.theirs <= 3, spin_cycle: st.spins >= 3, leapfrog: st.hurdled >= 3,
+    ballhawk: st.ints >= 2, automatic: st.fgs >= 3, blowout: won && r.mine - r.theirs >= 28,
+    fifty: r.mine >= 50, five_tds: st.tds >= 5,
   };
   const easy = !r.online && r.level === 'easy';
   return Object.keys(hit).filter((k) => hit[k] && (!easy || BEGINNER_BADGES.includes(k)));
@@ -791,7 +802,8 @@ async function badgesScreen() {
     <div class="screen center">
       <div class="card badges">
         <div class="card-head"><h2>BADGES</h2><span class="dim small">${have.size}/${BADGES.length}</span></div>
-        <p class="dim tiny">EVERY BADGE GIVES ONE REWARD: GOLD, OR FOR THE HARD ONES AN ITEM YOU CAN ONLY GET THERE.
+        <p class="dim tiny">EVERY BADGE GIVES ONE REWARD: GOLD, QUEST CRATES, OR FOR SOME HARD ONES AN ITEM YOU CAN ONLY GET THERE.
+          THE QUEST BADGES COME FROM DOING QUESTS.
           GAME BADGES COUNT IN ONLINE GAMES AND VS THE MEDIUM OR HARD COMPUTER (THE BEGINNER ONES ALSO VS EASY).</p>
         ${configured ? '' : '<p class="err">BADGES NEED ONLINE MODE.</p>'}
         <div class="badge-list">
@@ -805,6 +817,161 @@ async function badgesScreen() {
       </div>
     </div>`);
   app.querySelector('.back').onclick = () => menuScreen();
+}
+
+// ------------------------------------------------------------------ quests
+// Daily + weekly quests, quest crates and milestones (all checked and paid by the database)
+const questsReady = (d) => [...(d.day || []), ...(d.week || [])].some((x) => !x.claimed && x.progress >= x.goal)
+  || d.crates > 0 || MILESTONES.some((m) => m.tiers.some((t, i) => (Number((d.totals || {})[m.track]) || 0) >= t.goal && !(d.milestones || []).includes(`${m.track}:${i + 1}`)));
+const prizeText = (p) => [p.gold ? `${p.gold} GOLD` : '', p.crates ? crateText(p.crates) : '', p.item ? `${badgeItemName(p.item)} (QUEST ONLY)` : ''].filter(Boolean).join(' + ');
+function timeLeft(ts) {
+  const m = Math.max(0, Math.round((new Date(ts) - Date.now()) / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}D ${h}H` : `${h}H ${m % 60}M`;
+}
+function questToast(title, line, extra = '') {
+  const el = document.createElement('div');
+  el.className = 'badge-toast q-toast';
+  el.innerHTML = `<i class="badge-ic">!</i><div><b>${esc(title)}</b><span>${esc(line)}</span>${extra ? `<span class="hi">${esc(extra)}</span>` : ''}</div>`;
+  const stack = document.querySelector('.badge-toasts') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'badge-toasts' }));
+  stack.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 5200);
+  setTimeout(() => el.remove(), 5800);
+}
+const badgeToasts = (list) => (list || []).forEach((b) => { const def = BADGES.find((x) => x.id === b.badge); if (def) showBadgeToast(def, b); });
+
+// A game ended: send what you did to your quests (wins vs the easy computer don't count)
+async function reportQuestGame(r, easy) {
+  if (!configured || !profile) return;
+  const st = r.stats || {}, won = r.mine > r.theirs;
+  const game = {
+    wins: won && !easy ? 1 : 0, shutouts: won && !easy && r.theirs === 0 ? 1 : 0, points: r.mine || 0,
+    tds: st.tds || 0, hurdled: st.hurdled || 0, spins: st.spins || 0, celebrated: st.celebrated || 0,
+    fgs: st.fgs || 0, ints: st.ints || 0, twoPt: st.twoPt || 0,
+  };
+  const { data, error } = await sb.rpc('record_quest_game', { st: game });
+  if (error || !data) return;
+  for (const per of ['day', 'week']) {
+    for (const x of data[per] || []) {
+      const add = x.stat === 'games' ? 1 : game[x.stat] || 0;
+      if (add > 0 && !x.claimed && x.progress >= x.goal && x.progress - add < x.goal) {
+        questToast(`${per === 'day' ? 'DAILY' : 'WEEKLY'} QUEST DONE!`, QUESTS[x.qid] || x.qid, 'CLAIM IT IN QUESTS');
+      }
+    }
+  }
+}
+
+async function questsScreen() {
+  if (!configured) {
+    setScreen(`<div class="screen center"><div class="card quests"><h2>QUESTS</h2><p class="err">QUESTS NEED ONLINE MODE.</p>
+      <div class="row"><button class="btn ghost back">BACK</button></div></div></div>`);
+    app.querySelector('.back').onclick = () => menuScreen();
+    return;
+  }
+  const { data, error } = await sb.rpc('my_quests');
+  if (error || !data) {
+    setScreen(`<div class="screen center"><div class="card quests"><h2>QUESTS</h2>
+      <p class="err">${/my_quests/.test(error?.message || '') ? "QUESTS AREN'T SET UP YET. RE-RUN supabase/schema.sql." : esc((error?.message || 'COULD NOT LOAD QUESTS').toUpperCase())}</p>
+      <div class="row"><button class="btn ghost back">BACK</button></div></div></div>`);
+    app.querySelector('.back').onclick = () => menuScreen();
+    return;
+  }
+  renderQuests(data);
+}
+function renderQuests(data) {
+  const totals = data.totals || {}, got = new Set(data.milestones || []);
+  const qRow = (per, x) => {
+    const done = x.progress >= x.goal, pct = Math.min(100, Math.round((x.progress / x.goal) * 100));
+    return `<div class="q-row ${x.claimed ? 'claimed' : done ? 'done' : ''}">
+      <div class="q-txt"><b>${esc(QUESTS[x.qid] || x.qid)}</b>
+        <div class="q-bar"><i style="width:${pct}%"></i></div><span>${Math.min(x.progress, x.goal)} / ${x.goal}</span></div>
+      <div class="q-prize"><span class="hi">${prizeText(x)}</span>
+        ${x.claimed ? '<span class="owned-tag">CLAIMED</span>' : done ? `<button class="btn small q-claim" data-per="${per}" data-s="${x.slot}">CLAIM</button>` : ''}</div>
+    </div>`;
+  };
+  const sweep = (data.day || []).every((x) => x.claimed);
+  const mRow = (m) => {
+    const have = Number(totals[m.track]) || 0;
+    const next = m.tiers.findIndex((t, i) => !got.has(`${m.track}:${i + 1}`));
+    const goal = next < 0 ? m.tiers[m.tiers.length - 1].goal : m.tiers[next].goal;
+    const pct = Math.min(100, Math.round((have / goal) * 100));
+    return `<div class="m-row">
+      <div class="m-head"><b>${m.name}</b><span>${have.toLocaleString()}${next < 0 ? ' · MAXED OUT' : ` / ${goal}`}</span></div>
+      <div class="q-bar"><i style="width:${pct}%"></i></div>
+      <div class="m-tiers">${m.tiers.map((t, i) => {
+        const id = `${m.track}:${i + 1}`, claimed = got.has(id), ready = !claimed && have >= t.goal;
+        return `<div class="m-tier ${claimed ? 'claimed' : ready ? 'ready' : ''} ${t.item ? 'item' : ''}">
+          <span class="m-goal">${t.goal}</span><span class="m-prize">${prizeText(t)}</span>
+          ${claimed ? '<span class="owned-tag">✓</span>' : ready ? `<button class="btn small m-claim" data-tr="${m.track}" data-ti="${i + 1}">CLAIM</button>` : ''}
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  };
+  setScreen(`
+    <div class="screen center">
+      <div class="card quests">
+        <div class="card-head"><h2>QUESTS</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        <p class="dim tiny">QUESTS COUNT IN EVERY GAME: ONLINE, VS THE COMPUTER AND DYNASTY (WINS VS THE EASY COMPUTER DON'T COUNT).</p>
+        <p class="err"></p>
+        <div class="q-scroll">
+          <h3 class="q-h">DAILY QUESTS <span class="dim">NEW ONES IN ${timeLeft(data.day_ends)}</span></h3>
+          ${(data.day || []).map((x) => qRow('day', x)).join('')}
+          <p class="q-bonus ${sweep ? 'got' : ''}">${sweep ? '✓ DAILY BONUS CLAIMED' : 'FINISH ALL 3 DAILY QUESTS FOR A BONUS QUEST CRATE'}</p>
+          <h3 class="q-h">WEEKLY QUESTS <span class="dim">NEW ONES IN ${timeLeft(data.week_ends)}</span></h3>
+          ${(data.week || []).map((x) => qRow('week', x)).join('')}
+          <h3 class="q-h">QUEST CRATES</h3>
+          <div class="q-crate">
+            <canvas class="crate-art" data-crate="quest" width="144" height="126" aria-label="Quest crate"></canvas>
+            <div class="q-crate-info">
+              <b>YOU HAVE ${crateText(data.crates || 0)}</b>
+              <ul class="crate-items">${[['common', '40-80 GOLD'], ['rare', 'ALL-STAR SKIN OR ALL-STAR CAPE'], ['legendary', 'MVP SKIN OR MVP CAPE']].map(([r, t]) =>
+                `<li style="--rc:${RARITY[r].color}"><b style="color:${RARITY[r].color}">${RARITY[r].name} ${QUEST_ODDS[r]}</b> ${t}</li>`).join('')}</ul>
+              <span class="dim tiny">ONLY FROM QUESTS, MILESTONES AND BADGES. AN ITEM YOU ALREADY HAVE GIVES 60 GOLD.</span>
+              <button class="btn alt q-open" ${data.crates > 0 ? '' : 'disabled'}>OPEN A CRATE</button>
+            </div>
+          </div>
+          <h3 class="q-h">MILESTONES <span class="dim">ALL-TIME TOTALS</span></h3>
+          ${MILESTONES.map(mRow).join('')}
+        </div>
+        <div class="row"><button class="btn ghost back">BACK</button></div>
+      </div>
+    </div>`);
+  const err = app.querySelector('.err'), scroller = app.querySelector('.q-scroll');
+  const crateCv = app.querySelector('.crate-art');
+  const crateTimer = setInterval(() => { if (crateCv.isConnected) drawCrate(crateCv, 'quest', performance.now() / 1000); else clearInterval(crateTimer); }, 80);
+  drawCrate(crateCv, 'quest', 0);
+  current = () => clearInterval(crateTimer);
+  const again = async () => { const y = scroller.scrollTop; await questsScreen(); const s = app.querySelector('.q-scroll'); if (s) s.scrollTop = y; };
+  app.querySelector('.back').onclick = () => menuScreen();
+  app.querySelectorAll('.q-claim').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const { data: r, error: e } = await sb.rpc('claim_quest', { per: b.dataset.per, s: Number(b.dataset.s) });
+    if (e) { err.textContent = e.message.toUpperCase(); b.disabled = false; return; }
+    profile = { ...profile, gold: r.gold };
+    sound.reward();
+    questToast('QUEST REWARD', `+ ${prizeText({ gold: r.got_gold, crates: r.got_crates })}`, r.sweep ? 'ALL 3 DAILY QUESTS DONE: BONUS QUEST CRATE!' : '');
+    badgeToasts(r.badges);
+    again();
+  }));
+  app.querySelectorAll('.m-claim').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const { data: r, error: e } = await sb.rpc('claim_milestone', { tr: b.dataset.tr, ti: Number(b.dataset.ti) });
+    if (e) { err.textContent = e.message.toUpperCase(); b.disabled = false; return; }
+    profile = { ...profile, gold: r.gold };
+    sound.reward();
+    questToast('MILESTONE REACHED!', `+ ${prizeText({ gold: r.got_gold, crates: r.got_crates, item: r.extra ? null : r.item })}`,
+      r.extra ? `YOU ALREADY HAD ${badgeItemName(r.item)}, SO +${r.extra} GOLD` : r.item ? 'EQUIP IT IN YOUR INVENTORY' : '');
+    badgeToasts(r.badges);
+    again();
+  }));
+  app.querySelector('.q-open').addEventListener('click', async (ev) => {
+    ev.target.disabled = true;
+    const { data: r, error: e } = await sb.rpc('open_quest_crate');
+    if (e) { err.textContent = e.message.toUpperCase(); ev.target.disabled = false; return; }
+    profile = { ...profile, gold: r.gold };
+    clearInterval(crateTimer);
+    crateReveal('quest', r, () => { badgeToasts(r.badges); again(); }, QUEST_CRATE);
+  });
 }
 
 // ------------------------------------------------------------------ emote previews (shop / inventory)
@@ -1008,7 +1175,7 @@ function drawCapePreview(c, kind, t, phase = 0) {
 function drawCrate(c, kind, t) {
   const g = c.getContext('2d'), s = c.width / 48;
   g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, s, 0, 0);
-  const body = kind === 'skin' ? '#c62828' : '#1b7a3a', dark = kind === 'skin' ? '#8e1b1b' : '#0f5226', rib = '#ffd54f';
+  const body = kind === 'quest' ? '#5e35b1' : kind === 'skin' ? '#c62828' : '#1b7a3a', dark = kind === 'quest' ? '#311b92' : kind === 'skin' ? '#8e1b1b' : '#0f5226', rib = '#ffd54f';
   const lift = Math.max(0, Math.sin(t * 3)) * 2;
   g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(8, 37, 32, 3);
   g.fillStyle = dark; g.fillRect(9, 17, 30, 21);
@@ -1030,6 +1197,18 @@ function drawCrateItem(c, id, t) {
   const g = c.getContext('2d');
   const p = Object.assign(Object.create(Renderer.prototype), { x: g, time: t, toScreen: (x, y) => ({ sx: x, sy: y }) });
   g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  if (id.startsWith('cape_')) return drawCapePreview(c, id.slice(5), t);
+  if (id === 'gold') {
+    // a bouncing pile of coins
+    const s = c.width / 24; g.setTransform(s, 0, 0, s, 0, 0);
+    [[8, 16], [12, 16], [16, 16], [10, 13], [14, 13], [12, 10]].forEach(([x, y], k) => {
+      const yy = y - Math.max(0, Math.sin(t * 4 - k * 0.6)) * 1.2;
+      g.fillStyle = '#b8860b'; g.fillRect(x - 2, yy - 1, 4, 3);
+      g.fillStyle = '#ffd54f'; g.fillRect(x - 2, yy - 1, 4, 2);
+      g.fillStyle = '#fff3b0'; g.fillRect(x - 1, yy - 1, 1, 1);
+    });
+    return;
+  }
   if (HERO[id]) {
     const s = c.height / 50; g.setTransform(s, 0, 0, s, (c.width - 40 * s) / 2, 7 * s); // room for tall hats
     p.drawPlayer(20, 40, JERSEY_COLORS[id], Math.sin(t * 0.8) > 0 ? 1 : -1, true, t, 0, 0, 0, 0, 1, null);
@@ -1041,8 +1220,7 @@ function drawCrateItem(c, id, t) {
 }
 
 // Opening animation: names spin past and slow down, then the prize shows up
-function crateReveal(kind, res, done) {
-  const crate = CRATES[kind];
+function crateReveal(kind, res, done, crate = CRATES[kind]) {
   const ov = document.createElement('div');
   ov.className = 'crate-open';
   ov.innerHTML = `<div class="crate-box-reveal">
@@ -1055,10 +1233,11 @@ function crateReveal(kind, res, done) {
   document.body.appendChild(ov);
   const nameEl = ov.querySelector('.roll-name'), cv = ov.querySelector('.crate-prize');
   const resEl = ov.querySelector('.crate-result'), btn = ov.querySelector('.crate-done');
-  const show = (it) => { nameEl.textContent = crateItemName(it.id); nameEl.style.color = RARITY[it.rarity].color; };
+  const nameOf = (id) => (id === 'gold' ? 'GOLD' : id.startsWith('cape_') ? CAPES[id.slice(5)].name : crateItemName(id));
+  const show = (it) => { nameEl.textContent = nameOf(it.id); nameEl.style.color = RARITY[it.rarity].color; };
   let i = Math.floor(Math.random() * 6), delay = 50, timer = null, anim = null;
   const spin = () => {
-    show(crate.items[i++ % 6]);
+    show(crate.items[i++ % crate.items.length]);
     delay *= 1.13;
     if (delay < 420) { timer = setTimeout(spin, delay); return; }
     const it = crate.items.find((x) => x.id === res.item) || { id: res.item, rarity: res.rarity };
@@ -1067,8 +1246,8 @@ function crateReveal(kind, res, done) {
     cv.classList.remove('hidden');
     anim = setInterval(() => drawCrateItem(cv, res.item, performance.now() / 1000), 60);
     resEl.innerHTML = `<b style="color:${RARITY[res.rarity].color}">${RARITY[res.rarity].name}</b><br>` + (res.duplicate
-      ? `YOU ALREADY HAVE IT, SO YOU GET ${res.refund} GOLD BACK.`
-      : "IT'S IN YOUR INVENTORY!");
+      ? (kind === 'quest' ? `YOU ALREADY HAVE IT, SO YOU GET ${res.gold_won} GOLD.` : `YOU ALREADY HAVE IT, SO YOU GET ${res.refund} GOLD BACK.`)
+      : res.item === 'gold' ? `+${res.gold_won} GOLD!` : "IT'S IN YOUR INVENTORY!");
     btn.classList.remove('hidden');
     btn.focus();
   };
@@ -1396,6 +1575,7 @@ async function inventoryScreen() {
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
     ...(owned.has('hk_hacker') ? [{ key: 'hk_hacker', name: HERO.hk_hacker.name + ' (INSANE)' }] : []),
+    ...QUEST_SKINS.filter((k) => owned.has(k)).map((k) => ({ key: k, name: HERO[k].name + ' (QUEST)' })),
   ];
   const costumeBtn = (c) => `<button type="button" class="costume ${c.metal ? 'metal-sw' : ''}" ${c.metal ? 'data-metal="1"' : `data-k="j" data-c="${c.key}"`} title="${c.name}" aria-label="${c.name} skin">
       <canvas class="face-ic" data-face="${c.key}" width="54" height="54"></canvas><span>${c.name}</span></button>`;
@@ -1647,6 +1827,8 @@ const GIVE_ITEMS = () => [
   ...FOOD_ORDER.map((k) => ['cape_' + k, CAPES[k].name]),
   ...EMOTE_SHOP.map((k) => ['em_' + k, `${EMOTES[k].name} EMOTE`]),
   ...['em_robot', 'em_backflip', 'cape_hof', 'bg_legend'].map((k) => [k, `${badgeItemName(k)} (BADGE)`]),
+  ...QUEST_SKINS.map((k) => [k, `${HERO[k].name} SKIN (QUEST)`]),
+  ...QUEST_CAPES.map((k) => ['cape_' + k, `${CAPES[k].name} (QUEST)`]),
 ];
 
 // ------------------------------------------------------------------ suggestions
@@ -2191,7 +2373,7 @@ async function joinMatch(matchId) {
   const root = app.querySelector('.game-root');
   const h = startMatch(root, {
     mode: 'pvp', sb, matchId, isHost: m.p1 === profile.id, me, opp: them, kind: m.kind || 'ranked', gameMode,
-    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: true })),
+    onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: true })); reportQuestGame(r, false); },
     chat: { sb, channel: matchId, title: 'GAME CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) },
     onExit: () => { current = null; leftMatch(); menuScreen(); },
   });
@@ -2293,7 +2475,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     sb,
     me: meTeam,
     opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
-    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: false, level })),
+    onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: false, level })); reportQuestGame(r, level === 'easy'); },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); menuScreen(); },
@@ -2331,7 +2513,7 @@ async function playDynasty(g) {
     sb,
     me: meTeam,
     opp: { id: 'cpu', name: g.oppName, color: g.oppColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
-    onStats: (r) => claimBadges(badgesFromGame({ ...r, online: false, level: g.aiLevel })),
+    onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: false, level: g.aiLevel })); reportQuestGame(r, g.aiLevel === 'easy'); },
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); g.onBack(); },
   });
