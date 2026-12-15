@@ -1848,3 +1848,46 @@ begin
 end $$;
 revoke execute on function public.sync_badge_rewards() from public, anon;
 grant execute on function public.sync_badge_rewards() to authenticated;
+
+-- ============================================================ ADMIN STATS
+-- One call for the admin panel's STATS tab. "Today" = since midnight Central time.
+create or replace function public.admin_stats()
+returns json language plpgsql stable security definer set search_path = public as $$
+declare
+  day0 timestamptz := (date_trunc('day', now() at time zone 'America/Chicago')) at time zone 'America/Chicago';
+  wk0 timestamptz := now() - interval '7 days';
+  mo0 timestamptz := now() - interval '30 days';
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return json_build_object(
+    'players',        (select count(*) from profiles),
+    'new_today',      (select count(*) from profiles where created_at >= day0),
+    'new_week',       (select count(*) from profiles where created_at >= wk0),
+    'new_month',      (select count(*) from profiles where created_at >= mo0),
+    'banned',         (select count(*) from profiles where banned or coalesce(banned_until > now(), false)),
+    'warned',         (select count(*) from profiles where muted_until > now()),
+    'gold_total',     (select coalesce(sum(gold), 0) from profiles),
+    'avg_rank',       (select round(avg(rank)::numeric, 1) from profiles),
+    'top_rank',       (select max(rank) from profiles),
+    'online_today',   (select count(*) from matches where created_at >= day0),
+    'online_week',    (select count(*) from matches where created_at >= wk0),
+    'online_live',    (select count(*) from matches where status = 'active' and greatest(p1_seen, p2_seen) > now() - interval '1 minute'),
+    'ai_today',       (select count(*) from ai_games where created_at >= day0),
+    'ai_week',        (select count(*) from ai_games where created_at >= wk0),
+    'active_week',    (select count(distinct u) from (
+                         select p1 as u from matches where created_at >= wk0
+                         union select p2 from matches where created_at >= wk0
+                         union select user_id from ai_games where created_at >= wk0) x),
+    'dynasty_players',(select count(*) from dynasty),
+    'dynasty_titles', (select coalesce(sum(champs), 0) from dynasty),
+    'items_owned',    (select count(*) from owned_items),
+    'signups', (select json_agg(json_build_object('day', d::date, 'n', (
+                  select count(*) from profiles
+                   where created_at >= (d at time zone 'America/Chicago')
+                     and created_at <  ((d + interval '1 day') at time zone 'America/Chicago'))) order by d)
+                from generate_series(date_trunc('day', now() at time zone 'America/Chicago') - interval '13 days',
+                                     date_trunc('day', now() at time zone 'America/Chicago'), interval '1 day') d)
+  );
+end $$;
+revoke execute on function public.admin_stats() from public, anon;
+grant execute on function public.admin_stats() to authenticated;

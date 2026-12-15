@@ -939,3 +939,13 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .snd-row { flex-direction: row; align-items: center; gap: 10px; }
 .snd-row input[type=range] { flex: 1; accent-color: #f6c445; padding: 0; }
 .snd-row input[type=checkbox] { width: auto; }
+
+/* ---- admin stats ---- */
+.admin-total b { color: #f6c445; font-size: 14px; }
+.stat-h { margin: 14px 0 6px; font-size: 12px; color: #f6c445; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stat-tile { border: 2px solid #333; background: #111; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.stat-tile b { font-size: 20px; color: #fff; }
+.signup-chart { display: flex; align-items: flex-end; gap: 4px; height: 140px; border-bottom: 2px solid #333; padding-top: 4px; }
+.signup-chart .sbar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
+.signup-chart .sbar i { display: block; width: 100%; min-height: 2px; background: #5ad15a; }

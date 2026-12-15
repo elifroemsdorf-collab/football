@@ -1693,6 +1693,7 @@ async function adminScreen(tab = 'players') {
     <div class="admin-head"><h2>ADMIN PANEL</h2><button class="btn small back">MENU</button></div>
     <div class="tabs row">
       <button class="btn small ${tab === 'players' ? 'alt' : 'ghost'}" data-tab="players">PLAYERS</button>
+      <button class="btn small ${tab === 'stats' ? 'alt' : 'ghost'}" data-tab="stats">STATS</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
       <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">FLAGS</button>
@@ -1708,9 +1709,55 @@ async function adminScreen(tab = 'players') {
   const flagTab = app.querySelector('[data-tab=flags]');
   if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `FLAGS <i class="flag-count">${data}</i>`; }, () => {});
   if (tab === 'live') return adminLive(body);
+  if (tab === 'stats') return adminStats(body);
   if (tab === 'flags') return adminFlags(body);
   if (tab === 'votes') return adminVotes(body);
   return adminSuggestions(body);
+}
+
+// STATS: totals for the whole game (admin_stats in schema.sql) + who's online right now
+async function adminStats(body) {
+  body.innerHTML = '<p class="dim small">LOADING...</p>';
+  const { data: s, error } = await sb.rpc('admin_stats');
+  if (!body.isConnected) return;
+  if (error) { body.innerHTML = `<p class="err">${esc(/admin_stats/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE STATS' : error.message.toUpperCase())}</p>`; return; }
+  const online = onlinePlayers();
+  const inGame = online.filter((p) => p.status === 'game').length;
+  const n = (v) => Number(v || 0).toLocaleString();
+  const tile = (label, value, sub = '') => `<div class="stat-tile"><span class="dim tiny">${label}</span><b>${value}</b>${sub ? `<span class="dim tiny">${sub}</span>` : ''}</div>`;
+  const days = s.signups || [];
+  const max = Math.max(1, ...days.map((d) => d.n));
+  body.innerHTML = `
+    <h3 class="stat-h">PLAYERS</h3>
+    <div class="stat-grid">
+      ${tile('TOTAL PLAYERS', n(s.players))}
+      ${tile('ONLINE NOW', n(online.length), `${inGame} IN A GAME`)}
+      ${tile('NEW TODAY', n(s.new_today))}
+      ${tile('NEW THIS WEEK', n(s.new_week))}
+      ${tile('NEW THIS MONTH', n(s.new_month))}
+      ${tile('PLAYED THIS WEEK', n(s.active_week), 'PLAYERS WHO PLAYED A GAME')}
+    </div>
+    <h3 class="stat-h">GAMES</h3>
+    <div class="stat-grid">
+      ${tile('ONLINE GAMES LIVE', n(s.online_live))}
+      ${tile('ONLINE GAMES TODAY', n(s.online_today))}
+      ${tile('ONLINE GAMES · 7 DAYS', n(s.online_week))}
+      ${tile('VS COMPUTER TODAY', n(s.ai_today), 'MEDIUM AND UP')}
+      ${tile('VS COMPUTER · 7 DAYS', n(s.ai_week))}
+      ${tile('DYNASTY TEAMS', n(s.dynasty_players), `${n(s.dynasty_titles)} TITLES WON`)}
+    </div>
+    <h3 class="stat-h">ECONOMY + RULES</h3>
+    <div class="stat-grid">
+      ${tile('GOLD OWNED', n(s.gold_total), 'BY ALL PLAYERS')}
+      ${tile('ITEMS OWNED', n(s.items_owned))}
+      ${tile('AVERAGE RANK', s.avg_rank ?? '-', `TOP: ${n(s.top_rank)}`)}
+      ${tile('BANNED NOW', n(s.banned))}
+      ${tile('WARNED NOW', n(s.warned))}
+    </div>
+    <h3 class="stat-h">NEW PLAYERS · LAST 14 DAYS</h3>
+    <div class="signup-chart">${days.map((d) => `<div class="sbar" title="${d.day}: ${d.n}"><span class="dim tiny">${d.n}</span><i style="height:${Math.round((d.n / max) * 100)}%"></i><span class="dim tiny">${String(d.day).slice(5).replace('-', '/')}</span></div>`).join('')}</div>
+    <div class="row"><button class="btn small ghost refresh">REFRESH</button></div>`;
+  body.querySelector('.refresh').onclick = () => adminStats(body);
 }
 
 // Vote totals (only the admin can see them). New votes: insert a row into the polls table.
@@ -1841,22 +1888,58 @@ function spectate(match) {
   current = h.cleanup;
 }
 
+// How the PLAYERS list can be sorted: [label, column, ascending]
+const ADMIN_SORTS = {
+  rank: ['RANK: HIGH TO LOW', 'rank', false],
+  rank_low: ['RANK: LOW TO HIGH', 'rank', true],
+  new: ['NEWEST PLAYERS', 'created_at', false],
+  old: ['OLDEST PLAYERS', 'created_at', true],
+  az: ['NAME: A TO Z', 'display_name', true],
+  za: ['NAME: Z TO A', 'display_name', false],
+  user_az: ['USERNAME: A TO Z', 'username', true],
+  gold: ['MOST GOLD', 'gold', false],
+  wins: ['MOST WINS', 'wins', false],
+  losses: ['MOST LOSSES', 'losses', false],
+  pass: ['HIGHEST PASS TIER', 'xmas_wins', false],
+};
+let adminSort = 'rank';
+const agoText = (t) => {
+  const m = Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
+  if (m < 60) return `${m}M AGO`;
+  if (m < 1440) return `${Math.floor(m / 60)}H AGO`;
+  return `${Math.floor(m / 1440)}D AGO`;
+};
+
 function adminPlayers(body) {
   body.innerHTML = `
     <div class="admin-search row">
       <input class="q" maxlength="16" placeholder="SEARCH USERNAME OR NAME">
       <button class="btn small find">SEARCH</button>
+      <label class="inline">SORT <select class="sort">${Object.entries(ADMIN_SORTS).map(([k, [l]]) => `<option value="${k}" ${k === adminSort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
+    <p class="admin-total small"></p>
     <p class="err msg"></p>
-    <div class="players"><p class="dim small">LOADING...</p></div>`;
+    <div class="players"><p class="dim small">LOADING...</p></div>
+    <div class="row"><button class="btn small ghost more" hidden>LOAD 50 MORE</button></div>`;
+  let limit = 50;
+  body.querySelector('.sort').onchange = (e) => { adminSort = e.target.value; limit = 50; load(); };
+  body.querySelector('.more').onclick = () => { limit += 50; load(); };
   const list = body.querySelector('.players');
   const msg = body.querySelector('.msg');
   const say = (t, good = false) => { msg.className = good ? 'ok msg' : 'err msg'; msg.textContent = t; };
   const load = async () => {
     const q = body.querySelector('.q').value.replace(/[^a-zA-Z0-9_ ]/g, '').trim();
-    let req = sb.from('profiles').select('*').order('rank', { ascending: false }).limit(50);
+    const [, col, asc] = ADMIN_SORTS[adminSort] || ADMIN_SORTS.rank;
+    let req = sb.from('profiles').select('*', { count: 'exact' }).order(col, { ascending: asc, nullsFirst: false }).order('created_at', { ascending: false }).limit(limit);
     if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
-    const { data, error } = await req;
+    const { data, error, count } = await req;
+    const totalEl = body.querySelector('.admin-total');
+    if (!error) {
+      totalEl.innerHTML = q
+        ? `<b>${count ?? data.length}</b> PLAYER${count === 1 ? '' : 'S'} MATCH "${esc(q.toUpperCase())}" · SHOWING ${data.length}`
+        : `TOTAL PLAYERS: <b>${count ?? data.length}</b> · SHOWING ${data.length}`;
+      body.querySelector('.more').hidden = !(count > data.length);
+    }
     if (error) { list.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
     if (!data.length) { list.innerHTML = '<p class="dim small">NO PLAYERS FOUND.</p>'; return; }
     const future = (t) => t && new Date(t).getTime() > Date.now();
@@ -1872,7 +1955,7 @@ function adminPlayers(body) {
       <div class="prow ${isBanned ? 'banned' : ''}" data-id="${p.id}" data-banned="${isBanned ? 1 : ''}" data-warned="${isWarned ? 1 : ''}">
         <div class="pinfo">
           <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span> ${tags}</div>
-          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD</div>
+          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD · PASS ${p.xmas_wins || 0} · JOINED ${p.created_at ? `${new Date(p.created_at).toLocaleDateString()} (${agoText(p.created_at)})` : '?'}</div>
         </div>
         <div class="pact">
           <label class="inline">RANK <input class="r" type="number" min="1" step="1" value="${formatRank(p.rank)}"></label>

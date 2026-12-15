@@ -4,6 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'admin-stats',
+    title: 'ADMIN PANEL UPGRADE',
+    items: [
+      'FOR THE ADMIN: SORT PLAYERS BY NEWEST, OLDEST, A-Z, RANK, GOLD, WINS AND MORE, SEE THE TOTAL NUMBER OF PLAYERS, AND A NEW STATS TAB WITH GAMES PLAYED, NEW PLAYERS AND MORE.',
+    ],
+  },
+  {
     id: 'sound',
     title: 'SOUND AND MUSIC!',
     items: [
