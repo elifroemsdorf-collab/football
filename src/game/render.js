@@ -9,7 +9,7 @@ export const H = 540;
 export const XS = 16; // pixels per yard horizontally
 export const YS = 8;  // pixels per yard vertically (squashed retro perspective)
 export const TOP = 88;
-export const GAME_ZOOM = 0.78; // the game camera is zoomed out to 78% to show the sidelines and fans
+export const GAME_ZOOM = 0.84; // the game camera is zoomed out to 84% to show the sidelines and fans
 const VIEW_TOP = 142;           // where the top sideline of the field lands on screen
 const CEL_ZOOM = 3.2;           // touchdown celebration close-up (on top of GAME_ZOOM)
 const SIDE_FAR = 46, SIDE_NEAR = 38, SIDE_END = 44; // grass between the field and the walls (screen px at zoom 1)
@@ -64,6 +64,20 @@ export class Renderer {
   freezeKp(pos) { this.kpFrozen = pos; }
   mashFx(side) { this.mash.push({ side, t: 0.35, x: (Math.random() - 0.5) * 60 }); }
 
+  // Match the canvas to its real size on screen (times the screen's pixel density) so the field and
+  // players are drawn sharp instead of a small 960x540 picture stretched up (which looked blurry)
+  fitCanvas() {
+    const cw = this.c.clientWidth || W;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const tw = Math.max(320, Math.min(3200, Math.round(cw * dpr)));
+    if (this.c.width !== tw) {
+      this.c.width = tw;
+      this.c.height = Math.round(tw * H / W);
+      this.x.imageSmoothingEnabled = false;
+    }
+    this.k = this.c.width / W;
+  }
+
   toScreen(x, y) { return { sx: (x - this.camX) * XS + W / 2, sy: TOP + y * YS }; }
   // Canvas position (what the mouse / finger touched) -> the unzoomed screen position used by toScreen
   unview(pos) {
@@ -81,7 +95,9 @@ export class Renderer {
 
   render(s, view, dt) {
     this.time += dt;
+    this.fitCanvas();
     const ctx = this.x;
+    ctx.setTransform(this.k, 0, 0, this.k, 0, 0); // draw in 960x540 game units, shown at the screen's real resolution
     if (!s) {
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
       this.text('CONNECTING...', W / 2, H / 2, 16, '#fff');
@@ -155,7 +171,7 @@ export class Renderer {
       ctx.scale(this.celZ, this.celZ);
       ctx.translate(-ax, -ay);
     }
-    this.view = ctx.getTransform();
+    this.view = new DOMMatrix().scale(1 / this.k).multiply(ctx.getTransform()); // in 960x540 game units
     this.drawField(offColor, defColor, s);
 
     const showPlay = ['presnap', 'live', 'dead', 'fourth', 'battle', 'kick', 'celebrate'].includes(s.ph);

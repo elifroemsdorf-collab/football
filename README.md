@@ -277,6 +277,7 @@ supabase/schema.sql      database: profiles, ranks, matchmaking, shop, suggestio
 
 ## Good to know
 
+- **Sharp graphics:** the game is laid out in 960x540 units, but `Renderer.fitCanvas()` in `src/game/render.js` sizes the canvas to its real on-screen size times the screen's pixel density and scales the drawing to match, so the field and players stay sharp on any screen. Mouse/touch positions still come in 960x540 units.
 - **Online sync:** the player who waited longest (the host) runs the game, and the other player's moves are sent to the host. The host's browser reports the final score, so a determined cheater who is hosting could fake a result. Add server-side checks before ranks matter a lot.
 - **Free-tier limits:** Supabase's free plan caps live messages. Each match uses about 15–20 messages per second, so expect roughly 5 matches at once on the free tier. Upgrade the plan if the game gets popular.
 - **Coming later:** exclusive colors and patterns that cost rank. Jersey colors are stored as names in `profiles.jersey_color`, so new ones can be added to `JERSEY_COLORS` in `src/constants.js` and to the color check in `schema.sql`.

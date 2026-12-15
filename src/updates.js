@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'sharper-field',
+    title: 'SHARPER GAME',
+    items: [
+      'THE FIELD AND PLAYERS ARE NOW DRAWN AT YOUR SCREEN\'S FULL RESOLUTION, SO NO MORE BLURRY GAME',
+      'THE GAME CAMERA IS ZOOMED IN A LITTLE MORE SO PLAYERS ARE BIGGER AND EASIER TO SEE',
+    ],
+  },
+  {
     id: 'block-mine-event',
     title: 'NEW: BLOCK MINE EVENT + DAILY SKINS',
     items: [
