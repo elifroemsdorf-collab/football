@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'celebration-stadium',
+    title: 'A STADIUM BEHIND THE END ZONE',
+    items: [
+      'WHEN THE CAMERA ZOOMS IN FOR A TOUCHDOWN CELEBRATION YOU NOW SEE THE STADIUM AROUND THE FIELD: PACKED STANDS WITH A JUMPING CROWD, PADDED WALLS AND GOAL POSTS.',
+      'FIXED: RAIN, SNOW AND OTHER WEATHER NO LONGER GET STUCK IN THE CORNERS OF THE SCREEN DURING CELEBRATIONS.',
+    ],
+  },
+  {
     id: 'dynasty',
     title: 'DYNASTY MODE + INSANE AI',
     items: [
