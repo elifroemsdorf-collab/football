@@ -113,7 +113,7 @@ function startMenuTour() {
     { sel: '.menu .player-card', title: 'YOUR PLAYER CARD', text: 'YOUR NAME, TEAM COLOR, GOLD AND RANK.\nGOLD: +10 FOR EVERY ONLINE WIN. SPEND IT IN THE SHOP.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
     { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED ONLINE GAME VS ANOTHER PLAYER. WIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS.\nNOBODY AROUND? YOU CAN PLAY THE COMPUTER: EASY IS PRACTICE, MEDIUM GIVES 5 GOLD + A PASS WIN, HARD COUNTS LIKE A RANKED GAME." },
     { sel: '.menu .ot-btn', title: 'OT SHOWDOWN', text: 'A QUICK GAME THAT IS ONLY OVERTIME: BOTH TEAMS GET THE BALL CLOSE TO THE END ZONE, THEN THE NEXT SCORE WINS. SAME REWARDS AS PLAY.' },
-    { sel: '.menu .challenge-btn', title: 'PLAY A FRIEND', text: "TYPE YOUR FRIEND'S USERNAME (OR CLICK THEIR NAME IN THE ONLINE LIST) TO SEND A DUEL. THEY GET A POPUP AND HAVE 30 SECONDS TO SAY YES.\nDUELS GIVE RANKED REWARDS, UP TO 3 WINS A DAY AGAINST THE SAME PLAYER. PLAYERS WHO ARE IN A GAME CAN'T BE CHALLENGED." },
+    { sel: '.menu .challenge-btn', title: 'PLAY A FRIEND', text: "TYPE YOUR FRIEND'S USERNAME (OR CLICK THEIR NAME IN THE ONLINE LIST) TO SEND A DUEL. THEY GET A POPUP AND HAVE 30 SECONDS TO SAY YES.\nDUELS GIVE RANKED REWARDS, UP TO 3 WINS A DAY AGAINST THE SAME PLAYER. PLAYERS WHO ARE IN A GAME CAN'T BE CHALLENGED, BUT YOU CAN CLICK 👁 WATCH TO WATCH THEIR GAME (10 SECONDS LATE)" },
     { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. CLICK A NAME TO CHALLENGE THEM. "IN GAME" MEANS THEY\'RE BUSY PLAYING (ONLINE OR VS A BOT).' },
     { sel: '.menu [data-go=shop]', title: 'SHOP', text: 'SPEND GOLD ON SKINS, BALLS, CAPES, SETS AND CRATES. CRATES GIVE A RANDOM ITEM: COMMON, RARE OR LEGENDARY.' },
     { sel: '.menu [data-go=inventory]', title: 'INVENTORY', text: 'PUT ON WHAT YOU OWN: SKINS, HELMET COLOR, BALLS, CAPES AND UPGRADES. A RED DOT MEANS SOMETHING NEW TO EQUIP OR UPGRADE.' },
@@ -565,15 +565,30 @@ function onlineRows(list, { compact = false } = {}) {
   return list.map((p) => {
     const me = p.id === profile.id;
     const busy = p.status === 'game';
+    const watch = busy && !me && canWatch(p);
     const gm = busy ? MODE_NAMES[statusMode(p)] : '';
     const showName = p.name && String(p.name).toLowerCase() !== String(p.username).toLowerCase();
-    return `<button type="button" class="op ${me ? 'me' : ''}" data-u="${esc(p.username)}" ${me || busy ? 'disabled' : ''}
-        title="${me ? 'You' : busy ? `In a game${gm ? ` (${gm.toLowerCase()}${p.bot ? ' vs a bot' : ''})` : ''}` : 'Challenge ' + esc(p.username)}">
+    return `<button type="button" class="op ${me ? 'me' : ''} ${watch ? 'can-watch' : ''}" data-u="${esc(p.username)}" data-id="${esc(p.id)}" ${me || (busy && !watch) ? 'disabled' : ''}
+        title="${me ? 'You' : busy ? `${watch ? 'Watch' : 'In'} a game${gm ? ` (${gm.toLowerCase()}${p.bot ? ' vs a bot' : ''})` : ''}` : 'Challenge ' + esc(p.username)}">
       <i class="online-dot ${busy ? 'busy' : ''}"></i>
       <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}</span>
-      <span class="op-tag">${me ? 'YOU' : busy ? `IN GAME${gm ? `<span class="op-mode m-${statusMode(p)}">${gm}</span>` : ''}` : '⚔ CHALLENGE'}</span>
+      <span class="op-tag">${me ? 'YOU' : busy ? `${watch ? '👁 WATCH' : 'IN GAME'}${gm ? `<span class="op-mode m-${statusMode(p)}">${gm}</span>` : ''}` : '⚔ CHALLENGE'}</span>
     </button>`;
   }).join('');
+}
+
+// Watching other players: anyone in an online game (status.mid) or a game vs the computer / dynasty (status.bot.ch)
+const canWatch = (p) => configured && p && p.status === 'game' && (!!p.mid || !!(p.bot && p.bot.ch));
+function watchPlayer(id) {
+  const p = onlinePlayers().find((x) => x.id === id);
+  if (!canWatch(p) || p.id === profile.id) return;
+  const match = p.mid
+    ? { id: p.mid, p1_name: (p.vs && p.vs[0]) || p.username, p2_name: (p.vs && p.vs[1]) || 'OPPONENT' }
+    : { id: p.bot.ch, channel: p.bot.ch, p1_name: p.name || p.username, p2_name: `CPU · ${String(p.bot.level || 'easy').toUpperCase()}` };
+  if (current) { current(); current = null; }
+  setScreen('<div class="game-root"></div>', 'black');
+  const h = watchMatch(app.querySelector('.game-root'), { sb, match, admin: isAdmin(), me: profile, backLabel: 'BACK TO MENU', onExit: () => { current = null; menuScreen(); } });
+  current = h.cleanup;
 }
 
 function mountOnlineList(wrap) {
@@ -584,7 +599,7 @@ function mountOnlineList(wrap) {
   let open = false;
   const render = (list) => {
     n.textContent = String(Math.max(1, list.length));
-    if (open) box.innerHTML = `<div class="online-head">PLAYERS ONLINE · ${Math.max(1, list.length)}</div>${onlineRows(list)}<p class="dim tiny">CLICK A NAME TO CHALLENGE THEM</p>`;
+    if (open) box.innerHTML = `<div class="online-head">PLAYERS ONLINE · ${Math.max(1, list.length)}</div>${onlineRows(list)}<p class="dim tiny">CLICK A NAME TO CHALLENGE THEM, OR 👁 WATCH SOMEONE WHO'S IN A GAME</p>`;
   };
   const toggle = (v) => {
     open = v;
@@ -596,7 +611,7 @@ function mountOnlineList(wrap) {
   box.addEventListener('click', (e) => {
     e.stopPropagation();
     const row = e.target.closest('.op');
-    if (row && !row.disabled) challengeScreen(row.dataset.u);
+    if (row && !row.disabled) { if (row.classList.contains('can-watch')) watchPlayer(row.dataset.id); else challengeScreen(row.dataset.u); }
   });
   const outside = () => { if (open) toggle(false); };
   document.addEventListener('click', outside);
@@ -713,6 +728,7 @@ function challengeScreen(prefill = '', sendNow = false) {
   olist.addEventListener('click', (e) => {
     const row = e.target.closest('.op');
     if (!row || row.disabled || cid) return;
+    if (row.classList.contains('can-watch')) { watchPlayer(row.dataset.id); return; }
     input.value = row.dataset.u;
     send();
   });
@@ -2271,7 +2287,7 @@ async function adminReplays(body) {
 
 function spectate(match) {
   setScreen('<div class="game-root"></div>', 'black');
-  const h = watchMatch(app.querySelector('.game-root'), { sb, match, onExit: () => { current = null; adminScreen('live'); } });
+  const h = watchMatch(app.querySelector('.game-root'), { sb, match, admin: true, me: profile, onExit: () => { current = null; adminScreen('live'); } });
   current = h.cleanup;
 }
 
@@ -2584,7 +2600,7 @@ async function joinMatch(matchId) {
   });
   // No duel popups during an online game; others see you as "IN GAME"
   inOnlineMatch = true;
-  setMyStatus('game', { mode: gameMode });
+  setMyStatus('game', { mode: gameMode, mid: matchId, vs: m.p1 === profile.id ? [me.name, them.name] : [them.name, me.name] });   // mid: others can watch
   const leftMatch = () => { inOnlineMatch = false; setMyStatus('menu'); };
   current = () => { h.cleanup(); leftMatch(); };
 }

@@ -318,7 +318,7 @@ export class Renderer {
   }
 
   helpText(s, me) {
-    if (me === 'S') return 'WATCHING LIVE  ·  THE PLAYERS SEE "ADMIN WATCHING"  ·  LEAVE = BACK TO THE ADMIN PANEL';
+    if (me === 'S') return this.specHint || 'WATCHING LIVE  ·  THE PLAYERS SEE "ADMIN WATCHING"  ·  LEAVE = BACK TO THE ADMIN PANEL';
     return this.touch ? this.touchHelp(s, me) : this.keyHelp(s, me);
   }
 

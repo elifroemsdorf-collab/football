@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'spectate',
+    title: 'NEW: WATCH OTHER PLAYERS',
+    items: [
+      'OPEN THE ONLINE PLAYERS LIST AND CLICK 👁 WATCH NEXT TO ANYONE WHO\'S IN A GAME: ONLINE GAMES, GAMES VS THE COMPUTER AND DYNASTY.',
+      'YOU SEE THE GAME 10 SECONDS LATE, SO NOBODY CAN HELP A PLAYER CHEAT.',
+      'TAP 🔥 😮 👏 😂 💀 🏈 TO REACT. EVERYONE WATCHING SEES IT (THE PLAYERS DON\'T).',
+      'WHEN PEOPLE WATCH YOUR GAME YOU SEE 👁 2 WATCHING. ADMIN WATCHING STILL SHOWS WHEN AN ADMIN WATCHES.',
+    ],
+  },
+  {
     id: 'robo-heroes',
     title: 'NEW: ROBO BEASTS, 2 NEW HEROES AND A NEW DAILY SKIN',
     items: [

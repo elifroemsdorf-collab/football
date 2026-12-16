@@ -44,7 +44,7 @@ export function startMatch(root, opts) {
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
   const aiRanked = !!aiGid && level === 'hard' && !opts.dynasty;           // quitting a hard game = a loss
-  // Bot games: the admin can watch on this realtime channel (we only stream while they're watching)
+  // Bot games: anyone can watch on this realtime channel (we only stream while someone is watching)
   const watchName = !online && sb && opts.watchChannel ? opts.watchChannel : null;
   // Game mode: 'full', 'ot' = OT Showdown (overtime only), 'chaos' = Weather Chaos (the big weather wheel)
   const gameMode = opts.gameMode || (online ? (opts.kind === 'showdown' ? 'ot' : 'full') : opts.showdown ? 'ot' : 'full');
@@ -199,8 +199,24 @@ export function startMatch(root, opts) {
   let lastHeard = performance.now();
   let opponentConnected = !online;
   let timers = [];
-  let specSeen = -1e9; // when the admin last said they are watching
+  let specSeen = -1e9; // when a watcher last said they are watching
   const watchEl = root.querySelector('.watching');
+  const specs = new Map(); // watcher id -> [lastSeen, admin]
+  const onSpec = ({ payload }) => {
+    specSeen = performance.now();
+    const id = payload && payload.id ? String(payload.id) : 'admin';     // old admin clients just send 1
+    specs.set(id, [specSeen, payload === 1 || !!(payload && payload.a)]);
+  };
+  // "ADMIN WATCHING" only when an admin watches; normal watchers are just a count
+  function updateWatch() {
+    const now = performance.now();
+    let n = 0, adm = false;
+    for (const [id, [t, a]] of specs) { if (now - t > 5000) specs.delete(id); else if (a) adm = true; else n++; }
+    const txt = [adm ? 'ADMIN WATCHING' : '', n ? `👁 ${n} WATCHING` : ''].filter(Boolean).join(' · ');
+    watchEl.textContent = txt;
+    watchEl.classList.toggle('admin', adm);
+    watchEl.classList.toggle('hidden', ended || !txt);
+  }
 
   // ------------------------------------------------------------ networking
   function send(event, payload) {
@@ -225,8 +241,8 @@ export function startMatch(root, opts) {
     channel.on('broadcast', { event: 'draw' }, () => { heard(); drawOffered(); });
     channel.on('broadcast', { event: 'drawn' }, ({ payload }) => { heard(); if (payload) showResult(payload); });
     channel.on('broadcast', { event: 'drawno' }, () => { heard(); drawAnswer('DRAW DECLINED'); });
-    // The admin is spectating (spectate.js says so every 2 seconds)
-    channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
+    // Someone is watching (spectate.js says so every 2 seconds)
+    channel.on('broadcast', { event: 'spec' }, onSpec);
     ch.subscribe((status) => {
       if (ch !== channel || !alive || ended) return;
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -256,9 +272,9 @@ export function startMatch(root, opts) {
     timers.push(setInterval(checkConnection, 1000));
   } else if (watchName) {
     channel = sb.channel(watchName, { config: { broadcast: { self: false } } });
-    channel.on('broadcast', { event: 'spec' }, () => { specSeen = performance.now(); });
+    channel.on('broadcast', { event: 'spec' }, onSpec);
     channel.subscribe();
-    timers.push(setInterval(() => watchEl.classList.toggle('hidden', ended || performance.now() - specSeen > 5000), 1000));
+    timers.push(setInterval(updateWatch, 1000));
   }
   // Tell the menu the score whenever it changes (shown to the admin in the live games list)
   let lastScore = '';
@@ -277,7 +293,7 @@ export function startMatch(root, opts) {
   let forfeitTry = 0;
   let statusCheck = 0;
   function checkConnection() {
-    watchEl.classList.toggle('hidden', ended || performance.now() - specSeen > 5000);
+    updateWatch();
     if (ended) return;
     const silent = (performance.now() - lastHeard) / 1000;
     if (!opponentConnected) {
