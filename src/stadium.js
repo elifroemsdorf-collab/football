@@ -627,8 +627,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   }
 
   function startShow() {
-    const r = Math.random();
-    const kind = r < 0.4 ? 'fireworks' : r < 0.7 ? 'pyro' : 'both';
+    const kind = 'pyro'; // flame cannons only (no fireworks)
     show = { kind, t: 0, len: kind === 'pyro' ? 80 : 125 };
   }
   function burst(r) {

@@ -179,7 +179,6 @@ async function votingScreen() {
 }
 // After the update log: a popup for each open vote you haven't answered (X = ask again next time)
 let votesAskedThisVisit = false;
-let menuIntroDone = false; // the menu's slide-in plays once per visit
 async function votePopups() {
   if (votesAskedThisVisit) return;
   votesAskedThisVisit = true;
@@ -399,11 +398,8 @@ async function menuScreen() {
   }
   if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
   const tier = rankTier(profile.rank);
-  const fx = menuFxOn(), intro = fx && !menuIntroDone;
-  menuIntroDone = true;
   setScreen(`
-    <div class="screen menu ${fx ? 'fx' : ''} ${intro ? 'intro' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
-      ${fx ? '<div class="menu-lights" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
+    <div class="screen menu ${menuFxOn() ? 'fx' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
       <div class="topline">
         ${configured ? `<div class="online-wrap">
           <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
@@ -411,10 +407,9 @@ async function menuScreen() {
         </div>` : ''}
         ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <h1 class="game-title"><span class="gt-a" data-t="SUPERBOWL">SUPERBOWL</span> <span class="gt-b" data-t="RIVALS">RIVALS</span></h1>
+      <h1 class="game-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
       <div class="menu-panel">
         <div class="player-card">
-          <canvas class="pc-face" width="64" height="64" aria-hidden="true"></canvas>
           <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
           <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
           <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
@@ -459,9 +454,6 @@ async function menuScreen() {
     stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: capeOf(profile), crown: look.crown, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
   };
   mountMine();
-  // Player card: your player's face (with your current look)
-  const face = app.querySelector('.menu .pc-face');
-  if (face) { try { drawFace(face, lookOf(profile, myMedal).color, 0); } catch { face.remove(); } }
   const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {
     load: async () => {
       const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('yr', presentsYear());
@@ -1083,7 +1075,7 @@ function settingsScreen() {
         </div>
         <div class="snd-set">
           <p class="small">MAIN MENU</p>
-          <label class="snd-row"><input type="checkbox" name="menu-fx" ${menuFxOn() ? 'checked' : ''}> MENU EFFECTS (LIGHTS, GLOW, SHINE)</label>
+          <label class="snd-row"><input type="checkbox" name="menu-fx" ${menuFxOn() ? 'checked' : ''}> BUTTON EFFECTS (SHINE, PULSE)</label>
         </div>
         <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
