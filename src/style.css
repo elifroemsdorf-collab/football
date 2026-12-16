@@ -1171,3 +1171,114 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .bm-cards { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .bm-card canvas { width: 72px; height: 72px; }
 }
+
+/* ---------- main menu look: big-game night ----------
+   --team = your jersey color (set on .menu). Everything animated lives under .menu.fx
+   (SETTINGS > MENU EFFECTS turns it off); phones get lighter effects; reduce-motion gets none. */
+.px-ic { width: 1.25em; height: 1.25em; flex: none; image-rendering: pixelated; }
+.menu-tile .px-ic { width: 12px; height: 12px; }
+.menu-buttons .play-row .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.menu-buttons .play-row .px-ic { width: 11px; height: 11px; }
+.menu-buttons .play-btn { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.menu-buttons .play-btn .px-ic { width: 26px; height: 26px; }
+
+/* player card: a trading card with your player's face and a shiny team-color edge */
+.player-card { grid-template-columns: auto 1fr auto; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--team, #ffe14d) 22%, #05070f) 0%, rgba(0,0,0,0.7) 60%);
+  border: 2px solid color-mix(in srgb, var(--team, #ffe14d) 70%, #fff); box-shadow: inset 0 0 0 2px #000, 0 0 14px color-mix(in srgb, var(--team, #ffe14d) 35%, transparent); }
+.player-card .pc-face { grid-column: 1; grid-row: 1 / span 3; width: 64px; height: 64px; image-rendering: pixelated;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--team, #ffe14d) 45%, #000) 0%, #000 75%);
+  border: 2px solid color-mix(in srgb, var(--team, #ffe14d) 70%, #fff); box-shadow: 3px 3px 0 #000; }
+.player-card .pc-who, .player-card .pc-gold, .player-card .tier-label { grid-column: 2; }
+.player-card .rank-wrap { grid-column: 3; }
+
+/* the panel: see-through glass with a glowing team-color frame */
+.menu .menu-panel { background: rgba(6,10,22,0.74); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+  border: 3px solid var(--team, var(--hi));
+  box-shadow: 0 0 0 3px #000, 0 0 30px color-mix(in srgb, var(--team, #ffe14d) 45%, transparent), inset 0 0 24px color-mix(in srgb, var(--team, #ffe14d) 14%, transparent), 8px 8px 0 3px rgba(0,0,0,0.85); }
+
+/* buttons: lift + glow on hover/tap */
+.menu .menu-buttons .btn { transition: transform .12s ease, box-shadow .12s ease, filter .12s ease, background .12s; position: relative; overflow: hidden; }
+.menu .menu-buttons .btn:hover:not(:disabled), .menu .menu-buttons .btn:focus-visible { transform: translateY(-3px);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--team, #ffe14d) 70%, transparent), 4px 7px 0 #000; }
+.menu .menu-buttons .btn:active:not(:disabled) { transform: translateY(1px); }
+.menu .menu-tile:hover:not(:disabled) { border-color: var(--team, var(--hi)); background: color-mix(in srgb, var(--team, #ffe14d) 18%, #000); color: #fff; }
+.menu .menu-tile.t-shop:hover { color: var(--hi); }
+/* mode buttons keep their own colors, with depth */
+.menu .ot-btn { background: linear-gradient(180deg, #e0483c, #8e1a14); }
+.menu .chaos-btn { background: linear-gradient(180deg, #7a45e0, #3f1c86); }
+.menu .dynasty-btn { background: linear-gradient(180deg, #1d8a57, #0a4228); }
+.menu .ot-btn:hover, .menu .chaos-btn:hover, .menu .dynasty-btn:hover { filter: brightness(1.18); }
+.menu .menu-buttons .play-btn { background: linear-gradient(180deg, #2fc05a 0%, #1b8a3a 55%, #136b2c 100%); }
+.menu .menu-buttons .play-btn:hover { background: linear-gradient(180deg, #3ad468 0%, #22a447 55%, #187a33 100%); color: #fff; }
+
+/* --- the animated part (MENU EFFECTS on) --- */
+/* stadium spotlights sweeping over the background */
+.menu > .menu-lights { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.menu-lights i { position: absolute; bottom: -10vh; width: 22vw; min-width: 160px; height: 130vh; transform-origin: 50% 100%;
+  background: linear-gradient(0deg, transparent 0%, rgba(255,255,240,0.13) 35%, rgba(255,255,240,0.02) 100%);
+  clip-path: polygon(42% 100%, 58% 100%, 100% 0, 0 0); mix-blend-mode: screen; animation: spot-sweep 9s ease-in-out infinite alternate; }
+.menu-lights i:nth-child(1) { left: 2vw; animation-delay: -2s; }
+.menu-lights i:nth-child(2) { left: 39vw; animation-duration: 11s; background: linear-gradient(0deg, transparent 0%, color-mix(in srgb, var(--team, #ffe14d) 22%, transparent) 35%, transparent 100%); }
+.menu-lights i:nth-child(3) { right: 2vw; animation-delay: -5s; animation-direction: alternate-reverse; }
+@keyframes spot-sweep { 0% { transform: rotate(-24deg); } 100% { transform: rotate(24deg); } }
+
+/* title: shine sweeping across the letters + a little bounce */
+.menu.fx .game-title { animation: title-bounce 3.2s ease-in-out infinite; }
+@keyframes title-bounce { 0%, 100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-5px) scale(1.015); } 55% { transform: translateY(-5px) scale(1.015); } }
+.menu.fx .game-title .gt-a, .menu.fx .game-title .gt-b { position: relative; display: inline-block; }
+.menu.fx .game-title .gt-a::after, .menu.fx .game-title .gt-b::after { content: attr(data-t); position: absolute; left: 0; top: 0; text-shadow: none; pointer-events: none;
+  color: transparent; background: linear-gradient(110deg, transparent 42%, rgba(255,255,255,0.95) 50%, transparent 58%) no-repeat;
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; animation: title-shine 4.5s ease-in-out infinite; }
+.menu.fx .game-title .gt-b::after { animation-delay: .35s; }
+@keyframes title-shine { 0%, 55% { background-position: 100% 0; } 85%, 100% { background-position: 0% 0; } }
+
+/* the panel frame: a light runs around the glowing border */
+.menu.fx .menu-panel { animation: panel-glow 3s ease-in-out infinite; }
+@keyframes panel-glow { 0%, 100% { box-shadow: 0 0 0 3px #000, 0 0 22px color-mix(in srgb, var(--team, #ffe14d) 35%, transparent), inset 0 0 18px color-mix(in srgb, var(--team, #ffe14d) 10%, transparent), 8px 8px 0 3px rgba(0,0,0,0.85); }
+  50% { box-shadow: 0 0 0 3px #000, 0 0 44px color-mix(in srgb, var(--team, #ffe14d) 60%, transparent), inset 0 0 30px color-mix(in srgb, var(--team, #ffe14d) 20%, transparent), 8px 8px 0 3px rgba(0,0,0,0.85); } }
+@property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+.menu.fx .menu-panel::before { content: ''; position: absolute; inset: -3px; pointer-events: none; padding: 3px;
+  background: conic-gradient(from var(--ang), transparent 0deg, transparent 290deg, #fff 330deg, var(--team, #ffe14d) 345deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: frame-run 4s linear infinite; }
+.menu-panel { position: relative; }
+@keyframes frame-run { to { --ang: 360deg; } }
+
+/* player card: a shine across the card now and then */
+.menu.fx .player-card::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.18) 50%, transparent 60%) no-repeat; background-size: 300% 100%; animation: btn-shine 6s ease-in-out infinite 1s; }
+
+/* buttons: a shine streak every few seconds (staggered) + PLAY pulses */
+.menu.fx .menu-buttons .btn::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, rgba(255,255,255,0.28) 50%, transparent 62%) no-repeat; background-size: 300% 100%; background-position: 100% 0;
+  animation: btn-shine 5s ease-in-out infinite; }
+.menu.fx .menu-grid .btn:nth-child(2)::after { animation-delay: .15s; } .menu.fx .menu-grid .btn:nth-child(3)::after { animation-delay: .3s; }
+.menu.fx .menu-grid .btn:nth-child(4)::after { animation-delay: .45s; } .menu.fx .menu-grid .btn:nth-child(5)::after { animation-delay: .6s; }
+.menu.fx .menu-grid .btn:nth-child(6)::after { animation-delay: .75s; } .menu.fx .menu-grid .btn:nth-child(7)::after { animation-delay: .9s; }
+.menu.fx .menu-grid .btn:nth-child(8)::after { animation-delay: 1.05s; } .menu.fx .menu-grid .btn:nth-child(9)::after { animation-delay: 1.2s; }
+.menu.fx .play-row .btn::after { animation-delay: -.6s; }
+@keyframes btn-shine { 0%, 70% { background-position: 100% 0; } 90%, 100% { background-position: 0% 0; } }
+.menu.fx .menu-buttons .play-btn { animation: play-pulse 1.8s ease-in-out infinite; }
+.menu.fx .menu-buttons .play-btn:hover { animation: none; }
+@keyframes play-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 18px rgba(105,240,174,0.35), 5px 5px 0 #000; }
+  50% { transform: scale(1.025); box-shadow: 0 0 34px rgba(105,240,174,0.75), 5px 5px 0 #000; } }
+.menu.fx .bm-event-btn::after { animation-delay: .5s; }
+
+/* intro: the title drops in and the panel slides up (once per visit) */
+.menu.intro .game-title { animation: title-drop .8s cubic-bezier(.2,1.5,.4,1) both, title-bounce 3.2s ease-in-out .8s infinite; }
+.menu.intro .menu-panel { animation: panel-rise .7s cubic-bezier(.2,1.2,.4,1) .15s both, panel-glow 3s ease-in-out .85s infinite; }
+@keyframes title-drop { from { transform: translateY(-80px) scale(1.2); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes panel-rise { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* phones: same look, lighter effects */
+@media (max-width: 700px), (pointer: coarse) {
+  .menu-lights i:nth-child(1), .menu-lights i:nth-child(3) { display: none; }
+  .menu-lights i:nth-child(2) { left: 20vw; width: 60vw; }
+  .menu.fx .menu-buttons .btn::after, .menu.fx .player-card::after { display: none; }
+  .menu .menu-panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6,10,22,0.86); }
+}
+@media (max-width: 520px) { .player-card .pc-face { width: 48px; height: 48px; } }
+@media (prefers-reduced-motion: reduce) {
+  .menu.fx *, .menu.fx *::before, .menu.fx *::after, .menu.fx .game-title, .menu.fx .menu-panel { animation: none !important; }
+  .menu-lights { display: none; }
+}

@@ -8,6 +8,7 @@ import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
 import { mountStadium } from './stadium.js';
+import { pxIcon, teamGlow, menuFxOn, setMenuFx } from './menu-fx.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
@@ -178,6 +179,7 @@ async function votingScreen() {
 }
 // After the update log: a popup for each open vote you haven't answered (X = ask again next time)
 let votesAskedThisVisit = false;
+let menuIntroDone = false; // the menu's slide-in plays once per visit
 async function votePopups() {
   if (votesAskedThisVisit) return;
   votesAskedThisVisit = true;
@@ -397,8 +399,11 @@ async function menuScreen() {
   }
   if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
   const tier = rankTier(profile.rank);
+  const fx = menuFxOn(), intro = fx && !menuIntroDone;
+  menuIntroDone = true;
   setScreen(`
-    <div class="screen menu">
+    <div class="screen menu ${fx ? 'fx' : ''} ${intro ? 'intro' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
+      ${fx ? '<div class="menu-lights" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
       <div class="topline">
         ${configured ? `<div class="online-wrap">
           <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
@@ -406,9 +411,10 @@ async function menuScreen() {
         </div>` : ''}
         ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <h1 class="game-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
+      <h1 class="game-title"><span class="gt-a" data-t="SUPERBOWL">SUPERBOWL</span> <span class="gt-b" data-t="RIVALS">RIVALS</span></h1>
       <div class="menu-panel">
         <div class="player-card">
+          <canvas class="pc-face" width="64" height="64" aria-hidden="true"></canvas>
           <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
           <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
           <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
@@ -418,24 +424,24 @@ async function menuScreen() {
           ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT</span></div>'
           : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT</div>') : ''}
         <nav class="menu-buttons" aria-label="Main menu">
-          <button class="btn big play-btn" data-go="play">PLAY</button>
+          <button class="btn big play-btn" data-go="play">${pxIcon('ball')}PLAY</button>
           <div class="play-row">
-            <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">OT SHOWDOWN</button>
-            <button class="btn alt chaos-btn" data-go="chaos" title="A normal game with a giant wheel of 50+ wild weathers">WEATHER CHAOS</button>
-            <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">DYNASTY</button>
-            ${configured ? '<button class="btn alt challenge-btn" data-go="challenge">CHALLENGE A FRIEND</button>' : ''}
+            <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">${pxIcon('clock')}OT SHOWDOWN</button>
+            <button class="btn alt chaos-btn" data-go="chaos" title="A normal game with a giant wheel of 50+ wild weathers">${pxIcon('bolt')}WEATHER CHAOS</button>
+            <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">${pxIcon('trophy')}DYNASTY</button>
+            ${configured ? `<button class="btn alt challenge-btn" data-go="challenge">${pxIcon('swords')}CHALLENGE A FRIEND</button>` : ''}
           </div>
           ${bmActive() ? `<button class="btn bm-event-btn" data-go="blockmine" title="Mine ores for gems, trade for skins and armor">⛏ BLOCK MINE EVENT<span>MINE GEMS · NEW SKINS · UNTIL JAN 31</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
           <div class="menu-grid">
             <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
-            <button class="btn small menu-tile t-inv" data-go="inventory">INVENTORY</button>
-            <button class="btn small menu-tile t-upd" data-go="updates">UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
-            <button class="btn small menu-tile" data-go="settings">SETTINGS</button>
-            <button class="btn small menu-tile" data-go="suggest">SUGGESTIONS</button>
-            <button class="btn small menu-tile t-vote" data-go="vote">VOTING</button>
-            <button class="btn small menu-tile t-badge" data-go="badges">★ BADGES</button>
-            <button class="btn small menu-tile t-quest" data-go="quests">QUESTS</button>
-            ${isAdmin() ? '<button class="btn small menu-tile alt" data-go="admin">ADMIN</button>' : ''}
+            <button class="btn small menu-tile t-inv" data-go="inventory">${pxIcon('inv')}INVENTORY</button>
+            <button class="btn small menu-tile t-upd" data-go="updates">${pxIcon('upd')}UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
+            <button class="btn small menu-tile" data-go="settings">${pxIcon('set')}SETTINGS</button>
+            <button class="btn small menu-tile" data-go="suggest">${pxIcon('idea')}SUGGESTIONS</button>
+            <button class="btn small menu-tile t-vote" data-go="vote">${pxIcon('vote')}VOTING</button>
+            <button class="btn small menu-tile t-badge" data-go="badges">${pxIcon('star')}BADGES</button>
+            <button class="btn small menu-tile t-quest" data-go="quests">${pxIcon('flag')}QUESTS</button>
+            ${isAdmin() ? `<button class="btn small menu-tile alt" data-go="admin">${pxIcon('shield')}ADMIN</button>` : ''}
           </div>
           ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
         </nav>
@@ -453,6 +459,9 @@ async function menuScreen() {
     stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: capeOf(profile), crown: look.crown, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
   };
   mountMine();
+  // Player card: your player's face (with your current look)
+  const face = app.querySelector('.menu .pc-face');
+  if (face) { try { drawFace(face, lookOf(profile, myMedal).color, 0); } catch { face.remove(); } }
   const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {
     load: async () => {
       const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('yr', presentsYear());
@@ -1072,12 +1081,17 @@ function settingsScreen() {
           <label class="snd-row">MUSIC <input type="range" name="snd-music" min="0" max="100" value="${Math.round(sound.prefs.music * 100)}"></label>
           <label class="snd-row">EFFECTS + CROWD <input type="range" name="snd-sfx" min="0" max="100" value="${Math.round(sound.prefs.sfx * 100)}"></label>
         </div>
+        <div class="snd-set">
+          <p class="small">MAIN MENU</p>
+          <label class="snd-row"><input type="checkbox" name="menu-fx" ${menuFxOn() ? 'checked' : ''}> MENU EFFECTS (LIGHTS, GLOW, SHINE)</label>
+        </div>
         <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
     </div>`);
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.replay-tut').onclick = () => { setTutorialStage(profile.id, 'start'); menuScreen(); };
   app.querySelector('[name=snd-on]').onchange = (e) => sound.set({ on: e.target.checked });
+  app.querySelector('[name=menu-fx]').onchange = (e) => setMenuFx(e.target.checked);
   app.querySelector('[name=snd-music]').oninput = (e) => sound.set({ music: e.target.value / 100 });
   app.querySelector('[name=snd-sfx]').oninput = (e) => sound.set({ sfx: e.target.value / 100 });
   app.querySelector('[name=snd-sfx]').onchange = () => sound.click();
