@@ -455,7 +455,10 @@ export const BM_END = new Date('2027-02-01T06:00:00Z');
 export const bmActive = (d = new Date()) => d < BM_END;
 export const BM_STARTERS = ['bm_pip', 'bm_dot'];
 export const BM_SKINS = ['bm_pip', 'bm_dot', 'bm_drake', 'bm_lurker', 'bm_boneking', 'bm_golem', 'bm_shroom', 'bm_shambler', 'bm_cow', 'bm_sheep'];
-export const BM_BALLS = { pickaxe: { name: 'PICKAXE' }, gem: { name: 'GEM BALL' }, dyn: { name: 'DYNAMITE BALL' }, magma: { name: 'MAGMA BALL' } };
+export const BM_BALLS = { pickaxe: { name: 'PICKAXE' }, gem: { name: 'GEM BALL' }, dyn: { name: 'DYNAMITE BALL' }, magma: { name: 'MAGMA BALL' }, boat: { name: 'ACACIA BOAT BALL' } };
+// ACACIA BOAT race at the village dock (same numbers as bm_race_finish() in schema.sql)
+export const RACE_UNLOCK_SECS = 60, RACE_DAILY = 10, RACE_WIN_BONUS = 5;
+export const raceGems = (secs) => Math.max(3, Math.min(10, Math.round(10 - (secs - 40) * 7 / 50)));
 // SKIN TRADER: [item, gems], most expensive first
 export const BM_TRADES = [
   ['bm_drake', 100, 'LEGENDARY'], ['bm_lurker', 90, 'EPIC'], ['bm_boneking', 80, 'EPIC'], ['bm_golem', 70, 'RARE'],

@@ -2168,7 +2168,7 @@ export class Renderer {
       ctx.restore();
       return;
     }
-    if (skin && (skin.k === 'gem' || skin.k === 'dyn' || skin.k === 'magma')) {
+    if (skin && (skin.k === 'gem' || skin.k === 'dyn' || skin.k === 'magma' || skin.k === 'boat')) {
       const ctx = this.x;
       ctx.save(); ctx.translate(sx, sy); drawBmBall(ctx, skin.k, spin, this.time || 0); ctx.restore();
       return;

@@ -24,7 +24,13 @@ export function drawBmBall(ctx, k, spin, t = 0) {
   const egg = (c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.6, 0, 0, Math.PI * 2); ctx.fill(); };
   ctx.save();
   ctx.rotate(Math.sin(spin) * 0.3);
-  if (k === 'gem') {
+  if (k === 'boat') {
+    // a little acacia-wood rowboat (orange planks) with two paddles
+    r(-6, -1, 12, 3, '#c2602c'); r(-5, 2, 10, 1, '#9e4a20'); r(-7, -2, 2, 2, '#c2602c'); r(5, -2, 2, 2, '#c2602c');
+    r(-5, -1, 10, 1, '#e08a4e'); r(-2, -1, 1, 3, '#8a3e1a'); r(2, -1, 1, 3, '#8a3e1a');
+    const p = Math.sin(t * 6) * 1.5;
+    r(-4, -4 + p, 1, 4, '#8a6a4a'); r(-5, -5 + p, 3, 2, '#d9a066'); r(3, -4 - p, 1, 4, '#8a6a4a'); r(2, -5 - p, 3, 2, '#d9a066');
+  } else if (k === 'gem') {
     // a football carved out of teal gem, with facets and a twinkle
     egg('#1a9c90');
     ctx.save(); ctx.clip();

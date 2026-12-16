@@ -1033,7 +1033,7 @@ create or replace function public._bm_skins() returns text[] language sql immuta
   select array['bm_pip','bm_dot','bm_drake','bm_lurker','bm_boneking','bm_golem','bm_shroom','bm_shambler','bm_cow','bm_sheep']
 $$;
 create or replace function public._bm_balls() returns text[] language sql immutable as $$
-  select array['ball_pickaxe','ball_gem','ball_dyn','ball_magma']
+  select array['ball_pickaxe','ball_gem','ball_dyn','ball_magma','ball_boat']
 $$;
 create or replace function public._bm_capes() returns text[] language sql immutable as $$
   select array['cape_drake','cape_ore','cape_cave']
@@ -1155,7 +1155,7 @@ alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
   and emotes <@ array['spike','flex','67','griddy','takel','reindeer','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -2383,6 +2383,11 @@ create table if not exists public.bm_players (
   last_mine   timestamptz,
   created_at  timestamptz not null default now()
 );
+-- ACACIA BOAT race (at the dock in the village): best time, paid races today, when the last race ended
+alter table public.bm_players add column if not exists race_best numeric;
+alter table public.bm_players add column if not exists race_day date;
+alter table public.bm_players add column if not exists race_today int not null default 0;
+alter table public.bm_players add column if not exists race_last timestamptz;
 alter table public.bm_players enable row level security;
 drop policy if exists "players read their miner" on public.bm_players;
 create policy "players read their miner" on public.bm_players for select to authenticated using (user_id = auth.uid());
@@ -2413,7 +2418,8 @@ language sql stable security definer set search_path = public as $$
   select json_build_object('skin', b.skin, 'gems', b.gems, 'gems_total', b.gems_total,
            'gems_today', case when b.gems_day = (now() at time zone _game_tz())::date then b.gems_today else 0 end,
            'cap', 300, 'pick_level', p.pick_level, 'armor_level', p.armor_level, 'armor_wins', p.armor_wins,
-           'open', now() < _bm_end())
+           'open', now() < _bm_end(), 'race_best', b.race_best,
+           'races_today', case when b.race_day = (now() at time zone _game_tz())::date then b.race_today else 0 end)
     from bm_players b join profiles p on p.id = b.user_id where b.user_id = auth.uid()
 $$;
 
@@ -2516,6 +2522,50 @@ grant execute on function public.bm_mine(text) to authenticated;
 grant execute on function public.bm_upgrade_pick() to authenticated;
 grant execute on function public.bm_buy(text) to authenticated;
 grant execute on function public.upgrade_armor() to authenticated;
+
+-- ACACIA BOAT race: the browser reports a finished race (time in seconds; place + racers for live races).
+-- Gems: 10 at 40s or faster down to 3 at 90s+, +5 for winning a live race of 2-4 boats; the first 10 races
+-- a day pay. Finishing under 60s unlocks the free ACACIA BOAT ball. Times under 25s aren't possible, and a
+-- new race can't end sooner than the time it took (like the mining speed check).
+create or replace function public.bm_race_finish(secs numeric, place int, racers int) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); b bm_players; today date := (now() at time zone _game_tz())::date; n int; g int := 0;
+        won boolean := false; unlocked boolean := false;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _bm_end() then raise exception 'THE BLOCK MINE EVENT IS OVER'; end if;
+  select * into b from bm_players where user_id = me for update;
+  if b.user_id is null then raise exception 'PICK YOUR MINER FIRST'; end if;
+  if secs is null or secs < 25 or secs > 900 then raise exception 'THAT TIME ISN''T POSSIBLE'; end if;
+  if b.race_last is not null and now() - b.race_last < make_interval(secs => (secs * 0.8)::double precision) then
+    raise exception 'TOO FAST';
+  end if;
+  n := case when b.race_day = today then b.race_today else 0 end;
+  if n < 10 then
+    g := greatest(3, least(10, round(10 - (secs - 40) * 7.0 / 50)))::int;
+    if place = 1 and racers between 2 and 4 then g := g + 5; won := true; end if;
+  end if;
+  update bm_players set gems = gems + g, gems_total = gems_total + g, race_day = today, race_today = least(10, n + 1),
+         race_best = least(coalesce(race_best, secs), round(secs, 2)), race_last = now()
+   where user_id = me;
+  if secs < 60 and not exists (select 1 from owned_items where user_id = me and item = 'ball_boat') then
+    insert into owned_items (user_id, item, source) values (me, 'ball_boat', 'bm_race') on conflict do nothing;
+    unlocked := true;
+  end if;
+  return json_build_object('gems', g, 'won', won, 'paid', n < 10, 'unlocked', unlocked, 'state', bm_state());
+end $$;
+
+-- The dock's TOP 10 fastest times
+create or replace function public.bm_race_board()
+returns table (name text, best numeric) language sql stable security definer set search_path = public as $$
+  select p.display_name, b.race_best from bm_players b join profiles p on p.id = b.user_id
+   where b.race_best is not null and not coalesce(p.banned, false)
+   order by b.race_best, b.user_id limit 10
+$$;
+revoke execute on function public.bm_race_finish(numeric, int, int) from public, anon;
+revoke execute on function public.bm_race_board() from public, anon;
+grant execute on function public.bm_race_finish(numeric, int, int) to authenticated;
+grant execute on function public.bm_race_board() to authenticated;
 
 -- =====================================================================
 -- GAME REPLAYS (admin only): every game is recorded (online, vs the computer, Dynasty).

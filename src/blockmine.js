@@ -4,8 +4,9 @@
 // (bm_mine in schema.sql): no faster than your pickaxe can break it, 300 gems a day max.
 import {
   HERO, JERSEY_COLORS, CAPES, BM_TRADES, BM_STARTERS, PICK_LEVELS, PICK_COSTS, PICK_SPEED, ARMOR_LEVELS, ARMOR_PRICE,
-  ORES, BM_END, BM_DAILY_CAP, bmItemName,
+  ORES, BM_END, BM_DAILY_CAP, bmItemName, RACE_UNLOCK_SECS, RACE_DAILY, RACE_WIN_BONUS, raceGems,
 } from './constants.js';
+import { mountBoatRace, createLobby, raceTime } from './boatrace.js';
 import { Renderer } from './game/render.js';
 import { drawPickaxeAt, drawBmBall } from './blockmine-art.js';
 import { drawCapeBack } from './xmas-art.js';
@@ -20,7 +21,7 @@ const BREAK = { [GRASS]: 0.4, [DIRT]: 0.4, [STONE]: 0.9 };
 const breakSecs = (tile, lvl) => (ORE_OF[tile] ? ORES[ORE_OF[tile]].secs : BREAK[tile] || 1) / PICK_SPEED[lvl];
 const REACH = 2.7 * T;
 // Village spots (tile x)
-const SKIN_TRADER = 9, ARMOR_TRADER = 22, ANVIL = 26, SPAWN = 15;
+const SKIN_TRADER = 9, ARMOR_TRADER = 22, ANVIL = 26, SPAWN = 15, DOCK = 17.6;
 const STARTER_INFO = {
   bm_pip: 'A TOUGH OLD PROSPECTOR WITH A HARD HAT, A HEADLAMP AND A BIG MUSTACHE.',
   bm_dot: 'A FAST DIGGER WITH A TOOL BELT, GOGGLES AND RED BRAIDS.',
@@ -79,13 +80,15 @@ function makeApi(sb, configured, profile) {
       upgrade: () => rpc('bm_upgrade_pick'),
       buy: (item) => rpc('bm_buy', { item }),
       owned: async () => { const { data } = await sb.from('owned_items').select('item').eq('user_id', profile.id); return new Set((data || []).map((r) => r.item)); },
+      race: (secs, place, racers) => rpc('bm_race_finish', { secs, place, racers }),
+      board: () => rpc('bm_race_board'),
     };
   }
   // Offline mode: progress lives in this browser only
   const KEY = 'bm-local';
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (_) { return null; } };
   const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
-  const view = (s) => (s ? { skin: s.skin, gems: s.gems, gems_total: s.total, gems_today: s.today, cap: BM_DAILY_CAP, pick_level: s.pick, armor_level: 0, armor_wins: 0, open: Date.now() < BM_END } : null);
+  const view = (s) => (s ? { skin: s.skin, gems: s.gems, gems_total: s.total, gems_today: s.today, cap: BM_DAILY_CAP, pick_level: s.pick, armor_level: 0, armor_wins: 0, open: Date.now() < BM_END, race_best: s.best ?? null, races_today: s.races || 0 } : null);
   return {
     state: async () => view(load()),
     join: async (pick) => { const s = { skin: pick, gems: 0, total: 0, today: 0, pick: 0, owned: [pick, 'ball_pickaxe'] }; save(s); return view(s); },
@@ -98,6 +101,16 @@ function makeApi(sb, configured, profile) {
       s.gems -= price; s.owned.push(item); save(s); return view(s);
     },
     owned: async () => new Set((load() || { owned: [] }).owned),
+    race: async (secs, place, racers) => {
+      const s = load(); const paid = (s.races || 0) < RACE_DAILY;
+      let g = paid ? raceGems(secs) : 0; const won = paid && place === 1 && racers >= 2;
+      if (won) g += RACE_WIN_BONUS;
+      s.gems += g; s.total += g; s.races = Math.min(RACE_DAILY, (s.races || 0) + 1); s.best = Math.min(s.best ?? secs, secs);
+      const unlocked = secs < RACE_UNLOCK_SECS && !s.owned.includes('ball_boat');
+      if (unlocked) s.owned.push('ball_boat');
+      save(s); return { gems: g, won, paid, unlocked, state: view(s) };
+    },
+    board: async () => { const s = load(); return s && s.best != null ? [{ name: profile.display_name || 'YOU', best: s.best }] : []; },
   };
 }
 
@@ -166,7 +179,9 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
 
   // ---------------------------------------------------------------- overlays (pick a miner, traders, anvil, help)
   const previews = [];        // animated canvases inside the overlay
-  const closeOverlay = () => { overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0; };
+  let lobby = null, race = null, racing = false, raceListener = null;
+  const leaveLobby = () => { if (lobby) { lobby.leave(); lobby = null; } };
+  const closeOverlay = () => { leaveLobby(); overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0; };
   const openOverlay = (html, { closable = true } = {}) => {
     overlay.innerHTML = `<div class="bm-box" role="dialog">${closable ? '<button class="bm-x" aria-label="Close">✕</button>' : ''}${html}</div>`;
     overlay.classList.remove('hidden');
@@ -297,6 +312,75 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       } catch (e) { overlay.querySelector('.bm-err').textContent = e.message; b.disabled = false; }
     }));
   };
+  // ---------------------------------------------------------------- ACACIA BOAT race (the dock)
+  const net = configured ? {
+    send: (p) => { if (chan) chan.send({ type: 'broadcast', event: 'race', payload: p }).catch(() => {}); },
+    listen: (fn) => { raceListener = fn; },
+  } : null;
+  const startRace = (live) => {
+    leaveLobby();
+    overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0;
+    for (const k in keys) keys[k] = false;
+    racing = true;
+    race = mountBoatRace(wrap, {
+      profile, skin: st.skin, net, live,
+      finish: async (secs, place, racers) => {
+        const res = await api.race(secs, place, racers);
+        if (res.state) { st = res.state; hud(); }
+        if (res.unlocked) { owned.add('ball_boat'); if (onProfile) onProfile(); }
+        return res;
+      },
+      onExit: () => { racing = false; race = null; dock(); },
+      onAgain: () => { race = null; startRace(null); },
+    });
+  };
+  const dock = async () => {
+    const best = st.race_best != null ? Number(st.race_best) : null;
+    const today = st.races_today || 0;
+    const hasBall = owned.has('ball_boat');
+    openOverlay(`
+      <h2 class="bm-h br-dock-h">ACACIA DOCK · BOAT RACE</h2>
+      <p class="bm-p">ROW AN ACACIA BOAT THROUGH THE BUOY GATES! TAP THE LEFT AND RIGHT PADDLE ONE AFTER THE OTHER IN A STEADY RHYTHM TO GO FAST. PADDLE ONE SIDE TWICE TO TURN. DODGE THE ROCKS.</p>
+      <div class="bm-cards">
+        <div class="bm-card big ${hasBall ? 'owned' : ''}">${pv('ball', 'boat', 110, 110)}<b>ACACIA BOAT BALL</b>
+          <span>${hasBall ? '<span class="ok">✓ UNLOCKED · PICK IT IN YOUR INVENTORY</span>' : `FINISH UNDER ${RACE_UNLOCK_SECS} SECONDS TO GET IT FREE`}</span></div>
+        <div class="bm-card big br-stats">
+          <b>YOUR BEST: ${raceTime(best)}</b>
+          <span>PAID RACES TODAY: ${today}/${RACE_DAILY}</span>
+          <span class="dim">GEMS: 10 AT 40s OR FASTER, DOWN TO 3 AT 90s. WIN A LIVE RACE: +${RACE_WIN_BONUS}.</span>
+          <button class="btn alt br-solo">SOLO TIME TRIAL</button>
+          <button class="btn br-live" ${net ? '' : 'disabled title="Live races need online mode"'}>JOIN LIVE RACE</button>
+          ${net ? '' : '<span class="dim tiny">LIVE RACES NEED ONLINE MODE</span>'}
+        </div>
+      </div>
+      <div class="br-lobby hidden"></div>
+      <h3 class="bm-h small">TOP 10 FASTEST</h3>
+      <ol class="br-board"><li class="dim">LOADING...</li></ol>
+      <p class="err bm-err"></p>`);
+    overlay.querySelector('.br-solo').onclick = () => startRace(null);
+    const lob = overlay.querySelector('.br-lobby');
+    overlay.querySelector('.br-live').onclick = (e) => {
+      if (!net || lobby) return;
+      e.target.disabled = true;
+      lob.classList.remove('hidden');
+      lobby = createLobby(net, { id: profile.id, n: profile.display_name || 'PLAYER', s: st.skin }, {
+        onUpdate: ({ list, cd }) => {
+          if (!lob.isConnected) return;
+          lob.innerHTML = `<b>${list.length < 2 ? `WAITING FOR PLAYERS (${list.length}/4)...` : cd != null ? `RACE STARTS IN ${cd}s (${list.length}/4)` : `${list.length}/4 READY`}</b>
+            <div class="br-lobby-list">${list.map((m) => `<span class="${m.id === profile.id ? 'me' : ''}">⛵ ${esc(m.n)}</span>`).join('')}</div>
+            <button class="btn small ghost br-leave-lobby">LEAVE LOBBY</button>`;
+          lob.querySelector('.br-leave-lobby').onclick = () => { leaveLobby(); dock(); };
+        },
+        onStart: (live) => startRace(live),
+      });
+    };
+    try {
+      const rows = await api.board();
+      const ol = overlay.querySelector('.br-board');
+      if (ol) ol.innerHTML = rows.length ? rows.map((x) => `<li><span>${esc(x.name)}</span><b>${raceTime(Number(x.best))}</b></li>`).join('') : '<li class="dim">NO TIMES YET. BE THE FIRST!</li>';
+    } catch (e) { const ol = overlay.querySelector('.br-board'); if (ol) ol.innerHTML = `<li class="err">${esc(e.message)}</li>`; }
+  };
+
   const help = () => openOverlay(`
     <h2 class="bm-h">HOW TO PLAY</h2>
     <ul class="bm-help-list">
@@ -304,6 +388,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       <li><b>MINE</b> HOLD THE MOUSE (OR YOUR FINGER) ON A BLOCK NEXT TO YOU, OR HOLD F / ⛏. HOLD S / ▼ TO DIG DOWN.</li>
       <li><b>ORES</b> <span class="ore-c">COAL 1</span> · <span class="ore-cu">COPPER 2</span> · <span class="ore-fe">IRON 3</span> · <span class="ore-au">GOLD 4</span> · <span class="ore-di">DIAMOND 5</span> GEMS. THE DEEPER YOU GO, THE BETTER (AND RARER) THE ORES.</li>
       <li><b>TALK</b> WALK UP TO A TRADER OR THE ANVIL AND PRESS E (OR TAP THEM).</li>
+      <li><b>BOAT RACE</b> THE ACACIA DOCK NEXT TO THE VILLAGE: RACE FOR GEMS (${RACE_DAILY} PAID RACES A DAY), AND FINISH UNDER ${RACE_UNLOCK_SECS}s FOR THE FREE ACACIA BOAT BALL.</li>
       <li><b>HOME</b> TAKES YOU BACK UP TO THE VILLAGE. UP TO ${BM_DAILY_CAP} GEMS A DAY.</li>
       <li>OTHER PLAYERS IN THE EVENT WALK AROUND TOO. EVERYONE DIGS THEIR OWN MINE.</li>
     </ul>`);
@@ -312,6 +397,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   const KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ' ': 'up',
     ArrowDown: 'down', s: 'down', S: 'down', f: 'mine', F: 'mine', e: 'talk', E: 'talk', Enter: 'talk' };
   const onKey = (down) => (e) => {
+    if (racing) return;
     if (!overlay.classList.contains('hidden')) { if (down && e.key === 'Escape') closeOverlay(); return; }
     const k = KEYMAP[e.key];
     if (!k) return;
@@ -350,6 +436,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     { k: 'skins', x: SKIN_TRADER, name: 'SKIN TRADER', open: () => skinTrader() },
     { k: 'armor', x: ARMOR_TRADER, name: 'ARMOR TRADER', open: () => armorTrader() },
     { k: 'anvil', x: ANVIL, name: 'PICKAXE ANVIL', open: () => anvil() },
+    { k: 'dock', x: DOCK, name: 'ACACIA DOCK · BOAT RACE', open: () => dock() },
   ];
   const spotAt = (wx, wy) => SPOTS.find((s) => Math.abs(wx - (s.x * T + 8)) < 14 && wy > GROUND * T - 36 && wy < GROUND * T + 2);
   const nearSpot = () => (me.y <= GROUND * T + 1 && me.y > GROUND * T - 40 ? SPOTS.find((s) => Math.abs(me.x - (s.x * T + 8)) < 1.6 * T) : null);
@@ -501,6 +588,14 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     }
   };
   const anvilArt = (x) => { const X = x * T, Y = GROUND * T; r(X + 1, Y - 12, 14, 4, '#3a3a40'); r(X + 4, Y - 8, 8, 4, '#2a2a2e'); r(X + 2, Y - 4, 12, 4, '#3a3a40'); r(X + 2, Y - 12, 10, 1, '#6a6a70'); };
+  const dockArt = (t) => {
+    const Y = GROUND * T, X = 262;
+    r(X, Y, 42, 6, '#2f7fc4'); r(X + ((t * 8) % 30), Y + 1, 8, 1, '#7cc4ff'); r(X + ((t * 8 + 15) % 30), Y + 3, 6, 1, '#7cc4ff');  // water
+    r(X - 4, Y - 3, 16, 3, '#8a5a32'); r(X - 2, Y, 2, 6, '#6b4529'); r(X + 8, Y, 2, 6, '#6b4529');                          // dock planks
+    const bob = Math.sin(t * 2) > 0 ? 0 : 1;
+    r(X + 15, Y - 4 + bob, 24, 3, '#c2602c'); r(X + 17, Y - 1 + bob, 20, 2, '#9e4a20'); r(X + 13, Y - 6 + bob, 3, 3, '#c2602c'); r(X + 38, Y - 6 + bob, 3, 3, '#c2602c'); // boat
+    r(X + 15, Y - 4 + bob, 24, 1, '#e08a4e'); r(X + 22, Y - 9 + bob, 1, 6, '#8a6a4a'); r(X + 21, Y - 10 + bob, 3, 2, '#d9a066');   // shine + paddle
+  };
   const sign = (x, text) => { const X = x * T, Y = GROUND * T; r(X + 7, Y - 18, 2, 18, '#6b4529'); r(X - 4, Y - 26, 24, 10, '#8d623d'); painter.text(text, X + 8, Y - 18, 6, '#fff3c2'); };
   const drawMiner = (x, y, skin, f, moving, t, armor, swing) => {
     painter.time = t; painter.armor = armor || 0; painter.cape = false;
@@ -525,7 +620,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     const cw = cv.clientWidth, ch = cv.clientHeight;
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     zoom = Math.max(2, Math.round(Math.min(ch / (12.5 * T), cw / (14 * T))));   // whole numbers keep the tiles seamless
-    if (overlay.classList.contains('hidden') && st) step(dt);
+    if (overlay.classList.contains('hidden') && st && !racing) step(dt);
     const vw = cv.width / zoom, vh = cv.height / zoom;
     camX = Math.max(0, Math.min(W * T - vw, me.x - vw / 2));
     camY = Math.max(0, Math.min(H * T - vh, me.y - 16 - vh / 2));
@@ -544,6 +639,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     house(2, 64, 50, '#b48a5a', '#8a3a2a'); tree(7); house(13, 48, 44, '#c9a46a', '#3a5a8a'); tree(19); house(29, 56, 48, '#a87a4a', '#5a7a3a'); tree(34);
     npc(SKIN_TRADER, 'skins', t); npc(ARMOR_TRADER, 'armor', t); anvilArt(ANVIL);
     sign(VILLAGE_END, 'MINE ▼');
+    dockArt(t); sign(16, 'RACE');
     // tiles in view
     const x0 = Math.max(0, Math.floor(camX / T)), x1 = Math.min(W - 1, Math.ceil((camX + vw) / T));
     const y0 = Math.max(0, Math.floor(camY / T)), y1 = Math.min(H - 1, Math.ceil((camY + vh) / T));
@@ -588,7 +684,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life * 2); painter.text(`${f.text} GEM${f.text === '+1' ? '' : 'S'}`, (f.x - camX) * zoom, (f.y - camY) * zoom, fs, f.c, true); ctx.globalAlpha = 1; }
     if (depth > 0.5) painter.text(`DEPTH ${Math.floor(depth)}`, 12, cv.height - 14, fs, '#ffffff', true, 'left');
     // talk prompt
-    const s = st && overlay.classList.contains('hidden') ? nearSpot() : null;
+    const s = st && !racing && overlay.classList.contains('hidden') ? nearSpot() : null;
     promptEl.classList.toggle('hidden', !s);
     if (s) promptEl.textContent = `PRESS E OR TAP · ${s.name}`;
     drawPreviews(t);
@@ -607,6 +703,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       if (o) Object.assign(o, p, { at: Date.now() });
       else others.set(p.id, { ...p, dx: p.x, dy: p.y, at: Date.now() });
     });
+    chan.on('broadcast', { event: 'race' }, ({ payload: p }) => { if (lobby) lobby.onMsg(p); if (raceListener) raceListener(p); });
     chan.on('presence', { event: 'leave' }, ({ key }) => others.delete(key));
     chan.on('presence', { event: 'sync' }, () => { root.querySelector('.bm-online').textContent = String(Math.max(1, Object.keys(chan.presenceState()).length)); });
     chan.subscribe((status) => { if (status === 'SUBSCRIBED') chan.track({ name: profile.display_name, skin: st.skin }); });
@@ -644,6 +741,8 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
 
   return () => {
     alive = false;
+    leaveLobby();
+    if (race) race.cleanup();
     window.removeEventListener('keydown', kd);
     window.removeEventListener('keyup', ku);
     window.removeEventListener('blur', blur);
