@@ -14,7 +14,7 @@ import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
 import { dynastyScreen } from './dynasty.js';
-import { sound, soundButton } from './sound.js';
+import { sound, soundButton, songChip } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
@@ -482,6 +482,7 @@ async function menuScreen() {
       onNotice: (m) => onChatNotice(m, chat),
     });
   }
+  app.querySelector('.menu .topline').appendChild(songChip());
   app.querySelector('.menu .topline').appendChild(soundButton('btn small ghost fs-menu'));
   app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
   const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
@@ -1123,6 +1124,7 @@ function settingsScreen() {
           <p class="small">SOUND</p>
           <label class="snd-row"><input type="checkbox" name="snd-on" ${sound.prefs.on ? 'checked' : ''}> SOUND ON</label>
           <label class="snd-row">MUSIC <input type="range" name="snd-music" min="0" max="100" value="${Math.round(sound.prefs.music * 100)}"></label>
+          <label class="snd-row">MENU SONG <select name="snd-song"><option value="shuffle">SHUFFLE ALL 10</option>${sound.songs.map((s) => `<option value="${s.id}" ${sound.prefs.song === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>
           <label class="snd-row">EFFECTS + CROWD <input type="range" name="snd-sfx" min="0" max="100" value="${Math.round(sound.prefs.sfx * 100)}"></label>
         </div>
         <div class="snd-set">
@@ -1137,6 +1139,7 @@ function settingsScreen() {
   app.querySelector('[name=snd-on]').onchange = (e) => sound.set({ on: e.target.checked });
   app.querySelector('[name=menu-fx]').onchange = (e) => setMenuFx(e.target.checked);
   app.querySelector('[name=snd-music]').oninput = (e) => sound.set({ music: e.target.value / 100 });
+  app.querySelector('[name=snd-song]').onchange = (e) => sound.set({ song: e.target.value });
   app.querySelector('[name=snd-sfx]').oninput = (e) => sound.set({ sfx: e.target.value / 100 });
   app.querySelector('[name=snd-sfx]').onchange = () => sound.click();
   app.querySelector('.save').onclick = async () => {

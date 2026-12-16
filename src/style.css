@@ -1283,3 +1283,10 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .potp-tag { font-style: normal; font-size: 6px; margin-left: 4px; padding: 1px 3px; border: 1px solid currentColor; vertical-align: middle; white-space: nowrap; }
 .potp-tag.t-day { color: #4fc3f7; } .potp-tag.t-week { color: #b388ff; } .potp-tag.t-month { color: #ffd54a; }
 @media (max-width: 480px) { .potp-grid { grid-template-columns: 1fr; } }
+/* menu music: ♪ song name + skip */
+.song-chip { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; background: rgba(0,0,0,0.7); border: 2px solid #3a3a3a; padding: 3px 4px 3px 8px; font-size: 7px; color: #9ee6ff; max-width: 46vw; }
+.song-chip .song-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-chip .song-skip { background: none; border: 0; color: #fff; font: inherit; font-size: 10px; cursor: pointer; padding: 0 2px; }
+.song-chip .song-skip:hover { color: var(--hi, #ffd54a); }
+.song-chip.off { opacity: 0.45; }
+.menu .topline .song-chip + .fs-menu { margin-left: 0; }

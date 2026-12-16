@@ -1,9 +1,13 @@
 // Sound: every sound and the music are made in code with the Web Audio API (no audio files).
 // Browsers only allow sound after the first click or key press, so everything waits for that.
-//   sound.music('menu' | null)   menu theme on/off
+//   sound.music('menu' | null)   menu playlist on/off (10 songs, src/music.js)
+//   sound.song() / skip() / songs   now playing, skip to the next song, the list (Settings favorite)
+//   songChip()                   menu chip: song name + skip button
 //   sound.click()                menu button click
 //   gameSounds()                 { update(snap, me), stop() }: turns game snapshots into sounds + crowd
 //   soundButton()                speaker button that mutes / unmutes everything
+
+import { SONGS } from './music.js';
 
 const KEY = 'sbr_audio';
 const prefs = (() => {
@@ -96,42 +100,140 @@ function noise(t, dur, vol, { type = 'lowpass', f = 1000, f1 = null, q = 0.7, bu
 }
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-// ---------------------------------------------------------------- music (original 8-bit theme)
-// 8 bars, C - Am - F - G twice. Lead in 8th notes (0 = rest), bass and drums from the chord roots.
-const LEAD = [
-  72, 76, 79, 76, 84, 0, 79, 76,
-  81, 0, 79, 76, 72, 76, 81, 0,
-  77, 81, 84, 81, 79, 77, 76, 74,
-  79, 0, 74, 79, 83, 0, 79, 0,
-  84, 83, 84, 79, 76, 79, 84, 0,
-  81, 79, 76, 72, 69, 72, 76, 0,
-  77, 0, 81, 0, 84, 86, 84, 81,
-  79, 83, 86, 83, 79, 0, 0, 0,
-];
-const ROOTS = [48, 45, 41, 43, 48, 45, 41, 43];
-const BPM = 132;
-let seq = null;
+// ---------------------------------------------------------------- music: the menu playlist (src/music.js)
+// 10 original songs. Shuffle plays them all in a random order (a new order each round), one after the other;
+// a favorite (Settings) loops one song. The ⏭ chip on the menu skips. Coming back from a game starts the next song.
+const NOTE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+function parseLead(str) {
+  return str.replace(/\|/g, ' ').trim().split(/\s+/).map((t) => {
+    if (t === '.') return 0;
+    if (t === '-') return -1;
+    const m = /^([a-g])(#|b)?(\d)$/.exec(t);
+    return m ? 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) : 0;
+  });
+}
+const QUAL = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], dim: [0, 3, 6] };
+function parseChord(s) {
+  const m = /^([A-G])(#|b)?(.*)$/.exec(s);
+  const pc = (NOTE[m[1].toLowerCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+  return { pc, iv: QUAL[m[3]] || QUAL[''] };
+}
+const compiled = SONGS.map((s) => ({
+  ...s,
+  secs: Object.fromEntries(Object.entries(s.sections).map(([k, v]) => {
+    const chords = v.chords.map(parseChord), lead = parseLead(v.lead);
+    while (lead.length < chords.length * 8) lead.push(0);
+    return [k, { chords, lead }];
+  })),
+}));
+
+let seq = null;            // setInterval id while a song is playing
+let leadBus, echoSend, echoDelay;
+let order = [], orderAt = -1, curSong = null, played = false;
+const songListeners = new Set();
+const notifySong = () => songListeners.forEach((f) => f());
+function nextIndex() {
+  const fav = compiled.findIndex((s) => s.id === prefs.song);
+  if (fav >= 0) return fav;
+  if (++orderAt >= order.length) {
+    const last = order[order.length - 1];
+    order = compiled.map((_, i) => i).sort(() => Math.random() - 0.5);
+    if (order.length > 1 && order[0] === last) order.push(order.shift()); // no repeat across rounds
+    orderAt = 0;
+  }
+  return order[orderAt];
+}
+function pickSong() { curSong = compiled[nextIndex()]; notifySong(); }
+curSong = compiled[nextIndex()]; // shown on the menu before sound is allowed
+
+function leadNote(song, n, t, dur) {
+  const v = song.vol || 0.07;
+  switch (song.lead) {
+    case 'bell':
+      tone('sine', midi(n), null, t, Math.max(dur, 0.6), v * 1.3, leadBus, 0.003);
+      tone('sine', midi(n) * 2, null, t, 0.25, v * 0.45, leadBus, 0.002);
+      break;
+    case 'sine': tone('sine', midi(n), null, t, dur * 0.95, v * 1.2, leadBus, 0.02); tone('triangle', midi(n), null, t, dur * 0.6, v * 0.5, leadBus, 0.01); break;
+    case 'triangle': tone('triangle', midi(n), null, t, dur * 0.9, v * 1.6, leadBus, 0.006); break;
+    default:
+      tone(song.lead === 'square' ? 'square' : song.lead, midi(n), null, t, dur * 0.85, v, leadBus, 0.005);
+      if (song.chorus) tone(song.lead === 'square' ? 'square' : song.lead, midi(n) * 1.004, null, t, dur * 0.6, v * 0.35, leadBus, 0.005);
+  }
+}
+function holdLen(arr, i, end) { let n = 1; while (i + n < end && arr[i + n] === -1) n++; return n; }
 
 function startMusic(name) {
   stopMusic();
   if (!ac || name !== 'menu') return;
-  const eighth = 60 / BPM / 2;
-  let step = 0, next = ac.currentTime + 0.08;
+  if (!leadBus) {
+    leadBus = ac.createGain(); leadBus.connect(musicBus);
+    echoSend = ac.createGain(); echoDelay = ac.createDelay(1.5);
+    const fb = ac.createGain(); fb.gain.value = 0.35;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+    leadBus.connect(echoSend).connect(echoDelay).connect(lp).connect(musicBus);
+    lp.connect(fb).connect(echoDelay);
+  }
+  if (played) pickSong(); // a song that was cut off (game, skip) gives way to the next one
+  played = true;
+  let song = curSong, sec = 0, step = 0, songStart = ac.currentTime + 0.1, next = songStart, gapUntil = 0;
+  const setup = () => {
+    const six = 60 / song.bpm / 4;
+    echoSend.gain.setValueAtTime(song.echo || 0, ac.currentTime);
+    echoDelay.delayTime.setValueAtTime(six * 3, ac.currentTime);
+  };
+  setup();
   const tick = () => {
     if (!ac) return;
-    while (next < ac.currentTime + 0.2) {
-      const bar = Math.floor(step / 8) % 8, i = step % 64;
-      const n = LEAD[i];
-      if (n) {
-        tone('square', midi(n), null, next, eighth * 0.85, 0.07, musicBus, 0.005);
-        tone('square', midi(n) * 1.004, null, next, eighth * 0.6, 0.025, musicBus, 0.005); // slight chorus
+    const horizon = ac.currentTime + 0.2;
+    while (next < horizon) {
+      if (gapUntil) { // between songs
+        if (next < gapUntil) { next = gapUntil; continue; }
+        gapUntil = 0; pickSong(); song = curSong; sec = 0; step = 0; songStart = next; setup();
       }
-      const r = ROOTS[bar], b = [r, r + 12, r + 7, r + 12][step % 4];
-      tone('triangle', midi(b), null, next, eighth * 0.9, 0.16, musicBus, 0.004);
-      if (step % 4 === 0) { tone('sine', 140, 45, next, 0.12, 0.3, musicBus); }                       // kick
-      if (step % 4 === 2) noise(next, 0.09, 0.08, { type: 'highpass', f: 1800, bus: musicBus });        // snare
-      noise(next, 0.025, 0.025, { type: 'highpass', f: 7000, bus: musicBus });                          // hat
-      step++; next += eighth;
+      const six = 60 / song.bpm / 4;
+      const S = song.secs[song.order[sec]];
+      const bars = S.chords.length;
+      const bar = Math.floor(step / 16), pos = step % 16;
+      const ch = S.chords[bar];
+      const sw = song.swing || 0;
+      const t = next + (pos % 4 === 2 ? sw * six * 2 : pos % 2 ? sw * six : 0);
+      // lead (8th notes)
+      if (pos % 2 === 0) {
+        const k = step / 2, n = S.lead[k];
+        if (n > 0) leadNote(song, n, t, holdLen(S.lead, k, bars * 8) * six * 2);
+      }
+      // bass
+      const bc = song.bass[pos];
+      if (bc && bc !== '.' && bc !== '-') {
+        const root = 36 + ch.pc - (ch.pc > 7 ? 12 : 0);
+        const off = { r: 0, o: 12, 3: ch.iv[1], 5: ch.iv[2], 7: ch.iv[3] || 10, 6: 9 }[bc] || 0;
+        let len = 1; while (pos + len < 16 && song.bass[pos + len] === '-') len++;
+        tone('triangle', midi(root + off), null, t, len * six * 0.9, 0.16, musicBus, 0.004);
+      }
+      // arpeggio
+      if (song.arp && song.arp[pos] !== '.') {
+        const i = +song.arp[pos], iv = ch.iv;
+        const n = 60 + ch.pc + iv[i % iv.length] + 12 * Math.floor(i / iv.length);
+        tone('p12', midi(n + (n < 64 ? 12 : 0)), null, t, six * 0.8, 0.025, musicBus, 0.003);
+      }
+      // pad: soft chord at the start of each bar
+      if (song.pad && pos === 0) {
+        for (const iv of ch.iv.slice(0, 3)) tone('triangle', midi(60 + ch.pc + iv - (ch.pc > 6 ? 12 : 0)), null, t, six * 15, 0.03, musicBus, 0.15);
+      }
+      // drums
+      const d = song.drums, hit = (p) => (p[pos] === 'x' ? 1 : p[pos] === 'o' ? 0.45 : 0);
+      let h;
+      if ((h = hit(d.k))) tone('sine', 140, 45, t, 0.12, 0.3 * h, musicBus);
+      if ((h = hit(d.s))) noise(t, 0.09, 0.08 * h, { type: 'highpass', f: 1800, bus: musicBus });
+      if ((h = hit(d.h))) noise(t, 0.025, 0.025 * h, { type: 'highpass', f: 7000, bus: musicBus });
+      step++; next += six;
+      if (step >= bars * 16) { // end of a section
+        step = 0; sec = (sec + 1) % song.order.length;
+        if (next - songStart >= (song.len || 80) && sec === 0) {
+          tone('triangle', midi(48 + ch.pc), null, next, 1.2, 0.14, musicBus, 0.004); // final note
+          gapUntil = next + 2.2;
+        }
+      }
     }
   };
   tick();
@@ -307,7 +409,19 @@ const sfx = {
 // ---------------------------------------------------------------- public API
 export const sound = {
   get prefs() { return { ...prefs }; },
-  set(p) { Object.assign(prefs, p); savePrefs(); applyPrefs(); listeners.forEach((f) => f()); if (prefs.on && wantMusic && ac && ac.state === 'running' && !seq) startMusic(wantMusic); },
+  set(p) {
+    const favChanged = 'song' in p && p.song !== prefs.song;
+    Object.assign(prefs, p); savePrefs(); applyPrefs(); listeners.forEach((f) => f());
+    if (favChanged) { orderAt = order.length; sound.skip(); return; } // start the favorite (or a shuffle) now
+    if (prefs.on && wantMusic && ac && ac.state === 'running' && !seq) startMusic(wantMusic);
+  },
+  songs: SONGS.map(({ id, name }) => ({ id, name })),
+  song() { return curSong ? { id: curSong.id, name: curSong.name } : null; },
+  onSong(f) { songListeners.add(f); return () => songListeners.delete(f); },
+  skip() {
+    if (wantMusic && ac && ac.state === 'running') { played = true; startMusic(wantMusic); }
+    else { pickSong(); played = false; }
+  },
   toggle() { sound.set({ on: !prefs.on }); },
   music(name) {
     if (wantMusic === name) return;
@@ -369,6 +483,25 @@ export function gameSounds() {
     },
     stop() { crowdStop(); prev = null; },
   };
+}
+
+// Menu chip: ♪ SONG NAME + ⏭ skip
+export function songChip() {
+  const el = document.createElement('div');
+  el.className = 'song-chip';
+  el.innerHTML = '<span class="song-name" title="Now playing"></span><button type="button" class="song-skip" title="Next song" aria-label="Next song">⏭</button>';
+  const name = el.querySelector('.song-name');
+  const paint = () => {
+    if (!el.isConnected && el.dataset.mounted) { songListeners.delete(paint); listeners.delete(paint); return; }
+    el.dataset.mounted = '1';
+    const s = sound.song();
+    name.textContent = s ? '♪ ' + s.name : '';
+    el.classList.toggle('off', !prefs.on || prefs.music <= 0);
+  };
+  paint();
+  songListeners.add(paint); listeners.add(paint);
+  el.querySelector('.song-skip').addEventListener('click', (e) => { e.stopPropagation(); unlock(); sound.skip(); });
+  return el;
 }
 
 // Speaker button (next to the fullscreen button)
