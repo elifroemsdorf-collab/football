@@ -2705,3 +2705,58 @@ revoke execute on function public._replay_prune(uuid) from public, anon, authent
 grant execute on function public.save_replay(uuid, text, text, text, int, int, boolean, int, text) to authenticated;
 grant execute on function public.admin_replays(text) to authenticated;
 grant execute on function public.admin_replay(bigint) to authenticated;
+
+-- ============================================================
+-- PLAYER OF THE DAY / WEEK / MONTH (game clock). Counts finished online games (ranked + duels) and
+-- Hard games vs the computer (not Dynasty). Score = record (win +30, tie +10, loss -10)
+-- + points scored + point difference. Needs 2 games for a day, 5 for a week, 15 for a month.
+-- The winner is the best player of the last FINISHED day/week (Mon-Sun)/month; "leader" = so far this one.
+-- ============================================================
+create index if not exists matches_finished_at on public.matches (finished_at);
+create index if not exists ai_games_finished_at on public.ai_games (finished_at);
+create or replace function public._potp_top(t0 timestamptz, t1 timestamptz, need int) returns json
+language sql stable security definer set search_path = public as $$
+  with g as (
+    select p1 as uid, (winner = p1)::int as w, (winner is not null and winner <> p1)::int as l, (winner is null)::int as t,
+           p1_score as pts, p1_score - p2_score as diff
+      from matches where status = 'finished' and finished_at >= t0 and finished_at < t1
+    union all
+    select p2, (winner = p2)::int, (winner is not null and winner <> p2)::int, (winner is null)::int,
+           p2_score, p2_score - p1_score
+      from matches where status = 'finished' and finished_at >= t0 and finished_at < t1
+    union all
+    select user_id, (result = 'win')::int, (result = 'loss')::int, (result = 'tie')::int,
+           coalesce(my_score, 0), coalesce(my_score, 0) - coalesce(ai_score, 0)
+      from ai_games where level = 'hard' and stage is null and status = 'finished' and result in ('win', 'loss', 'tie')
+       and finished_at >= t0 and finished_at < t1
+  ), s as (
+    select uid, count(*)::int as games, sum(w)::int as w, sum(l)::int as l, sum(t)::int as t, sum(pts)::int as pts, sum(diff)::int as diff,
+           (30 * sum(w) + 10 * sum(t) - 10 * sum(l) + sum(pts) + sum(diff))::int as score
+      from g group by uid having count(*) >= need
+  )
+  select json_build_object('id', p.id, 'name', p.display_name, 'username', p.username, 'color', p.jersey_color,
+           'games', s.games, 'w', s.w, 'l', s.l, 't', s.t, 'pts', s.pts, 'diff', s.diff, 'score', s.score)
+    from s join profiles p on p.id = s.uid
+   where not _is_banned(p.id)
+   order by s.score desc, s.w desc, s.diff desc, p.created_at asc
+   limit 1
+$$;
+revoke execute on function public._potp_top(timestamptz, timestamptz, int) from public, anon, authenticated;
+
+create or replace function public.players_of_the_period() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  tz text := _game_tz();
+  loc timestamp := now() at time zone tz;
+  d0 timestamp := date_trunc('day', loc);
+  w0 timestamp := date_trunc('week', loc);     -- Monday
+  m0 timestamp := date_trunc('month', loc);
+  fut timestamptz := now() + interval '1 day';
+begin
+  return json_build_object(
+    'day',   json_build_object('winner', _potp_top((d0 - interval '1 day') at time zone tz, d0 at time zone tz, 2), 'leader', _potp_top(d0 at time zone tz, fut, 2)),
+    'week',  json_build_object('winner', _potp_top((w0 - interval '7 days') at time zone tz, w0 at time zone tz, 5), 'leader', _potp_top(w0 at time zone tz, fut, 5)),
+    'month', json_build_object('winner', _potp_top((m0 - interval '1 month') at time zone tz, m0 at time zone tz, 15), 'leader', _potp_top(m0 at time zone tz, fut, 15)));
+end $$;
+revoke execute on function public.players_of_the_period() from public;
+grant execute on function public.players_of_the_period() to anon, authenticated;

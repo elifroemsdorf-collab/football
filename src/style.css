@@ -1269,3 +1269,17 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 @media (max-height: 500px) { .br-pad { height: 64px; } .br-pads { bottom: 26px; } }
 @media (hover: hover) and (pointer: fine) { .br-pad { height: 52px; width: 170px; opacity: .8; } }
 .br-dock-h { padding: 0 30px; }
+/* players of the day / week / month */
+.potp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.potp-card { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; border: 2px solid var(--acc, #ffd54a); padding: 8px 4px; background: rgba(255,255,255,0.03); min-width: 0; }
+.potp-card.t-day { --acc: #4fc3f7; } .potp-card.t-week { --acc: #b388ff; } .potp-card.t-month { --acc: #ffd54a; }
+.potp-label { font-size: 7px; color: var(--acc); letter-spacing: 1px; }
+.potp-name { font-size: 9px; display: flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.potp-name.me { color: #ffd54a; }
+.potp-name .swatch { width: 8px; height: 8px; flex: none; }
+.potp-stats, .potp-lead, .potp-none { font-size: 7px; }
+.potp-score { font-size: 7px; color: var(--acc); }
+.potp-how { grid-column: 1 / -1; text-align: center; margin: 4px 0 0; }
+.potp-tag { font-style: normal; font-size: 6px; margin-left: 4px; padding: 1px 3px; border: 1px solid currentColor; vertical-align: middle; white-space: nowrap; }
+.potp-tag.t-day { color: #4fc3f7; } .potp-tag.t-week { color: #b388ff; } .potp-tag.t-month { color: #ffd54a; }
+@media (max-width: 480px) { .potp-grid { grid-template-columns: 1fr; } }

@@ -444,6 +444,7 @@ async function menuScreen() {
       </div>
       ${configured ? passPanelHtml(profile) : ''}
       ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
+      ${configured ? '<section class="leaderboard potp"><h3>★ PLAYERS OF THE DAY · WEEK · MONTH</h3><div class="potp-grid"><p class="dim small">LOADING...</p></div></section>' : ''}
     </div>`, 'black');
   // The sideline wears your look, including leaderboard skins (re-drawn if your spot changed)
   let stopStadium = () => {}, shownMedal = -1;
@@ -545,7 +546,7 @@ async function menuScreen() {
   if (admin) admin.onclick = () => go('/admin');
   const lo = app.querySelector('[data-go=logout]');
   if (lo) lo.onclick = logOut;
-  if (configured) renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); });
+  if (configured) loadPotp().then(() => { renderPotp(app.querySelector('.potp-grid')); renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); }); });
   if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.innerHTML = `ADMIN <i class="flag-count">${data}</i>`; }, () => {});
 }
 
@@ -571,7 +572,7 @@ function onlineRows(list, { compact = false } = {}) {
     return `<button type="button" class="op ${me ? 'me' : ''} ${watch ? 'can-watch' : ''}" data-u="${esc(p.username)}" data-id="${esc(p.id)}" ${me || (busy && !watch) ? 'disabled' : ''}
         title="${me ? 'You' : busy ? `${watch ? 'Watch' : 'In'} a game${gm ? ` (${gm.toLowerCase()}${p.bot ? ' vs a bot' : ''})` : ''}` : 'Challenge ' + esc(p.username)}">
       <i class="online-dot ${busy ? 'busy' : ''}"></i>
-      <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}</span>
+      <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}${potpTags(p.id)}</span>
       <span class="op-tag">${me ? 'YOU' : busy ? `${watch ? '👁 WATCH' : 'IN GAME'}${gm ? `<span class="op-mode m-${statusMode(p)}">${gm}</span>` : ''}` : '⚔ CHALLENGE'}</span>
     </button>`;
   }).join('');
@@ -1051,6 +1052,40 @@ function teamOf(p, medal) {
   return { id: p.id, name: p.display_name || 'PLAYER', color: look.color, helmet: look.helmet, rank: p.rank, medal, ball: ballSkinOf(p), cape: capeOf(p) || 0, armor: armorOf(p), crown: look.crown, emotes: emotesOf(p) };
 }
 
+// ------------------------------------------------------------------ players of the day / week / month
+// players_of_the_period() in schema.sql: last finished day/week/month winners + who leads the current one.
+// Winners wear a ★ DAY / ★ WEEK / ★ MONTH tag next to their name (leaderboard, online list).
+let potp = null, potpAt = 0;
+async function loadPotp() {
+  if (!configured || Date.now() - potpAt < 60000) return potp;
+  const { data, error } = await sb.rpc('players_of_the_period');
+  if (!error) { potp = data; potpAt = Date.now(); }
+  return potp;
+}
+const POTP_KINDS = [['day', 'DAY', 'TODAY', 2], ['week', 'WEEK', 'THIS WEEK', 5], ['month', 'MONTH', 'THIS MONTH', 15]];
+function potpTags(id) {
+  if (!potp || !id) return '';
+  return POTP_KINDS.filter(([k]) => potp[k] && potp[k].winner && potp[k].winner.id === id)
+    .map(([k, label]) => `<i class="potp-tag t-${k}" title="Player of the ${label.toLowerCase()}">★ ${label}</i>`).join('');
+}
+function renderPotp(box) {
+  if (!box) return;
+  if (!potp) { box.innerHTML = '<p class="dim small">RE-RUN supabase/schema.sql TO SEE THE PLAYERS OF THE DAY, WEEK AND MONTH</p>'; return; }
+  const rec = (p) => `${p.w}-${p.l}${p.t ? '-' + p.t : ''}`;
+  const diff = (n) => (n > 0 ? '+' + n : String(n));
+  box.innerHTML = POTP_KINDS.map(([k, label, now, need]) => {
+    const { winner: w, leader: l } = potp[k] || {};
+    return `<div class="potp-card t-${k}">
+      <span class="potp-label">PLAYER OF THE ${label}</span>
+      ${w ? `<span class="potp-name ${w.id === profile.id ? 'me' : ''}"><i class="swatch" style="background:${JERSEY_COLORS[w.color] || '#888'}"></i>${esc(w.name)}</span>
+        <span class="potp-stats">${rec(w)} · ${w.pts} PTS · ${diff(w.diff)}</span>
+        <span class="potp-score">${w.score} PTS SCORE</span>`
+        : `<span class="potp-none dim">NOBODY YET</span><span class="potp-stats dim">NEEDS ${need}+ GAMES</span>`}
+      <span class="potp-lead dim">${now}: ${l ? `${esc(l.name)} (${l.score})` : '-'}</span>
+    </div>`;
+  }).join('') + '<p class="potp-how dim tiny">ONLINE GAMES + HARD VS CPU · WIN +30, TIE +10, LOSS -10, + POINTS SCORED + POINT DIFFERENCE</p>';
+}
+
 async function renderLeaderboard(list) {
   if (!list) return;
   try {
@@ -1063,7 +1098,7 @@ async function renderLeaderboard(list) {
     list.innerHTML = rows.map((p, i) => `
       <li class="${medal[i] || ''} ${p.id === profile.id ? 'me' : ''}">
         <span class="pos">${i + 1}</span>
-        <span class="nm">${esc(p.display_name)}</span>
+        <span class="nm">${esc(p.display_name)}${potpTags(p.id)}</span>
         <span class="rk">${formatRank(p.rank)}</span>
       </li>`).join('');
   } catch (e) {

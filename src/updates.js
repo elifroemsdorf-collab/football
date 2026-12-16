@@ -4,6 +4,16 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'players-of-period',
+    title: 'NEW: PLAYER OF THE DAY, WEEK AND MONTH',
+    items: [
+      'THE MAIN MENU NOW SHOWS THE PLAYER OF THE DAY, THE PLAYER OF THE WEEK AND THE PLAYER OF THE MONTH, UNDER THE GLOBAL TOP 10.',
+      'YOUR SCORE: +30 FOR A WIN, +10 FOR A TIE, -10 FOR A LOSS, PLUS EVERY POINT YOU SCORE, PLUS YOUR POINT DIFFERENCE.',
+      'ONLY ONLINE GAMES AND HARD GAMES VS THE COMPUTER COUNT. YOU NEED 2 GAMES FOR THE DAY, 5 FOR THE WEEK AND 15 FOR THE MONTH.',
+      'WINNERS GET A ★ DAY, ★ WEEK OR ★ MONTH TAG NEXT TO THEIR NAME. EACH CARD ALSO SHOWS WHO IS LEADING RIGHT NOW.',
+    ],
+  },
+  {
     id: 'spectate',
     title: 'NEW: WATCH OTHER PLAYERS',
     items: [
