@@ -11,6 +11,7 @@ import { supabaseUrl, supabaseKey } from '../supabase.js';
 import { fullscreenButton } from '../fullscreen.js';
 import { gameSounds, soundButton } from '../sound.js';
 import { mountTouchControls, isTouchDevice } from './touch.js';
+import { createRecorder } from './replay.js';
 
 const SEND_MS = 70;      // host → guest state rate (~14/s)
 const HEARTBEAT_MS = 5000;
@@ -172,6 +173,23 @@ export function startMatch(root, opts) {
   if (isHost) {
     game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown, chaos, ratings: opts.ratings || null });
     snap = game.snapshot();
+  }
+  // Replay for the admin: the host records every game (not the tutorial) and uploads it at the end,
+  // or when leaving after 20+ seconds. Watched in ADMIN > REPLAYS.
+  const recorder = isHost && sb && !opts.tutorial ? createRecorder() : null;
+  let replaySaved = false;
+  function saveReplay(fin) {
+    if (!recorder || replaySaved || !snap || !snap.s) return;
+    replaySaved = true;
+    recorder.add(snap, performance.now() + 1000); // the final score
+    recorder.stop();
+    const secs = recorder.secs();
+    if (secs < 20) return;
+    const sA = snap.s.A, sB = snap.s.B;
+    recorder.pack()
+      .then((d) => sb.rpc('save_replay', { mid: online ? matchId : null, opp_name: online ? null : opp.name,
+        k: online ? null : opts.dynasty ? 'dynasty' : 'ai_' + level, md: gameMode, sa: sA, sb: sB, fin, secs, d }))
+      .then(() => {}, () => {});
   }
 
   let alive = true;
@@ -588,6 +606,7 @@ export function startMatch(root, opts) {
   async function endGame(s) {
     if (finalizing || ended) return;
     finalizing = true;
+    saveReplay(true);
     // Badges: what you did this game (the scores are from your side)
     if (opts.onStats) {
       const them = mySide === 'A' ? 'B' : 'A';
@@ -718,6 +737,7 @@ export function startMatch(root, opts) {
         guestIn.intents.length = 0;
       }
       snap = game.snapshot();
+      if (recorder) recorder.add(snap, now);
       reportScore();
       if (watchName && channel && now - specSeen < 5000 && now - lastSend > SEND_MS) { lastSend = now; send('s', snap); }
       if (online && now - lastSend > SEND_MS) {
@@ -783,6 +803,7 @@ export function startMatch(root, opts) {
 
   function cleanup() {
     if (!alive) return;
+    saveReplay(false);
     sounds.stop();
     if (watchName && !ended) send('quit', 1); // the admin's view says the player left
     abandon(); // leaving mid-game by any route (back button, accepting another screen) = quit

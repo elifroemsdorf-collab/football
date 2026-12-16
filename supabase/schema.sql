@@ -2516,3 +2516,101 @@ grant execute on function public.bm_mine(text) to authenticated;
 grant execute on function public.bm_upgrade_pick() to authenticated;
 grant execute on function public.bm_buy(text) to authenticated;
 grant execute on function public.upgrade_armor() to authenticated;
+
+-- =====================================================================
+-- GAME REPLAYS (admin only): every game is recorded (online, vs the computer, Dynasty).
+-- The host's browser (or the player's, vs the computer) uploads the recording when the game ends
+-- (or when they leave after 30+ seconds). data = gzip'd JSON frames, base64 ('g:' prefix) or plain JSON ('j:').
+-- Kept: each player's 10 newest games, nothing older than 14 days. Only admins can list or watch them.
+-- =====================================================================
+create table if not exists public.replays (
+  id          bigserial primary key,
+  match_id    uuid,
+  p1          uuid not null references public.profiles(id) on delete cascade,  -- team A (host / the player vs the computer)
+  p2          uuid references public.profiles(id) on delete cascade,           -- team B (null = the computer)
+  p1_name     text not null,
+  p2_name     text not null,
+  kind        text not null,            -- 'ranked' | 'challenge' | 'showdown' | 'ai_easy'.. | 'dynasty'
+  mode        text not null default 'full',
+  score_a     int not null default 0,
+  score_b     int not null default 0,
+  finished    boolean not null default true,  -- false = someone left before the end
+  secs        int not null default 0,
+  data        text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists replays_p1_idx on public.replays (p1, created_at desc);
+create index if not exists replays_p2_idx on public.replays (p2, created_at desc);
+alter table public.replays enable row level security;
+-- no policies: only the functions below touch this table
+
+create or replace function public._replay_prune(uid uuid)
+returns void language sql security definer set search_path = public as $$
+  delete from replays where created_at < now() - interval '14 days';
+  -- a game goes once it's not in the 10 newest of either player
+  delete from replays r
+   where (r.p1 = uid or r.p2 = uid)
+     and r.id not in (select x.id from replays x where x.p1 = r.p1 or x.p2 = r.p1 order by x.created_at desc, x.id desc limit 10)
+     and (r.p2 is null or r.id not in (select x.id from replays x where x.p1 = r.p2 or x.p2 = r.p2 order by x.created_at desc, x.id desc limit 10));
+$$;
+
+-- Save a recording. Online games: only the host (p1 of the match) can save, once per match.
+-- Games vs the computer: saved as the caller's game. Max 3 MB, games under 20 seconds are skipped.
+create or replace function public.save_replay(mid uuid, opp_name text, k text, md text, sa int, sb int, fin boolean, secs int, d text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); m matches; rid bigint; nm text;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if d is null or length(d) > 3000000 or left(d, 2) not in ('g:', 'j:') then raise exception 'bad replay'; end if;
+  if coalesce(secs, 0) < 20 then return null; end if;
+  -- no more than 1 upload a minute per player
+  if exists (select 1 from replays where p1 = me and created_at > now() - interval '60 seconds') then return null; end if;
+  select display_name into nm from profiles where id = me;
+  if mid is not null then
+    select * into m from matches where id = mid;
+    if m.id is null or m.p1 <> me then raise exception 'not your game'; end if;
+    if exists (select 1 from replays where match_id = mid) then return null; end if;
+    insert into replays (match_id, p1, p2, p1_name, p2_name, kind, mode, score_a, score_b, finished, secs, data)
+      values (mid, m.p1, m.p2, coalesce(nm, '?'), coalesce((select display_name from profiles where id = m.p2), '?'),
+              m.kind, m.mode, greatest(0, sa), greatest(0, sb), coalesce(fin, false), secs, d)
+      returning id into rid;
+    perform _replay_prune(m.p2);
+  else
+    if k is null or k !~ '^(ai_(easy|medium|hard|insane)|dynasty)$' then raise exception 'bad kind'; end if;
+    insert into replays (p1, p1_name, p2_name, kind, mode, score_a, score_b, finished, secs, data)
+      values (me, coalesce(nm, '?'), left(coalesce(opp_name, 'CPU'), 30), k, coalesce(md, 'full'), greatest(0, sa), greatest(0, sb), coalesce(fin, false), secs, d)
+      returning id into rid;
+  end if;
+  perform _replay_prune(me);
+  return rid;
+end $$;
+
+-- Admin: a player's saved games (search by name), newest first, without the recording itself
+create or replace function public.admin_replays(q text)
+returns table (id bigint, created_at timestamptz, p1 uuid, p2 uuid, p1_name text, p2_name text, kind text, mode text,
+               score_a int, score_b int, finished boolean, secs int, kb int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return query
+    select r.id, r.created_at, r.p1, r.p2, r.p1_name, r.p2_name, r.kind, r.mode, r.score_a, r.score_b, r.finished, r.secs, (length(r.data) / 1024)::int
+      from replays r
+     where coalesce(q, '') = ''
+        or exists (select 1 from profiles p where (p.id = r.p1 or p.id = r.p2)
+                     and (p.username ilike '%' || q || '%' or p.display_name ilike '%' || q || '%'))
+     order by r.created_at desc
+     limit 60;
+end $$;
+
+-- Admin: one recording
+create or replace function public.admin_replay(rid bigint)
+returns text language plpgsql stable security definer set search_path = public as $$
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  return (select data from replays where id = rid);
+end $$;
+
+revoke execute on function public._replay_prune(uuid) from public, anon, authenticated;
+grant execute on function public.save_replay(uuid, text, text, text, int, int, boolean, int, text) to authenticated;
+grant execute on function public.admin_replays(text) to authenticated;
+grant execute on function public.admin_replay(bigint) to authenticated;

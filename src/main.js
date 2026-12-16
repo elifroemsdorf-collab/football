@@ -7,6 +7,7 @@ import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
+import { watchReplay, unpackReplay } from './game/replay.js';
 import { mountStadium } from './stadium.js';
 import { pxIcon, teamGlow, menuFxOn, setMenuFx } from './menu-fx.js';
 import { mountChat } from './chat.js';
@@ -124,7 +125,7 @@ function startMenuTour() {
     { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT, WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
     { sel: '.menu .xpass', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
     { sel: '.menu .leaderboard', title: 'GLOBAL TOP 10', text: 'THE HIGHEST RANKS IN THE GAME. #1 GETS A GOLD CROWN, #2 AN ALL-SILVER SKIN AND #3 AN ALL-BRONZE SKIN, FOR AS LONG AS THEY HOLD THE SPOT.' },
-    { sel: '.menu .chat', title: 'GLOBAL CHAT', text: "TALK TO EVERYONE. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU." },
+    { sel: '.menu .chat', title: 'GLOBAL CHAT', text: "TALK TO EVERYONE. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU.\nGAMES ARE RECORDED SO ADMINS CAN CHECK FOR CHEATING." },
     { sel: '.menu .fs-menu', title: 'FULLSCREEN', text: 'HIDES THE BROWSER BARS SO THE GAME FILLS YOUR SCREEN.' },
     { sel: '.menu .logout-btn', title: 'LOG OUT', text: 'SIGNS YOU OUT. YOUR RANK, GOLD AND ITEMS ARE SAVED TO YOUR ACCOUNT.' },
     { title: "YOU'RE ALL SET!", text: "THAT'S EVERYTHING. PRESS PLAY TO FIND A GAME, OR CHALLENGE A FRIEND. GOOD LUCK CLIMBING THE LEADERBOARD!" },
@@ -1971,6 +1972,7 @@ async function adminScreen(tab = 'players') {
       <button class="btn small ${tab === 'stats' ? 'alt' : 'ghost'}" data-tab="stats">STATS</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
+      <button class="btn small ${tab === 'replays' ? 'alt' : 'ghost'}" data-tab="replays">REPLAYS</button>
       <button class="btn small ${tab === 'flags' ? 'alt' : 'ghost'}" data-tab="flags">ALERTS</button>
       <button class="btn small ${tab === 'votes' ? 'alt' : 'ghost'}" data-tab="votes">VOTES</button>
     </div>
@@ -1984,6 +1986,7 @@ async function adminScreen(tab = 'players') {
   if (tab !== 'flags') sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && flagTab.isConnected) flagTab.innerHTML = `ALERTS <i class="flag-count">${data}</i>`; }, () => {});
   if (tab === 'players') return adminPlayers(body);
   if (tab === 'live') return adminLive(body);
+  if (tab === 'replays') return adminReplays(body);
   if (tab === 'stats') return adminStats(body);
   if (tab === 'flags') return adminFlags(body);
   if (tab === 'votes') return adminVotes(body);
@@ -2197,6 +2200,53 @@ function adminLive(body) {
   };
   const timer = setInterval(load, 5000);
   load();
+}
+
+// REPLAYS: search a player, see their recent games (each player's 10 newest, up to 14 days), watch one
+// from either player's own view. Recorded by the host's browser (save_replay in schema.sql).
+let replaySearch = '';
+const REPLAY_KINDS = { ranked: 'RANKED', challenge: 'DUEL', showdown: 'RANKED', dynasty: 'DYNASTY', ai_easy: 'VS CPU EASY', ai_medium: 'VS CPU MEDIUM', ai_hard: 'VS CPU HARD', ai_insane: 'VS CPU INSANE' };
+async function adminReplays(body) {
+  body.innerHTML = `<form class="row replay-search"><input name="q" placeholder="PLAYER NAME (EMPTY = NEWEST GAMES)" value="${esc(replaySearch)}" maxlength="30"><button class="btn small">SEARCH</button></form>
+    <p class="dim tiny">EVERY GAME IS RECORDED (ONLINE, VS THE COMPUTER, DYNASTY). EACH PLAYER'S 10 NEWEST GAMES ARE KEPT, UP TO 14 DAYS.</p>
+    <div class="replay-list"><p class="dim small">LOADING...</p></div>`;
+  const list = body.querySelector('.replay-list');
+  body.querySelector('form').onsubmit = (e) => { e.preventDefault(); replaySearch = e.target.q.value.trim(); adminReplays(body); };
+  const { data, error } = await sb.rpc('admin_replays', { q: replaySearch });
+  if (!list.isConnected) return;
+  if (error) { list.innerHTML = `<p class="err">${esc(/admin_replays/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE REPLAYS' : error.message.toUpperCase())}</p>`; return; }
+  if (!data.length) { list.innerHTML = `<p class="dim">${replaySearch ? 'NO SAVED GAMES FOR THAT PLAYER.' : 'NO SAVED GAMES YET. GAMES PLAYED FROM NOW ON SHOW UP HERE.'}</p>`; return; }
+  const len = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const when = (t) => {
+    const m = Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
+    return m < 1 ? 'JUST NOW' : m < 60 ? `${m} MIN AGO` : m < 1440 ? `${Math.floor(m / 60)}H AGO` : `${Math.floor(m / 1440)}D AGO`;
+  };
+  const q = replaySearch.toLowerCase();
+  const hit = (name) => q && String(name).toLowerCase().includes(q);
+  list.innerHTML = `<div class="live-games">${data.map((r, i) => `<div class="live-game replay-row">
+      <div><div class="vs"><span class="${hit(r.p1_name) ? 'hi' : ''}">${esc(r.p1_name)}</span> ${r.score_a} - ${r.score_b} <span class="${hit(r.p2_name) ? 'hi' : ''}">${esc(r.p2_name)}</span></div>
+      <div class="meta">${REPLAY_KINDS[r.kind] || esc(r.kind).toUpperCase()} · ${MODE_NAMES[r.mode] || 'FULL GAME'} · ${len(r.secs)}${r.finished ? '' : ' · LEFT EARLY'} · ${when(r.created_at)}</div></div>
+      <div class="row replay-btns">
+        <button class="btn small watch-rp" data-i="${i}" data-side="A">WATCH AS ${esc(r.p1_name)}</button>
+        ${r.p2 ? `<button class="btn small watch-rp" data-i="${i}" data-side="B">WATCH AS ${esc(r.p2_name)}</button>` : ''}
+      </div></div>`).join('')}</div>`;
+  list.querySelectorAll('.watch-rp').forEach((b) => b.addEventListener('click', async () => {
+    const r = data[+b.dataset.i];
+    b.disabled = true; b.textContent = 'LOADING...';
+    try {
+      const { data: d, error: e2 } = await sb.rpc('admin_replay', { rid: r.id });
+      if (e2) throw e2;
+      const rec = await unpackReplay(d);
+      const side = b.dataset.side;
+      setScreen('<div class="game-root"></div>', 'black');
+      const h = watchReplay(app.querySelector('.game-root'), { rec, side, title: `${r.p1_name} VS ${r.p2_name} · ${side === 'A' ? r.p1_name : r.p2_name}'S VIEW`,
+        onExit: () => { current = null; adminScreen('replays'); } });
+      current = h.cleanup;
+    } catch (err) {
+      b.disabled = false; b.textContent = 'COULD NOT LOAD';
+      console.error(err);
+    }
+  }));
 }
 
 function spectate(match) {
