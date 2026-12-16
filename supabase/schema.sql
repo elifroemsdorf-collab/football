@@ -999,13 +999,17 @@ grant execute on function public.settle_abandoned() to authenticated;
 create or replace function public._neon_skins() returns text[] language sql immutable as $$
   select array['neon_red','neon_orange','neon_yellow','neon_green','neon_blue','neon_indigo','neon_violet','neon_black','neon_white']
 $$;
--- Hero skins: full costumes (jersey + helmet), 50 gold each. Web Slinger, Iron Titan, Claw.
+-- Hero skins: full costumes (jersey + helmet), 50 gold each. Web Slinger, Iron Titan, Claw, Thunder God,
+-- Merc, Green Brute, Star Shield.
 create or replace function public._hero_skins() returns text[] language sql immutable as $$
-  select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc']
+  select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc','hero_brute','hero_shield']
 $$;
 -- Super heroes on sale? false = taken out of the shop for now. Change to true (and HEROES_ON_SALE
 -- in src/constants.js) to bring them back.
-create or replace function public._heroes_on_sale() returns boolean language sql immutable as $$ select false $$;
+create or replace function public._heroes_on_sale() returns boolean language sql immutable as $$ select true $$;
+-- Earth Buddies and Food Fight on sale? false = out of the shop (owners keep theirs).
+create or replace function public._earth_buddies_on_sale() returns boolean language sql immutable as $$ select false $$;
+create or replace function public._food_on_sale() returns boolean language sql immutable as $$ select false $$;
 -- Buddies. Earth Buddies are sold (50 gold each or all 7 in the Buddy pack, 'pack_buddy', 280 gold).
 -- Water Buddies aren't sold anymore; owners keep wearing them. _buddy_skins() = every Buddy you can wear.
 create or replace function public._water_buddies() returns text[] language sql immutable as $$
@@ -1025,7 +1029,7 @@ $$;
 -- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
 -- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike']
 $$;
 -- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
 -- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
@@ -1041,13 +1045,14 @@ $$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
+-- Now just INITIAL STRIKE SPECIALIST; the Rouge Raiders are out of the shop (owners keep them).
 create or replace function public._daily_pool() returns text[] language sql immutable as $$
-  select array['rr_raider','rr_checker','rr_gold']
+  select array['ds_strike']
 $$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
   select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
     from (select _daily_pool() as p, ((now() at time zone _game_tz())::date - date '2026-01-01') as k) x,
-         generate_series(0, 2) as i
+         generate_series(0, least(3, cardinality(_daily_pool())) - 1) as i
 $$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:
@@ -1085,7 +1090,19 @@ $$;
 
 -- Super hero footballs (30 gold each, or 70 with the matching hero skin as a pack)
 create or replace function public._hero_balls() returns text[] language sql immutable as $$
-  select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc']
+  select array['ball_web','ball_iron','ball_claw','ball_thunder','ball_merc','ball_brute','ball_shield']
+$$;
+
+-- ROBO BEASTS (shop, replaces Food Fight): robot shark, T-rex, gorilla, eagle, bull, wolf.
+-- Skins 40 gold, balls 20, capes 30, or a full set (skin + ball + cape, 'pack_robo_shark') for 80.
+create or replace function public._robo_skins() returns text[] language sql immutable as $$
+  select array['rb_shark','rb_rex','rb_gorilla','rb_eagle','rb_bull','rb_wolf']
+$$;
+create or replace function public._robo_balls() returns text[] language sql immutable as $$
+  select array['ball_shark','ball_rex','ball_gorilla','ball_eagle','ball_bull','ball_wolf']
+$$;
+create or replace function public._robo_capes() returns text[] language sql immutable as $$
+  select array['cape_shark','cape_rex','cape_gorilla','cape_eagle','cape_bull','cape_wolf']
 $$;
 
 -- Badge-only items (earned with badges, never sold)
@@ -1112,7 +1129,8 @@ alter table public.profiles add constraint profiles_jersey_color_check check (
   or jersey_color = any (public._buddy_skins()) or jersey_color = any (public._sunset_skins())
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
   or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins())
-  or jersey_color = any (public._trooper_skins()) or jersey_color = any (public._bm_skins()));
+  or jersey_color = any (public._trooper_skins()) or jersey_color = any (public._bm_skins())
+  or jersey_color = any (public._robo_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -1148,14 +1166,14 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave','shark','rex','gorilla','eagle','bull','wolf'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
   and emotes <@ array['spike','flex','67','griddy','takel','reindeer','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -1178,7 +1196,7 @@ begin
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
           or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
           or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
-          or new.jersey_color = any (_bm_skins()))
+          or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -1190,7 +1208,7 @@ begin
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
      or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
      or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
-     or new.jersey_color = any (_bm_skins()) then
+     or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -1198,7 +1216,7 @@ begin
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls() || _bm_balls())
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls() || _bm_balls() || _robo_balls())
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1230,7 +1248,7 @@ create trigger check_skins before update of jersey_color, helmet_color, ball_ski
 -- always 70 gold). Returns your new gold.
 create or replace function public.buy_item(item_id text)
 returns int language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); price int; have int; left_gold int; missing int; hero text; hball text; sset text; bpack boolean := false;
+declare me uuid := auth.uid(); price int; have int; left_gold int; missing int; hero text; hball text; sset text; rset text; bpack boolean := false;
 begin
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
@@ -1240,6 +1258,23 @@ begin
   elsif item_id = any (_style_skins() || _style_balls() || _style_capes())
      or (item_id like 'pack\_set\_%' and ('sk_' || substr(item_id, 10)) = any (_style_skins())) then
     raise exception 'THE STYLE COLLECTION ISN''T SOLD ANYMORE';   -- owners keep theirs
+  elsif not _food_on_sale() and (item_id = any (_food_skins() || _food_balls() || _food_capes()) or item_id like 'pack\_food\_%') then
+    raise exception 'FOOD FIGHT ISN''T SOLD ANYMORE';   -- owners keep theirs
+  elsif item_id = any (_robo_skins()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
+    price := 40;
+  elsif item_id = any (_robo_balls()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT BALL'; end if;
+    price := 20;
+  elsif item_id = any (_robo_capes()) then
+    if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT CAPE'; end if;
+    price := 30;
+  elsif item_id like 'pack\_robo\_%' and ('rb_' || substr(item_id, 11)) = any (_robo_skins()) then
+    rset := substr(item_id, 11);               -- pack_robo_shark -> shark
+    if (select count(*) from owned_items where user_id = me and item in ('rb_' || rset, 'ball_' || rset, 'cape_' || rset)) = 3 then
+      raise exception 'YOU ALREADY OWN THAT WHOLE SET';
+    end if;
+    price := 80;                               -- always 80, even if you own part of it
   elsif item_id = any (_food_skins()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 40;
@@ -1260,6 +1295,8 @@ begin
     price := case item_id when 'em_67' then 30 when 'em_takel' then 30 when 'em_reindeer' then 50 else 40 end;
   elsif item_id = any (_water_buddies()) then
     raise exception 'WATER BUDDIES AREN''T SOLD ANYMORE';   -- owners keep theirs
+  elsif not _earth_buddies_on_sale() and (item_id = any (_earth_buddies()) or item_id = 'pack_buddy') then
+    raise exception 'EARTH BUDDIES AREN''T SOLD ANYMORE';   -- owners keep theirs
   elsif item_id = any (_earth_buddies()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT SKIN'; end if;
     price := 50;
@@ -1298,7 +1335,10 @@ begin
   end if;
   if have < price then raise exception 'NOT ENOUGH GOLD: YOU NEED % MORE', price - have; end if;
   update profiles set gold = gold - price where id = me returning gold into left_gold;
-  if sset is not null then
+  if rset is not null then
+    insert into owned_items (user_id, item, source)
+      values (me, 'rb_' || rset, 'pack'), (me, 'ball_' || rset, 'pack'), (me, 'cape_' || rset, 'pack') on conflict do nothing;
+  elsif sset is not null then
     insert into owned_items (user_id, item, source)
       values (me, 'ff_' || sset, 'pack'), (me, 'ball_' || sset, 'pack'), (me, 'cape_' || sset, 'pack') on conflict do nothing;
   elsif hero is not null then
@@ -1794,6 +1834,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _emote_shop() || _badge_items() || array['hk_hacker'] || _quest_items()
       || _food_skins() || _food_balls() || _food_capes() || _trooper_skins()
       || _bm_skins() || _bm_balls() || _bm_capes() || array['armor_wood']
+      || _robo_skins() || _robo_balls() || _robo_capes()
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$

@@ -109,6 +109,9 @@ export const HERO = {
   rr_raider: { name: 'ROUGE RAIDER', hex: '#6b6247', helmet: '#7d7158', main: '#6b6247', alt: '#6b6247', trim: '#5a5a60', eye: '#111111', pants: '#7a6b4e', camo: '#665a40', top: '#6b6247', strap: '#5a5a60', cap: '#7d7158', capTrim: '#5a4c36', gog: '#c8552a', gogRim: '#3a3a40', belt: '#4a4a50', buckle: '#a8a8b0', glove: '#4a3526', boot: '#4a3526', knee: '#4a4a50', hair: '#2b2018', raider: true },
   rr_checker: { name: 'ROUGE RAIDER CHECKERED', hex: '#9a3f24', helmet: '#8a3a22', main: '#9a3f24', alt: '#f2f2f2', trim: '#111111', eye: '#111111', pants: '#7d7352', camo: '#5f5a3e', top: '#9a3f24', strap: '#2a2a2e', cap: '#8a3a22', capTrim: '#5e2616', gog: '#d9832e', gogRim: '#2a2a2e', belt: '#3a2a1e', buckle: '#c0c0c8', glove: '#4a3020', boot: '#4a3020', knee: '#5e2616', hair: '#6a4426', raider: true, checker: true },
   rr_gold: { name: 'ROUGE RAIDER – BLACK AND GOLD', hex: '#1d1d20', helmet: '#2a2a2e', main: '#1d1d20', alt: '#1d1d20', trim: '#c9a23a', eye: '#111111', pants: '#18181b', camo: '#18181b', top: '#1d1d20', strap: '#c9a23a', cap: '#2a2a2e', capTrim: '#c9a23a', gog: '#d4a72c', gogRim: '#8a6a1a', belt: '#121214', buckle: '#d4a72c', glove: '#121214', boot: '#121214', knee: '#c9a23a', hair: '#1a1410', raider: true },
+  // Daily skin: INITIAL STRIKE SPECIALIST (original design): navy camo sleeveless vest and pants, a gray-and-white
+  // camo scarf, dark gray knee and shin armor, blonde hair under a navy camo cap with tinted goggles
+  ds_strike: { name: 'INITIAL STRIKE SPECIALIST', hex: '#2c3e5e', helmet: '#2c3e5e', main: '#2c3e5e', alt: '#c9ced4', trim: '#3a3e45', eye: '#1a2433', pants: '#26374f', camo: '#1d2a40', camo2: '#4a6286', scarf: '#c9ced4', scarf2: '#7e858e', armor: '#3a3e45', armorL: '#5a5f68', hair: '#e3c766', cap: '#2c3e5e', gog: '#1a1d22', gogL: '#7fb3d9', strike: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -140,13 +143,25 @@ export const HERO = {
   qs_mvp: { name: 'MVP', hex: '#3a1d6e', helmet: '#ffc93c', main: '#3a1d6e', alt: '#ffc93c', trim: '#ffc93c', eye: '#ffffff', pants: '#3a1d6e', quest: true },
   qs_endzone: { name: 'END ZONE', hex: '#0e3b2a', helmet: '#0e3b2a', main: '#0e3b2a', alt: '#ffffff', trim: '#f2f2f2', eye: '#ffffff', pants: '#ffffff', quest: true },
   qs_marathon: { name: 'MARATHON', hex: '#5c6470', helmet: '#5c6470', main: '#5c6470', alt: '#ff8a1f', trim: '#ff8a1f', eye: '#ffffff', pants: '#3e444d', quest: true },
+  // More heroes (original designs): a huge green strongman in torn purple shorts, and a hero with a round star shield
+  hero_brute: { name: 'GREEN BRUTE', hex: '#4f9a3a', helmet: '#4f9a3a', main: '#4f9a3a', alt: '#5e2f86', trim: '#2f5e22', eye: '#ffffff', pants: '#5e2f86', hair: '#1c1c1c' },
+  hero_shield: { name: 'STAR SHIELD', hex: '#1f3a8b', helmet: '#1f3a8b', main: '#1f3a8b', alt: '#d22630', trim: '#f2f2f2', eye: '#ffffff', pants: '#1f3a8b' },
+  // ROBO BEASTS (shop, 40 gold each): animal mech suits with a robot beast head and glowing eyes
+  rb_shark: { name: 'ROBO SHARK', hex: '#5f7d99', helmet: '#5f7d99', main: '#5f7d99', alt: '#dfe7ee', trim: '#2d3d4d', eye: '#4ff0ff', pants: '#46607a', robo: 'shark' },
+  rb_rex: { name: 'ROBO REX', hex: '#3e8a4c', helmet: '#3e8a4c', main: '#3e8a4c', alt: '#c9d2c2', trim: '#1f4a28', eye: '#ff3b3b', pants: '#2f6b3a', robo: 'rex' },
+  rb_gorilla: { name: 'ROBO GORILLA', hex: '#45474d', helmet: '#45474d', main: '#45474d', alt: '#7a7d85', trim: '#232428', eye: '#ff9a1f', pants: '#35373c', robo: 'gorilla' },
+  rb_eagle: { name: 'ROBO EAGLE', hex: '#eef0f2', helmet: '#eef0f2', main: '#eef0f2', alt: '#d9a628', trim: '#8a8f96', eye: '#ffe14d', pants: '#c9cdd2', robo: 'eagle' },
+  rb_bull: { name: 'ROBO BULL', hex: '#b3302a', helmet: '#b3302a', main: '#b3302a', alt: '#d8dde2', trim: '#5e1714', eye: '#ffd23f', pants: '#8e2520', robo: 'bull' },
+  rb_wolf: { name: 'ROBO WOLF', hex: '#4b3f6e', helmet: '#4b3f6e', main: '#4b3f6e', alt: '#b8bfcc', trim: '#251e3a', eye: '#6fb8ff', pants: '#3a3157', robo: 'wolf' },
   santa: { name: 'SANTA', hex: '#c41e3a', helmet: '#c41e3a', main: '#c41e3a', alt: '#f5f5f5', trim: '#111111', eye: '#222222', pants: '#a3162e', exclusive: true },
 };
-export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc'];
+export const HERO_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunder', 'hero_merc', 'hero_brute', 'hero_shield'];
 export const HERO_PRICE = 50;
-// Super heroes are out of the shop for now (owners keep them). Set to true, plus
-// _heroes_on_sale() in supabase/schema.sql, to bring them back.
-export const HEROES_ON_SALE = false;
+// Super heroes on sale? Must match _heroes_on_sale() in supabase/schema.sql.
+export const HEROES_ON_SALE = true;
+// Earth Buddies and Food Fight are out of the shop (owners keep theirs). Must match
+// _earth_buddies_on_sale() and _food_on_sale() in supabase/schema.sql.
+export const BUDDIES_ON_SALE = false, FOOD_ON_SALE = false;
 export const SUNSET_ORDER = ['sn_boss', 'sn_queen'];
 export const SUNSET_PRICE = 50;
 // Airborne: original paratrooper skins (flight suit, chest harness, chute pack, flight helmet with goggles)
@@ -155,16 +170,16 @@ export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
 export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
 // DAILY SKINS: every midnight (game clock) the shop shows 3 skins from this pool, 50 gold each.
 // Same rule as _daily_today() in schema.sql (pool = _daily_pool()): day k shows pool[(3k + i) % n].
-// Right now the pool is just the 3 Rouge Raider skins, so all 3 are in the shop every day.
-export const DAILY_POOL = [...RAIDER_ORDER];
+// Right now the pool is just INITIAL STRIKE SPECIALIST (the shop shows min(3, pool size) skins).
+export const DAILY_POOL = ['ds_strike'];
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = ['ds_strike', ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 3;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);
   const k = Math.round((Date.UTC(c.y, c.m - 1, c.d) - Date.UTC(2026, 0, 1)) / 86400000);
   const n = DAILY_POOL.length;
-  return Array.from({ length: DAILY_COUNT }, (_, i) => DAILY_POOL[(((DAILY_COUNT * k + i) % n) + n) % n]);
+  return Array.from({ length: Math.min(DAILY_COUNT, n) }, (_, i) => DAILY_POOL[(((DAILY_COUNT * k + i) % n) + n) % n]);
 }
 // Milliseconds until the next midnight on the game's clock
 export function msToGameMidnight(d = new Date()) {
@@ -194,8 +209,10 @@ export const HERO_BALLS = {
   claw: { name: 'CLAW BALL', hero: 'hero_claw' },
   thunder: { name: 'THUNDER HAMMER', hero: 'hero_thunder' },
   merc: { name: 'TWIN KATANAS', hero: 'hero_merc' },
+  brute: { name: 'BRUTE FIST', hero: 'hero_brute' },
+  shield: { name: 'STAR SHIELD BALL', hero: 'hero_shield' },
 };
-export const HERO_BALL_ORDER = ['web', 'iron', 'claw', 'thunder', 'merc'];
+export const HERO_BALL_ORDER = ['web', 'iron', 'claw', 'thunder', 'merc', 'brute', 'shield'];
 export const HERO_BALL_PRICE = 30;
 export const HERO_PACK_PRICE = 70;
 export const heroBallOf = (hero) => HERO_BALL_ORDER.find((k) => HERO_BALLS[k].hero === hero);
@@ -237,6 +254,15 @@ export const FOOD_BALLS = {
   taco: { name: 'TACO BALL' }, donut: { name: 'DONUT BALL' }, pizza: { name: 'PIZZA BALL' },
   burger: { name: 'BURGER BALL' }, hotdog: { name: 'HOT DOG BALL' }, icecream: { name: 'ICE CREAM BALL' },
 };
+// ---- ROBO BEASTS (shop; replaces Food Fight, which is no longer sold: owners keep theirs)
+// Skins 40, balls 20, capes 30, or a full set (skin + ball + cape) for 80. Same rules in buy_item().
+// Owned as 'rb_shark', 'ball_shark', 'cape_shark'; the set is 'pack_robo_shark'.
+export const ROBO_ORDER = ['shark', 'rex', 'gorilla', 'eagle', 'bull', 'wolf'];
+export const ROBO_SKIN_PRICE = 40, ROBO_BALL_PRICE = 20, ROBO_CAPE_PRICE = 30, ROBO_SET_PRICE = 80;
+export const ROBO_BALLS = {
+  shark: { name: 'ROBO SHARK BALL' }, rex: { name: 'ROBO REX BALL' }, gorilla: { name: 'ROBO GORILLA BALL' },
+  eagle: { name: 'ROBO EAGLE BALL' }, bull: { name: 'ROBO BULL BALL' }, wolf: { name: 'ROBO WOLF BALL' },
+};
 // Capes: pick one in the inventory (profiles.cape_skin; null = the Christmas cape)
 export const CAPES = {
   xmas: { name: 'CHRISTMAS CAPE' },
@@ -262,11 +288,18 @@ export const CAPES = {
   drake: { name: 'SHADOW DRAKE CAPE', main: '#2a1838', dark: '#170c20', trim: '#ff4fd8', spot: '#9b5cff' },
   ore: { name: 'ORE CAPE', main: '#5d5d66', dark: '#3c3c44', trim: '#2fd6c8', spot: '#ffd23f' },
   cave: { name: 'CAVE CAPE', main: '#6e5a44', dark: '#4a3b2b', trim: '#9a9a9a', spot: '#2a2a2a' },
+  // ROBO BEASTS capes: metal panels with rivets and a glowing circuit line
+  shark: { name: 'ROBO SHARK CAPE', main: '#5f7d99', dark: '#46607a', trim: '#4ff0ff', spot: '#dfe7ee', robo: true },
+  rex: { name: 'ROBO REX CAPE', main: '#3e8a4c', dark: '#2f6b3a', trim: '#ff3b3b', spot: '#c9d2c2', robo: true },
+  gorilla: { name: 'ROBO GORILLA CAPE', main: '#45474d', dark: '#35373c', trim: '#ff9a1f', spot: '#7a7d85', robo: true },
+  eagle: { name: 'ROBO EAGLE CAPE', main: '#eef0f2', dark: '#c9cdd2', trim: '#ffe14d', spot: '#d9a628', robo: true },
+  bull: { name: 'ROBO BULL CAPE', main: '#b3302a', dark: '#8e2520', trim: '#ffd23f', spot: '#d8dde2', robo: true },
+  wolf: { name: 'ROBO WOLF CAPE', main: '#4b3f6e', dark: '#3a3157', trim: '#6fb8ff', spot: '#b8bfcc', robo: true },
 };
 export const BM_CAPES = ['drake', 'ore', 'cave'];
 export const QUEST_CAPES = ['allstar', 'mvp', 'champ', 'hawk'];
 export const QUEST_SKINS = ['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon'];
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, 'hof', ...QUEST_CAPES, ...BM_CAPES];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, ...ROBO_ORDER, 'hof', ...QUEST_CAPES, ...BM_CAPES];
 
 // ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
 // Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
@@ -386,6 +419,7 @@ export function ballSkinOf(p) {
   if (XMAS_BALLS[p.ball_skin]) return { k: p.ball_skin }; // Christmas Ball Crate
   if (STYLE_BALLS[p.ball_skin]) return { k: p.ball_skin }; // style collection
   if (FOOD_BALLS[p.ball_skin]) return { k: p.ball_skin };  // Food Fight
+  if (ROBO_BALLS[p.ball_skin]) return { k: p.ball_skin };  // ROBO BEASTS
   return null;
 }
 // The pass ends Jan 10 at midnight (game clock); rewards you earned stay forever.

@@ -110,6 +110,12 @@ export function mountBoatRace(host, opts) {
   const boat = { x: COURSE.start.x, y: COURSE.start.y, a: COURSE.start.a, v: 0, w: 0, lastSide: null, lastAt: 0, combo: 0, strokeT: { L: 9, R: 9 } };
   let gate = 0, phase = 'count', countT = 3.4, raceT = 0, alive = true, finished = false;
   const wake = [], splashes = [];
+  // sea life + effects: jumping fish, a whale that surfaces and spouts, seagulls overhead, a lighthouse, screen shake
+  const fish = [], LIGHTHOUSE = { x: 1850, y: 420, r: 40 };   // on a rocky island between gates 3 and 4 (solid, like a rock)
+  const whale = { x: 1500, y: 1100, a: 0.4, t: 0, up: 0 };
+  const gulls = Array.from({ length: 9 }, (_, i) => ({ x: 250 + i * 290, y: 200 + (i * 373) % 1600, a: i * 1.3, s: 38 + (i % 3) * 10, ph: i * 0.7 }));
+  let shake = 0, fishT = 1.5;
+  const splash = (x, y, n, spd, life = 0.45, big = false) => { for (let i = 0; i < n; i++) splashes.push({ x, y, vx: (Math.random() - 0.5) * spd, vy: (Math.random() - 0.5) * spd, life: life * (0.7 + Math.random() * 0.6), big: big && Math.random() < 0.5 }); };
   const others = new Map();     // id -> { n, s, x, y, a, dx, dy, da, at, rival }
   const rivalFins = [];         // live race: rivals' finish times
   const rivals = live ? new Set(live.ids.filter((id) => id !== meId)) : new Set();
@@ -137,7 +143,8 @@ export function mountBoatRace(host, opts) {
     boat.v = Math.min(200, boat.v + push);
     boat.lastSide = side; boat.lastAt = now; boat.strokeT[side] = 0;
     const sx = boat.x + Math.cos(boat.a + turn * Math.PI / 2) * 10, sy = boat.y + Math.sin(boat.a + turn * Math.PI / 2) * 10;
-    for (let i = 0; i < 5; i++) splashes.push({ x: sx, y: sy, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 50, life: 0.45 });
+    const strong = push >= 30;
+    splash(sx, sy, strong ? 12 : 7, strong ? 90 : 60, 0.55, strong);   // bigger spray on good strokes
   };
   const KEYS = { a: 'L', A: 'L', ArrowLeft: 'L', d: 'R', D: 'R', ArrowRight: 'R' };
   const onKey = (e) => {
@@ -187,20 +194,43 @@ export function mountBoatRace(host, opts) {
     boat.v *= Math.exp(-0.9 * dt);
     let nx = boat.x + Math.cos(boat.a) * boat.v * dt, ny = boat.y + Math.sin(boat.a) * boat.v * dt;
     // rocks: bounce off and lose most of your speed
-    for (const [rx, ry, rr] of COURSE.rocks) {
+    for (const [rx, ry, rr] of [...COURSE.rocks, [LIGHTHOUSE.x, LIGHTHOUSE.y, LIGHTHOUSE.r]]) {
       const d = Math.hypot(nx - rx, ny - ry);
       if (d < rr + 9) {
         const ux = (nx - rx) / d, uy = (ny - ry) / d;
         nx = rx + ux * (rr + 9); ny = ry + uy * (rr + 9);
-        if (boat.v > 40) { flash('BONK!', 'bad'); for (let i = 0; i < 6; i++) splashes.push({ x: nx, y: ny, vx: ux * 60 + (Math.random() - 0.5) * 40, vy: uy * 60 + (Math.random() - 0.5) * 40, life: 0.5 }); }
+        if (boat.v > 40) { flash('BONK!', 'bad'); shake = Math.min(1, boat.v / 150); for (let i = 0; i < 14; i++) splashes.push({ x: nx, y: ny, vx: ux * 80 + (Math.random() - 0.5) * 70, vy: uy * 80 + (Math.random() - 0.5) * 70, life: 0.6, big: i % 2 === 0 }); }
         boat.v *= 0.3; boat.combo = 0;
       }
     }
     // the shore
-    if (nx < 20 || nx > COURSE.w - 20 || ny < 20 || ny > COURSE.h - 20) { boat.v *= 0.4; nx = Math.max(20, Math.min(COURSE.w - 20, nx)); ny = Math.max(20, Math.min(COURSE.h - 20, ny)); }
+    if (nx < 20 || nx > COURSE.w - 20 || ny < 20 || ny > COURSE.h - 20) { if (boat.v > 60) shake = Math.max(shake, 0.4); boat.v *= 0.4; nx = Math.max(20, Math.min(COURSE.w - 20, nx)); ny = Math.max(20, Math.min(COURSE.h - 20, ny)); }
     boat.x = nx; boat.y = ny;
     if (boat.v > 30 && Math.random() < dt * 30) wake.push({ x: boat.x - Math.cos(boat.a) * 14, y: boat.y - Math.sin(boat.a) * 14, life: 1.2 });
     for (const w of wake) w.life -= dt;
+    shake = Math.max(0, shake - dt * 2.5);
+    // fish jump out of the water near you now and then
+    fishT -= dt;
+    if (fishT <= 0) {
+      fishT = 1.2 + Math.random() * 2.2;
+      const ang = boat.a + (Math.random() - 0.5) * 2.4, d = 120 + Math.random() * 160;
+      const fx = boat.x + Math.cos(ang) * d, fy = boat.y + Math.sin(ang) * d;
+      if (fx > 40 && fy > 40 && fx < COURSE.w - 40 && fy < COURSE.h - 40) {
+        fish.push({ x: fx, y: fy, dir: Math.random() < 0.5 ? -1 : 1, t: 0, dur: 0.9 + Math.random() * 0.4, c: ['#ffb347', '#9fd8ff', '#c0c8d0'][Math.floor(Math.random() * 3)] });
+        splash(fx, fy, 6, 50);
+      }
+    }
+    for (let i = fish.length - 1; i >= 0; i--) {
+      const f = fish[i]; f.t += dt;
+      if (f.t >= f.dur) { splash(f.x + f.dir * 34, f.y, 7, 55); fish.splice(i, 1); }
+    }
+    // the whale cruises in a slow loop and surfaces every few seconds
+    whale.t += dt; whale.a += dt * 0.08;
+    whale.x = 1450 + Math.cos(whale.a) * 520; whale.y = 1080 + Math.sin(whale.a * 1.3) * 260;
+    whale.up = Math.max(0, Math.sin(whale.t * 0.7));
+    if (whale.up > 0.95 && Math.random() < dt * 4) splash(whale.x, whale.y - 6, 3, 30, 0.9);
+    // gulls glide in circles
+    for (const g of gulls) { g.a += dt * 0.35; g.x += Math.cos(g.a) * g.s * dt; g.y += Math.sin(g.a) * g.s * dt; }
     for (const s of splashes) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; }
     for (let i = wake.length - 1; i >= 0; i--) if (wake[i].life <= 0) wake.splice(i, 1);
     for (let i = splashes.length - 1; i >= 0; i--) if (splashes[i].life <= 0) splashes.splice(i, 1);
@@ -290,6 +320,7 @@ export function mountBoatRace(host, opts) {
     const vw = cv.width / zoom, vh = cv.height / zoom;
     camX = boat.x + Math.cos(boat.a) * Math.min(80, boat.v * 0.5) - vw / 2;
     camY = boat.y + Math.sin(boat.a) * Math.min(80, boat.v * 0.5) - vh / 2;
+    if (shake > 0) { camX += (Math.random() - 0.5) * 14 * shake; camY += (Math.random() - 0.5) * 14 * shake; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#e8cf8a'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(zoom, 0, 0, zoom, -camX * zoom, -camY * zoom);
@@ -305,6 +336,38 @@ export function mountBoatRace(host, opts) {
     }
     // palm islands on the shore (decoration)
     for (let i = 0; i < 12; i++) { const px = 120 + i * 240, py = i % 2 ? COURSE.h + 40 : -40; r(px - 3, py - 20, 6, 30, '#8a5a32'); r(px - 18, py - 30, 36, 10, '#3f8f3a'); }
+    // the lighthouse on its rocky island, with a sweeping beam
+    {
+      const L = LIGHTHOUSE;
+      ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(L.x, L.y, L.r + 6 + Math.sin(t * 2) * 2, 0, Math.PI * 2); ctx.fill();   // surf
+      ctx.fillStyle = '#7d7368'; ctx.beginPath(); ctx.arc(L.x, L.y, L.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#958a7d'; ctx.beginPath(); ctx.arc(L.x - 10, L.y - 8, L.r * 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e2cf8f'; ctx.beginPath(); ctx.arc(L.x + 14, L.y + 14, 12, 0, Math.PI * 2); ctx.fill();   // a little beach
+      r(L.x - 9, L.y - 50, 18, 56, '#f4f1ea');
+      for (let k = 0; k < 3; k++) r(L.x - 9, L.y - 42 + k * 17, 18, 7, '#d33a2c');
+      r(L.x - 11, L.y - 56, 22, 6, '#2b2b30'); r(L.x - 7, L.y - 66, 14, 10, '#ffe9a0'); r(L.x - 8, L.y - 70, 16, 4, '#2b2b30');
+      const ba = t * 0.9;
+      ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = '#fff6c2';
+      ctx.beginPath(); ctx.moveTo(L.x, L.y - 61); ctx.arc(L.x, L.y - 61, 520, ba - 0.14, ba + 0.14); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // the whale: a dark shape under the water, its back breaks the surface and it spouts
+    {
+      const W = whale, ca = Math.cos(W.a * 1.1), sa = Math.sin(W.a * 1.1);
+      ctx.save(); ctx.translate(W.x, W.y); ctx.rotate(Math.atan2(sa, ca) + Math.PI / 2);
+      ctx.globalAlpha = 0.28 + W.up * 0.6;
+      ctx.fillStyle = '#20384f'; ctx.beginPath(); ctx.ellipse(0, 0, 70, 24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-62, 0); ctx.lineTo(-92, -16); ctx.lineTo(-84, 0); ctx.lineTo(-92, 16); ctx.closePath(); ctx.fill();   // tail
+      if (W.up > 0.6) { ctx.fillStyle = '#4a6b8a'; ctx.beginPath(); ctx.ellipse(10, -4, 40, 9, 0, 0, Math.PI * 2); ctx.fill(); r(36, -5, 3, 3, '#0d1a26'); }
+      ctx.restore();
+      if (W.up > 0.85) {                                            // the spout
+        const sp = (W.up - 0.85) / 0.15;
+        ctx.save(); ctx.globalAlpha = 0.75 * sp;
+        for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.22, d = 18 + sp * 26; r(W.x + Math.cos(a) * d - 2, W.y - 10 + Math.sin(a) * d - 2, 4, 4, '#e6f4ff'); }
+        r(W.x - 2, W.y - 34 * sp - 6, 4, 28 * sp, '#e6f4ff');
+        ctx.restore();
+      }
+    }
     // wake
     for (const w of wake) { ctx.globalAlpha = Math.max(0, w.life) * 0.5; r(w.x - 3, w.y - 1, 6, 2, '#ffffff'); }
     ctx.globalAlpha = 1;
@@ -330,8 +393,16 @@ export function mountBoatRace(host, opts) {
       }
       if (next || fin) painter.text(fin ? 'FINISH' : String(i + 1), gx, gy - COURSE.gateR - 14, 10, fin ? '#ffffff' : '#ffe14d', true);
     });
+    // jumping fish: an arc out of the water with a shadow underneath
+    for (const f of fish) {
+      const q = f.t / f.dur, hgt = Math.sin(q * Math.PI) * 26, fx = f.x + f.dir * 34 * q;
+      ctx.globalAlpha = 0.25; ctx.fillStyle = '#0c3a66'; ctx.beginPath(); ctx.ellipse(fx, f.y, 6, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.save(); ctx.translate(fx, f.y - hgt); ctx.rotate(Math.cos(q * Math.PI) * -0.9 * f.dir); ctx.scale(f.dir, 1);
+      r(-6, -2, 10, 4, f.c); r(-9, -3, 3, 6, f.c); r(2, -1, 1, 1, '#111'); r(-5, -2, 8, 1, '#ffffff66');
+      ctx.restore();
+    }
     // splashes
-    for (const s of splashes) { ctx.globalAlpha = Math.max(0, s.life * 2); r(s.x - 1, s.y - 1, 3, 3, '#e6f4ff'); }
+    for (const s of splashes) { ctx.globalAlpha = Math.max(0, s.life * 2); r(s.x - 1, s.y - 1, s.big ? 4 : 3, s.big ? 4 : 3, '#e6f4ff'); }
     ctx.globalAlpha = 1;
     // other boats (ghosts see-through, live rivals solid) and yours
     for (const o of others.values()) {
@@ -340,8 +411,29 @@ export function mountBoatRace(host, opts) {
     }
     drawBoat(boat.x, boat.y, boat.a, jersey, boat.strokeT.L, boat.strokeT.R, false);
     painter.text('YOU', boat.x, boat.y - 24, 8, '#ffe14d', true);
+    // seagulls up high: shadows on the water, birds a bit offset so they look like they're above
+    for (const g of gulls) {
+      const flap = Math.sin(t * 7 + g.ph), dir = Math.cos(g.a) > 0 ? 1 : -1;
+      ctx.globalAlpha = 0.2; r(g.x + 30, g.y + 40, 10, 2, '#0c3a66'); ctx.globalAlpha = 1;
+      ctx.save(); ctx.translate(g.x, g.y); ctx.scale(dir, 1);
+      r(-2, -1, 5, 3, '#ffffff'); r(3, -1, 2, 1, '#f2a33a');                    // body + beak
+      r(-8, -1 - flap * 3, 6, 2, '#e8edf2'); r(2, -1 - flap * 3, 6, 2, '#e8edf2'); // wings
+      r(-9, -1 - flap * 4, 2, 1, '#555'); r(7, -1 - flap * 4, 2, 1, '#555');       // wing tips
+      ctx.restore();
+    }
     // arrow to the next gate when it's off screen
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // speed lines when you're flying along
+    if (boat.v > 65) {
+      const k = Math.min(1, (boat.v - 65) / 45), bx = cv.width / 2, by = cv.height / 2;
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 * k})`; ctx.lineWidth = 2 * dpr;
+      for (let i = 0; i < 14; i++) {
+        const a = boat.a + Math.PI + ((i * 2.399) % (Math.PI * 2)) * 0.5 - 0.8 + Math.sin(t * 3 + i) * 0.05;
+        const R0 = Math.min(cv.width, cv.height) * (0.32 + ((i * 0.37 + t * 1.7) % 1) * 0.25), len = 40 * dpr * k;
+        ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * R0, by + Math.sin(a) * R0); ctx.lineTo(bx + Math.cos(a) * (R0 + len), by + Math.sin(a) * (R0 + len)); ctx.stroke();
+      }
+    }
+    if (shake > 0.3) { ctx.fillStyle = `rgba(255,255,255,${(shake - 0.3) * 0.35})`; ctx.fillRect(0, 0, cv.width, cv.height); }
     if (gate < COURSE.gates.length) {
       const [gx, gy] = COURSE.gates[gate];
       const sx = (gx - camX) * zoom, sy = (gy - camY) * zoom;

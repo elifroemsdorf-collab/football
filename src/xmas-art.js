@@ -48,7 +48,8 @@ function capeColor(kind, C, i, t) {
   if (kind === 'ore') return i % 5 === 1 ? C.trim : i % 7 === 3 ? C.spot : i % 3 === 0 ? C.dark : C.main;  // ore flecks
   if (kind === 'cave') return i % 4 === 2 ? C.trim : i % 6 === 5 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (kind === 'drake') return i % 3 === 1 ? C.spot : i === 6 ? C.trim : C.main;                         // scales
-  if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;   // Food Fight: sprinkles/toppings
+  if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;
+  if (C.robo) return i === Math.floor(t * 8) % 14 ? C.trim : i % 4 === 2 ? C.spot : i % 3 === 0 ? C.dark : C.main;   // ROBO: glow runs down the panels   // Food Fight: sprinkles/toppings
   return i % 3 === 0 ? C.dark : C.main;
 }
 
@@ -123,6 +124,12 @@ function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
     }
     if (kind === 'burger') for (let row = 2; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); }
     if (kind === 'hotdog') for (let row = 1; row < len - 1; row++) dot(row, 0.5 + Math.sin(row * 1.3) * 0.15, C.spot);
+  } else if (C.robo) {
+    // metal panels: seams every few rows, rivets at the sides, and a glowing circuit line down the middle
+    for (let row = 3; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); dot(row - 1, 0.08, C.spot); dot(row - 1, 0.92, C.spot); }
+    const pulse = Math.floor((t * 10 + phase * 3) % Math.max(1, len));
+    for (let row = 1; row < len - 1; row++) dot(row, 0.5, Math.abs(row - pulse) < 2 ? '#ffffff' : C.trim);
+    for (let row = 2; row < len - 1; row += 5) { dot(row, 0.3, C.trim); dot(row, 0.7, C.trim); }
   } else if (kind === 'allstar') {
     // red stripe across the middle with white stars above it
     const mid = Math.floor(len * 0.55);
