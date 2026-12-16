@@ -1282,3 +1282,6 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .menu.fx *, .menu.fx *::before, .menu.fx *::after, .menu.fx .game-title, .menu.fx .menu-panel { animation: none !important; }
   .menu-lights { display: none; }
 }
+/* menu card: RANK sits beside the big number (left to right) */
+.player-card .rank-wrap { flex-direction: row; align-items: center; gap: 10px; }
+.player-card .pc-rank-label { font-size: 9px; }
