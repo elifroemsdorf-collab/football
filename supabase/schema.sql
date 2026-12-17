@@ -686,7 +686,9 @@ begin
     raise exception 'YOU ARE WARNED. YOU CAN CHAT AGAIN IN % MIN', left_min;
   end if;
   if ch is null or (ch <> 'global' and not exists (
-       select 1 from matches m where m.id::text = ch and me.id in (m.p1, m.p2))) then
+       select 1 from matches m where m.id::text = ch and me.id in (m.p1, m.p2))
+     and not exists (select 1 from team_matches t where t.id::text = ch and (me.id = any(t.a_ids) or me.id = any(t.b_ids)))
+     and ch is distinct from 'party-' || (select pm.party_id::text from party_members pm where pm.user_id = me.id)) then
     raise exception 'not allowed';
   end if;
   msg := btrim(regexp_replace(coalesce(msg, ''), '\s+', ' ', 'g'));
@@ -2667,7 +2669,7 @@ begin
       returning id into rid;
     perform _replay_prune(m.p2);
   else
-    if k is null or k !~ '^(ai_(easy|medium|hard|insane)|dynasty)$' then raise exception 'bad kind'; end if;
+    if k is null or k !~ '^(ai_(easy|medium|hard|insane)|dynasty|party)$' then raise exception 'bad kind'; end if;
     insert into replays (p1, p1_name, p2_name, kind, mode, score_a, score_b, finished, secs, data)
       values (me, coalesce(nm, '?'), left(coalesce(opp_name, 'CPU'), 30), k, coalesce(md, 'full'), greatest(0, sa), greatest(0, sb), coalesce(fin, false), secs, d)
       returning id into rid;
@@ -2760,3 +2762,769 @@ begin
 end $$;
 revoke execute on function public.players_of_the_period() from public;
 grant execute on function public.players_of_the_period() to anon, authenticated;
+
+-- ============================================================
+-- ---------- PARTIES + THE FIELD LOBBY ----------
+-- Up to 3 players form a party (invite from the online list, 30 seconds to say JOIN). The leader (slot 1, crown)
+-- picks the mode, everyone presses READY, then the leader's game queues. Two queued players/parties in the same
+-- mode play each other; after 5 seconds with nobody, the party plays Hard bots (lobby_bots) with full ranked rewards.
+-- Solo vs solo still makes a normal 1v1 'matches' game. Anything with a party is a 'team_matches' game:
+-- team A = the host's side (host = A's leader, runs the game), team B = the other side (empty = bots).
+create table if not exists public.parties (
+  id         uuid primary key default gen_random_uuid(),
+  leader     uuid not null references public.profiles(id) on delete cascade,
+  mode       text not null default 'full' check (mode in ('full','ot','chaos')),
+  state      text not null default 'lobby' check (state in ('lobby','queue','game')),
+  match_id   uuid,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.party_members (
+  user_id    uuid primary key references public.profiles(id) on delete cascade,  -- one party at a time
+  party_id   uuid not null references public.parties(id) on delete cascade,
+  slot       int not null check (slot between 0 and 3),   -- 1 = leader (red circle), 2 = blue, 3 = green
+  ready      boolean not null default false,
+  seen       timestamptz not null default now(),
+  joined_at  timestamptz not null default now()
+);
+create index if not exists party_members_party on public.party_members (party_id);
+alter table public.parties enable row level security;
+alter table public.party_members enable row level security;
+revoke all on public.parties from anon, authenticated;        -- only through the functions below
+revoke all on public.party_members from anon, authenticated;
+
+create table if not exists public.party_invites (
+  id         uuid primary key default gen_random_uuid(),
+  party_id   uuid not null references public.parties(id) on delete cascade,
+  from_id    uuid not null references public.profiles(id) on delete cascade,
+  to_id      uuid not null references public.profiles(id) on delete cascade,
+  from_name  text not null,
+  status     text not null default 'pending' check (status in ('pending','accepted','declined','cancelled')),
+  created_at timestamptz not null default now()
+);
+create index if not exists party_invites_to on public.party_invites (to_id, created_at desc);
+alter table public.party_invites enable row level security;
+drop policy if exists "players see their party invites" on public.party_invites;
+create policy "players see their party invites" on public.party_invites
+  for select to authenticated using (auth.uid() in (from_id, to_id));
+revoke all on public.party_invites from anon, authenticated;
+grant select on public.party_invites to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'party_invites') then
+    execute 'alter publication supabase_realtime add table public.party_invites';
+  end if;
+end $$;
+
+create table if not exists public.team_matches (
+  id          uuid primary key default gen_random_uuid(),
+  host        uuid not null references public.profiles(id) on delete cascade,  -- team A's leader: runs the game
+  a_ids       uuid[] not null,                -- team A in slot order (leader first)
+  b_ids       uuid[] not null default '{}',   -- team B in slot order; empty = Hard bots
+  joined      uuid[] not null default '{}',
+  quit_ids    uuid[] not null default '{}',   -- members who left early (already took their loss)
+  kind        text not null default 'team' check (kind in ('team','bots','challenge')),
+  mode        text not null default 'full' check (mode in ('full','ot','chaos')),
+  status      text not null default 'active' check (status in ('active','finished')),
+  a_score     int not null default 0,
+  b_score     int not null default 0,
+  win_side    text check (win_side in ('A','B')),
+  a_seen      timestamptz not null default now(),
+  b_seen      timestamptz not null default now(),
+  results     jsonb not null default '{}',    -- { user id: { r: win|loss|tie|quit, d: rank change, g: gold } }
+  rewarded    boolean not null default true,
+  boost       int not null default 1,
+  created_at  timestamptz not null default now(),
+  finished_at timestamptz
+);
+create index if not exists team_matches_finished_at on public.team_matches (finished_at);
+create index if not exists team_matches_active on public.team_matches (status, created_at);
+alter table public.team_matches enable row level security;
+drop policy if exists "players see their team matches" on public.team_matches;
+create policy "players see their team matches" on public.team_matches
+  for select to authenticated using (auth.uid() = any(a_ids) or auth.uid() = any(b_ids));
+revoke all on public.team_matches from anon, authenticated;
+grant select on public.team_matches to authenticated;
+
+alter table public.match_queue add column if not exists party_id uuid;
+alter table public.challenges add column if not exists team_mid uuid;  -- set when a VS made a party game
+
+create or replace function public._party_of(uid uuid) returns uuid language sql stable security definer set search_path = public as $$
+  select party_id from party_members where user_id = uid
+$$;
+create or replace function public._party_ids(pid uuid) returns uuid[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(user_id order by slot, joined_at), '{}') from party_members where party_id = pid
+$$;
+revoke execute on function public._party_of(uuid) from public, anon, authenticated;
+revoke execute on function public._party_ids(uuid) from public, anon, authenticated;
+
+-- Tidy a party: a party of 1 is just a solo player (deleted); the leader is slot 1, the rest 2 and 3 in order
+create or replace function public._party_fix(pid uuid) returns void language plpgsql security definer set search_path = public as $$
+declare n int; ldr uuid; r record; i int := 2;
+begin
+  select count(*) into n from party_members where party_id = pid;
+  if n <= 1 then
+    delete from match_queue where party_id = pid;
+    delete from party_members where party_id = pid;
+    delete from parties where id = pid;
+    return;
+  end if;
+  select leader into ldr from parties where id = pid;
+  if ldr is null or not exists (select 1 from party_members where party_id = pid and user_id = ldr) then
+    select user_id into ldr from party_members where party_id = pid order by slot, joined_at limit 1;
+    update parties set leader = ldr where id = pid;
+  end if;
+  update party_members set slot = 1 where party_id = pid and user_id = ldr;
+  for r in select user_id from party_members where party_id = pid and user_id <> ldr order by slot, joined_at loop
+    update party_members set slot = i where user_id = r.user_id;
+    i := i + 1;
+  end loop;
+end $$;
+revoke execute on function public._party_fix(uuid) from public, anon, authenticated;
+
+create or replace function public._party_remove(uid uuid) returns void language plpgsql security definer set search_path = public as $$
+declare pid uuid;
+begin
+  select party_id into pid from party_members where user_id = uid;
+  if pid is null then return; end if;
+  delete from party_members where user_id = uid;
+  update party_members set ready = false where party_id = pid;
+  update parties set state = 'lobby' where id = pid and state = 'queue';
+  delete from match_queue where party_id = pid;
+  update party_invites set status = 'cancelled' where status = 'pending' and (from_id = uid or (party_id = pid and to_id = uid));
+  perform _party_fix(pid);
+end $$;
+revoke execute on function public._party_remove(uuid) from public, anon, authenticated;
+
+-- A party whose game is over goes back to the lobby (nobody ready)
+create or replace function public._party_sync(pid uuid) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if pid is null then return; end if;
+  -- a party game whose leaders both went quiet for a minute gets settled first
+  if exists (select 1 from parties p where p.id = pid and p.state = 'game') then perform _team_stale(); end if;
+  if exists (select 1 from parties p where p.id = pid and p.state = 'game'
+               and not exists (select 1 from team_matches t where t.id = p.match_id and t.status = 'active')) then
+    update parties set state = 'lobby', match_id = null where id = pid;
+    update party_members set ready = false where party_id = pid;
+  end if;
+end $$;
+revoke execute on function public._party_sync(uuid) from public, anon, authenticated;
+
+-- Everything the lobby needs, polled every couple of seconds (also keeps you in the party while you're away in a game)
+create or replace function public.party_state() returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid; p parties; r record;
+begin
+  if me is null then return null; end if;
+  select party_id into pid from party_members where user_id = me;
+  if pid is null then return null; end if;
+  update party_members set seen = now() where user_id = me;
+  perform _party_sync(pid);
+  select * into p from parties where id = pid for update;
+  if p.state <> 'game' then
+    -- players who closed the game (25 seconds) leave the party
+    for r in select user_id from party_members where party_id = pid and user_id <> me and seen < now() - interval '25 seconds' loop
+      perform _party_remove(r.user_id);
+    end loop;
+    -- a party of 1 with no invite waiting is just you
+    if exists (select 1 from parties where id = pid)
+       and (select count(*) from party_members where party_id = pid) <= 1
+       and not exists (select 1 from party_invites where party_id = pid and status = 'pending' and created_at > now() - interval '32 seconds') then
+      perform _party_fix(pid);
+    end if;
+    if not exists (select 1 from parties where id = pid) then return null; end if;
+    select * into p from parties where id = pid;
+  end if;
+  return json_build_object('id', p.id, 'leader', p.leader, 'mode', p.mode, 'state', p.state, 'match_id', p.match_id,
+    'members', (select json_agg(json_build_object('id', user_id, 'slot', slot, 'ready', ready) order by slot)
+                  from party_members where party_id = pid));
+end $$;
+
+-- Invite someone (anyone in the party can invite). Makes you a party if you aren't in one. Returns the invite id.
+create or replace function public.party_invite(target uuid) returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); nm text; pid uuid; n int; iid uuid; st text;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if target is null or target = me then raise exception 'YOU CAN''T INVITE YOURSELF'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T MAKE A PARTY'; end if;
+  if not exists (select 1 from profiles where id = target) then raise exception 'NO SUCH PLAYER'; end if;
+  if _is_banned(target) then raise exception 'THAT PLAYER CAN''T PLAY RIGHT NOW'; end if;
+  if exists (select 1 from party_invites where from_id = me and created_at > now() - interval '2 seconds') then
+    raise exception 'SLOW DOWN';
+  end if;
+  pid := _party_of(me);
+  perform _party_sync(pid);
+  if pid is not null and _party_of(target) = pid then raise exception 'ALREADY IN YOUR PARTY'; end if;
+  if pid is null then
+    insert into parties (leader) values (me) returning id into pid;
+    insert into party_members (user_id, party_id, slot) values (me, pid, 1);
+  else
+    select state into st from parties where id = pid;
+    if st = 'game' then raise exception 'WAIT UNTIL YOUR GAME IS OVER'; end if;
+  end if;
+  select count(*) into n from party_members where party_id = pid;
+  if n >= 3 then raise exception 'YOUR PARTY IS FULL (3 MAX)'; end if;
+  select username into nm from profiles where id = me;
+  update party_invites set status = 'cancelled' where status = 'pending' and to_id = target and party_id = pid;
+  insert into party_invites (party_id, from_id, to_id, from_name) values (pid, me, target, nm) returning id into iid;
+  delete from party_invites where created_at < now() - interval '1 day';
+  return iid;
+end $$;
+
+-- JOIN or NO on an invite. JOIN leaves your old party and returns the new party's state.
+create or replace function public.party_respond(iid uuid, accept boolean) returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); v party_invites; p parties; n int;
+begin
+  select * into v from party_invites where id = iid for update;
+  if v.id is null or v.to_id <> me then raise exception 'not allowed'; end if;
+  if v.status <> 'pending' then raise exception 'THAT INVITE WAS CANCELLED'; end if;
+  if v.created_at < now() - interval '32 seconds' then
+    update party_invites set status = 'cancelled' where id = iid;
+    raise exception 'THAT INVITE EXPIRED';
+  end if;
+  if not accept then
+    update party_invites set status = 'declined' where id = iid;
+    return null;
+  end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T JOIN A PARTY'; end if;
+  perform _party_sync(v.party_id);
+  select * into p from parties where id = v.party_id for update;
+  if p.id is null then raise exception 'THAT PARTY IS GONE'; end if;
+  if p.state = 'game' then raise exception 'THAT PARTY IS IN A GAME. TRY AGAIN AFTER'; end if;
+  if _in_game(me) then raise exception 'FINISH YOUR GAME FIRST'; end if;
+  update party_invites set status = 'accepted' where id = iid;
+  if _party_of(me) is distinct from p.id then
+    perform _party_remove(me);
+    select count(*) into n from party_members where party_id = p.id;
+    if n >= 3 then raise exception 'THAT PARTY IS FULL'; end if;
+    insert into party_members (user_id, party_id, slot) values (me, p.id, n + 1);
+    update party_members set ready = false where party_id = p.id;
+    update parties set state = 'lobby' where id = p.id and state = 'queue';
+    delete from match_queue where party_id = p.id;
+    perform _party_fix(p.id);
+  end if;
+  return party_state();
+end $$;
+
+create or replace function public.party_leave() returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform _party_remove(auth.uid());
+end $$;
+
+-- Leader only: kick a member / give someone the crown / pick the mode (everyone has to ready again)
+create or replace function public.party_kick(uid uuid) returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid := _party_of(auth.uid());
+begin
+  perform _party_sync(pid);
+  if pid is null or (select leader from parties where id = pid) <> me then raise exception 'ONLY THE LEADER CAN DO THAT'; end if;
+  if uid = me or _party_of(uid) is distinct from pid then raise exception 'not allowed'; end if;
+  if (select state from parties where id = pid) = 'game' then raise exception 'WAIT UNTIL THE GAME IS OVER'; end if;
+  perform _party_remove(uid);
+  return party_state();
+end $$;
+
+create or replace function public.party_promote(uid uuid) returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid := _party_of(auth.uid());
+begin
+  perform _party_sync(pid);
+  if pid is null or (select leader from parties where id = pid) <> me then raise exception 'ONLY THE LEADER CAN DO THAT'; end if;
+  if uid = me or _party_of(uid) is distinct from pid then raise exception 'not allowed'; end if;
+  if (select state from parties where id = pid) <> 'lobby' then raise exception 'WAIT UNTIL YOU''RE IN THE LOBBY'; end if;
+  update party_members set slot = 0 where user_id = uid;   -- 0 sorts first, _party_fix makes it 1
+  update parties set leader = uid where id = pid;
+  update party_members set ready = false where party_id = pid;
+  perform _party_fix(pid);
+  return party_state();
+end $$;
+
+create or replace function public.party_set_mode(m text) returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid := _party_of(auth.uid());
+begin
+  if m is null or m not in ('full','ot','chaos') then raise exception 'BAD MODE'; end if;
+  perform _party_sync(pid);
+  if pid is null or (select leader from parties where id = pid) <> me then raise exception 'ONLY THE LEADER PICKS THE MODE'; end if;
+  if (select state from parties where id = pid) <> 'lobby' then raise exception 'CANCEL THE SEARCH FIRST'; end if;
+  update parties set mode = m where id = pid and mode <> m;
+  if found then update party_members set ready = false where party_id = pid; end if;
+  return party_state();
+end $$;
+
+-- READY / NOT READY. Un-readying while the party is searching cancels the search for everyone.
+create or replace function public.party_ready(r boolean) returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid := _party_of(auth.uid()); st text;
+begin
+  if pid is null then return null; end if;
+  perform _party_sync(pid);
+  select state into st from parties where id = pid for update;
+  if st = 'game' then return party_state(); end if;
+  if r and st <> 'lobby' then return party_state(); end if;
+  update party_members set ready = coalesce(r, false), seen = now() where user_id = me;
+  if not coalesce(r, false) and st = 'queue' then
+    update parties set state = 'lobby' where id = pid;
+    delete from match_queue where party_id = pid;
+  end if;
+  return party_state();
+end $$;
+
+-- The leader (or a solo player) stops searching
+create or replace function public.lobby_cancel() returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid := _party_of(auth.uid());
+begin
+  delete from match_queue where user_id = me;
+  if pid is not null and (select leader from parties where id = pid) = me then
+    update parties set state = 'lobby' where id = pid and state = 'queue';
+    update party_members set ready = false where party_id = pid;
+    delete from match_queue where party_id = pid;
+  end if;
+end $$;
+
+-- A game someone already made for me (I'm a solo player who got paired by someone else's search)?
+create or replace function public._lobby_paired(me uuid, qmode text) returns json language plpgsql security definer set search_path = public as $$
+declare mid uuid;
+begin
+  select id into mid from matches
+   where status = 'active' and mode = qmode and kind in ('ranked','showdown') and created_at > now() - interval '60 seconds'
+     and ((p1 = me and not p1_joined) or (p2 = me and not p2_joined))
+   order by created_at desc limit 1;
+  if mid is not null then
+    update matches set p1_joined = true where id = mid and p1 = me;
+    update matches set p2_joined = true where id = mid and p2 = me;
+    delete from match_queue where user_id = me;
+    return json_build_object('mid', mid, 'team', false);
+  end if;
+  select id into mid from team_matches
+   where status = 'active' and host = me and created_at > now() - interval '60 seconds' and not (me = any(joined))
+   order by created_at desc limit 1;
+  if mid is not null then
+    update team_matches set joined = joined || me where id = mid;
+    delete from match_queue where user_id = me;
+    return json_build_object('mid', mid, 'team', true);
+  end if;
+  return null;
+end $$;
+revoke execute on function public._lobby_paired(uuid, text) from public, anon, authenticated;
+
+-- The lobby's search (solo players and party leaders call it every 1.5 seconds). Returns {mid, team} once paired,
+-- {wait: true} if someone in the party isn't ready any more, null while searching.
+create or replace function public.lobby_find(qmode text default 'full') returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid; p parties; mkind text; mid uuid; o match_queue; ids uuid[]; oids uuid[]; j json;
+begin
+  if qmode is null or qmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
+  mkind := case when qmode = 'ot' then 'showdown' else 'ranked' end;
+  perform pg_advisory_xact_lock(424242);
+  perform _settle_stale();
+  pid := _party_of(me);
+  if pid is not null then
+    select * into p from parties where id = pid for update;
+    if p.leader <> me then raise exception 'ONLY THE PARTY LEADER CAN START'; end if;
+    if p.state = 'game' and exists (select 1 from team_matches where id = p.match_id and status = 'active') then
+      return json_build_object('mid', p.match_id, 'team', true);
+    end if;
+    if p.mode <> qmode then raise exception 'BAD MODE'; end if;
+    if exists (select 1 from party_members where party_id = pid and not ready) then
+      update parties set state = 'lobby' where id = pid;
+      delete from match_queue where user_id = me;
+      return json_build_object('wait', true);
+    end if;
+    update parties set state = 'queue' where id = pid;
+    ids := _party_ids(pid);
+  else
+    j := _lobby_paired(me, qmode);
+    if j is not null then return j; end if;
+    ids := array[me];
+  end if;
+
+  delete from match_queue where last_seen < now() - interval '10 seconds';
+  insert into match_queue (user_id, mode, party_id) values (me, qmode, pid)
+    on conflict (user_id) do update set last_seen = now(), party_id = excluded.party_id,
+      joined_at = case when match_queue.mode = excluded.mode then match_queue.joined_at else now() end,
+      mode = excluded.mode;
+
+  select * into o from match_queue where user_id <> me and mode = qmode order by joined_at limit 1;
+  if o.user_id is null then return null; end if;
+
+  if pid is null and o.party_id is null then
+    -- solo vs solo: a normal 1v1 game. The player who waited longest hosts.
+    insert into matches (p1, p2, p1_joined, p2_joined, kind, mode) values (o.user_id, me, false, true, mkind, qmode)
+      returning id into mid;
+    delete from match_queue where user_id in (me, o.user_id);
+    return json_build_object('mid', mid, 'team', false);
+  end if;
+  oids := case when o.party_id is null then array[o.user_id] else _party_ids(o.party_id) end;
+  insert into team_matches (host, a_ids, b_ids, joined, kind, mode) values (o.user_id, oids, ids, ids, 'team', qmode)
+    returning id into mid;
+  update parties set state = 'game', match_id = mid where id in (pid, o.party_id);
+  delete from match_queue where user_id in (me, o.user_id);
+  return json_build_object('mid', mid, 'team', true);
+end $$;
+
+-- 5 seconds and nobody: play Hard bots. Solo players get {solo:true} (the client starts a Hard game);
+-- a party gets a bots game where every member gets ranked rewards.
+create or replace function public.lobby_bots(qmode text default 'full') returns json language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid; p parties; mid uuid; j json;
+begin
+  if qmode is null or qmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
+  perform pg_advisory_xact_lock(424242);
+  pid := _party_of(me);
+  if pid is null then
+    j := _lobby_paired(me, qmode);       -- someone paired with me just now: play them instead
+    if j is not null then return j; end if;
+    delete from match_queue where user_id = me;
+    return json_build_object('solo', true);
+  end if;
+  select * into p from parties where id = pid for update;
+  if p.leader <> me then raise exception 'ONLY THE PARTY LEADER CAN START'; end if;
+  if p.state = 'game' and exists (select 1 from team_matches where id = p.match_id and status = 'active') then
+    return json_build_object('mid', p.match_id, 'team', true);
+  end if;
+  if exists (select 1 from party_members where party_id = pid and not ready) then
+    update parties set state = 'lobby' where id = pid;
+    delete from match_queue where user_id = me;
+    return json_build_object('wait', true);
+  end if;
+  delete from match_queue where user_id = me;
+  insert into team_matches (host, a_ids, b_ids, joined, kind, mode) values (me, _party_ids(pid), '{}', array[me], 'bots', p.mode)
+    returning id into mid;
+  update parties set state = 'game', match_id = mid where id = pid;
+  return json_build_object('mid', mid, 'team', true, 'bots', true);
+end $$;
+
+-- ---------- Party games: heartbeat, results, quitting ----------
+create or replace function public._team_result(mid uuid) returns json language sql stable security definer set search_path = public as $$
+  select json_build_object('id', m.id, 'status', m.status, 'win_side', m.win_side, 'a_score', m.a_score, 'b_score', m.b_score,
+    'a_ids', m.a_ids, 'b_ids', m.b_ids, 'host', m.host, 'kind', m.kind, 'mode', m.mode, 'results', m.results,
+    'boost', m.boost, 'rewarded', m.rewarded,
+    'ranks', (select json_object_agg(p.id, p.rank) from profiles p where p.id = any(m.a_ids || m.b_ids)))
+  from team_matches m where m.id = mid
+$$;
+revoke execute on function public._team_result(uuid) from public, anon, authenticated;
+
+-- side = 'A' / 'B' won (null = tie). Winners take 10% (+5% per 7 points of margin, max 40%) of the losing team's
+-- average rank (vs bots: their own rank, like Hard), +10 gold and a pass tier. Losers lose 10%+ of their own rank.
+create or replace function public._team_settle(mid uuid, side text, margin int) returns void language plpgsql security definer set search_path = public as $$
+declare m team_matches; mult int := _boost(); u uuid; r int; amt int; lost int; pct numeric; avgl numeric;
+        res jsonb; win_ids uuid[]; lose_ids uuid[]; capped boolean := false;
+begin
+  select * into m from team_matches where id = mid for update;
+  if m.id is null or m.status <> 'active' then return; end if;
+  res := m.results;
+  if side is null then
+    foreach u in array (m.a_ids || m.b_ids) loop
+      continue when u = any(m.quit_ids);
+      res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'tie', 'd', 0, 'g', 0));
+    end loop;
+    update team_matches set status = 'finished', win_side = null, results = res, boost = mult, finished_at = now() where id = mid;
+    return;
+  end if;
+  pct := least(0.10 + 0.05 * floor(greatest(margin, 0) / 7.0), 0.40);
+  win_ids := case when side = 'A' then m.a_ids else m.b_ids end;
+  lose_ids := case when side = 'A' then m.b_ids else m.a_ids end;
+  -- party VS party (from the online list): only 3 rewarded wins a day between the same two leaders
+  if m.kind = 'challenge' and (select count(*) from team_matches t
+       where t.id <> mid and t.kind = 'challenge' and t.status = 'finished' and t.rewarded and t.finished_at >= _game_day_start()
+         and ((t.host = m.host and t.b_ids[1] = m.b_ids[1]) or (t.host = m.b_ids[1] and t.b_ids[1] = m.host))) >= 3 then
+    capped := true;
+  end if;
+  select avg(rank) into avgl from profiles where id = any(lose_ids);
+  foreach u in array win_ids loop
+    continue when u = any(m.quit_ids);
+    select rank into r from profiles where id = u for update;
+    if capped then
+      amt := 0;
+      update profiles set wins = wins + 1 where id = u;
+    else
+      amt := greatest(1, round(coalesce(avgl, r) * pct))::int * mult;
+      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 * mult where id = u;
+      perform _xmas_win(u);
+    end if;
+    res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'win', 'd', amt, 'g', case when capped then 0 else 10 * mult end));
+  end loop;
+  foreach u in array lose_ids loop
+    continue when u = any(m.quit_ids);
+    select rank into r from profiles where id = u for update;
+    lost := case when capped then 0 else least(greatest(1, round(r * pct))::int * mult, greatest(r - 1, 0)) end;
+    update profiles set rank = rank - lost, losses = losses + 1 where id = u;
+    res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'loss', 'd', -lost, 'g', 0));
+  end loop;
+  update team_matches set status = 'finished', win_side = side, results = res, rewarded = not capped, boost = mult,
+         finished_at = now() where id = mid;
+end $$;
+revoke execute on function public._team_settle(uuid, text, int) from public, anon, authenticated;
+
+-- The host (with the score) and team B's leader call this every few seconds
+create or replace function public.team_heartbeat(mid uuid, sa int default null, sb int default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update team_matches set a_seen = now(), a_score = coalesce(sa, a_score), b_score = coalesce(sb, b_score)
+   where id = mid and host = auth.uid() and status = 'active';
+  update team_matches set b_seen = now() where id = mid and b_ids[1] = auth.uid() and status = 'active';
+end $$;
+
+create or replace function public.finish_team_match(mid uuid, sa int, sb int) returns json language plpgsql security definer set search_path = public as $$
+declare m team_matches;
+begin
+  select * into m from team_matches where id = mid for update;
+  if m.id is null or m.host <> auth.uid() then raise exception 'not allowed'; end if;
+  if m.status = 'active' then
+    sa := greatest(0, least(coalesce(sa, 0), 300)); sb := greatest(0, least(coalesce(sb, 0), 300));
+    update team_matches set a_score = sa, b_score = sb where id = mid;
+    perform _team_settle(mid, case when sa > sb then 'A' when sb > sa then 'B' end, abs(sa - sb));
+  end if;
+  return _team_result(mid);
+end $$;
+
+-- QUIT. A leader quitting loses the game for their team (by the current margin). Anyone else just leaves:
+-- they lose rank like a quit (10% of their rank) and their player goes back to the computer.
+create or replace function public.concede_team_match(mid uuid) returns json language plpgsql security definer set search_path = public as $$
+declare m team_matches; me uuid := auth.uid(); r int; lost int; mult int := _boost();
+begin
+  select * into m from team_matches where id = mid for update;
+  if m.id is null or not (me = any(m.a_ids) or me = any(m.b_ids)) then raise exception 'not allowed'; end if;
+  if m.status = 'active' then
+    if me = m.host then perform _team_settle(mid, 'B', m.b_score - m.a_score);
+    elsif me = m.b_ids[1] then perform _team_settle(mid, 'A', m.a_score - m.b_score);
+    elsif not (me = any(m.quit_ids)) then
+      select rank into r from profiles where id = me for update;
+      lost := least(greatest(1, round(r * 0.10))::int * mult, greatest(r - 1, 0));
+      update profiles set rank = rank - lost, losses = losses + 1 where id = me;
+      update team_matches set quit_ids = quit_ids || me,
+             results = results || jsonb_build_object(me::text, jsonb_build_object('r', 'quit', 'd', -lost, 'g', 0)) where id = mid;
+    end if;
+  end if;
+  return _team_result(mid);
+end $$;
+
+-- The other team's leader vanished (45 seconds): claim the win
+create or replace function public.claim_team_forfeit(mid uuid) returns json language plpgsql security definer set search_path = public as $$
+declare m team_matches; me uuid := auth.uid();
+begin
+  select * into m from team_matches where id = mid for update;
+  if m.id is null or cardinality(m.b_ids) = 0 or me not in (m.host, m.b_ids[1]) then raise exception 'not allowed'; end if;
+  if m.status = 'active' then
+    if (case when me = m.host then m.b_seen else m.a_seen end) > now() - interval '45 seconds' then
+      raise exception 'opponent still connected';
+    end if;
+    if me = m.host then perform _team_settle(mid, 'A', m.a_score - m.b_score);
+    else perform _team_settle(mid, 'B', m.b_score - m.a_score);
+    end if;
+  end if;
+  return _team_result(mid);
+end $$;
+
+-- Abandoned party games: very old ones close with no result; otherwise the leader seen last wins
+-- (a bots game whose host vanished is a loss for the party)
+create or replace function public._team_stale() returns void language plpgsql security definer set search_path = public as $$
+declare m team_matches;
+begin
+  update team_matches set status = 'finished', finished_at = now()
+   where status = 'active' and created_at < now() - interval '6 hours';
+  for m in select * from team_matches where status = 'active'
+             and greatest(a_seen, case when cardinality(b_ids) = 0 then a_seen else b_seen end) < now() - interval '60 seconds'
+             for update skip locked loop
+    if cardinality(m.b_ids) = 0 or m.b_seen > m.a_seen then perform _team_settle(m.id, 'B', 0);
+    else perform _team_settle(m.id, 'A', 0);
+    end if;
+  end loop;
+end $$;
+revoke execute on function public._team_stale() from public, anon, authenticated;
+
+create or replace function public._settle_stale()
+returns void language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  update matches set status = 'finished', rank_moved = 0, rank_lost = 0, finished_at = now()
+   where status = 'active' and created_at < now() - interval '6 hours';
+  for m in select * from matches where status = 'active'
+             and greatest(p1_seen, p2_seen) < now() - interval '60 seconds' for update skip locked loop
+    if m.p1_seen >= m.p2_seen then perform _settle(m.id, m.p1, m.p2, 0);
+    else perform _settle(m.id, m.p2, m.p1, 0);
+    end if;
+  end loop;
+  perform _team_stale();
+end $$;
+revoke execute on function public._settle_stale() from public, anon, authenticated;
+
+-- In a game right now? (1v1 or a party game, seen in the last 20 seconds)
+create or replace function public._in_game(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from matches where status = 'active' and (
+           (p1 = uid and p1_seen > now() - interval '20 seconds') or (p2 = uid and p2_seen > now() - interval '20 seconds')))
+      or exists (select 1 from team_matches where status = 'active' and a_seen > now() - interval '20 seconds'
+           and (uid = any(a_ids) or uid = any(b_ids)) and not (uid = any(quit_ids)));
+$$;
+revoke execute on function public._in_game(uuid) from public, anon, authenticated;
+
+-- The old queue (pages that haven't reloaded yet) never pairs with a party
+create or replace function public.find_match(qmode text default 'full')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare j json;
+begin
+  if _party_of(auth.uid()) is not null then raise exception 'RELOAD THE PAGE TO PLAY WITH YOUR PARTY'; end if;
+  j := lobby_find(qmode);
+  if j is null or coalesce((j->>'team')::boolean, false) then return null; end if;
+  return (j->>'mid')::uuid;
+end $$;
+
+-- VS from the online list: the leader of a party (or a solo player) challenges a leader or a solo player.
+-- If either side is a party, YES makes a party game (both whole parties, missing spots are the computer).
+create or replace function public.send_challenge(target text, gmode text default 'full')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); mine profiles; them profiles; cid uuid; pid uuid; tpid uuid;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if gmode is null or gmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
+  select * into mine from profiles where id = me;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T CHALLENGE'; end if;
+  target := btrim(coalesce(target, ''));
+  if target = '' then raise exception 'TYPE A USERNAME'; end if;
+  select * into them from profiles where lower(username) = lower(target);
+  if them.id is null then select * into them from profiles where lower(display_name) = lower(target); end if;
+  if them.id is null then raise exception 'NO PLAYER NAMED %', upper(target); end if;
+  if them.id = me then raise exception 'YOU CAN''T CHALLENGE YOURSELF'; end if;
+  if _is_banned(them.id) then raise exception '% CAN''T PLAY RIGHT NOW', upper(them.username); end if;
+  pid := _party_of(me); tpid := _party_of(them.id);
+  perform _party_sync(pid); perform _party_sync(tpid);
+  if pid is not null and pid = tpid then raise exception 'THEY''RE IN YOUR PARTY'; end if;
+  if pid is not null and (select leader from parties where id = pid) <> me then
+    raise exception 'ONLY YOUR PARTY LEADER CAN SEND A VS';
+  end if;
+  if pid is not null and (select state from parties where id = pid) <> 'lobby' then raise exception 'CANCEL YOUR SEARCH FIRST'; end if;
+  if tpid is not null and (select leader from parties where id = tpid) <> them.id then
+    raise exception '% IS IN A PARTY. VS THEIR LEADER %', upper(them.username),
+      upper((select username from profiles where id = (select leader from parties where id = tpid)));
+  end if;
+  perform _settle_stale();
+  if _in_game(them.id) then raise exception '% IS IN A GAME. TRY AGAIN SOON', upper(them.username); end if;
+  if exists (select 1 from challenges where from_id = me and created_at > now() - interval '3 seconds') then
+    raise exception 'SLOW DOWN';
+  end if;
+  update challenges set status = 'cancelled' where from_id = me and status = 'pending';
+  insert into challenges (from_id, to_id, from_name, to_name, mode)
+    values (me, them.id, mine.username, them.username, gmode) returning id into cid;
+  delete from challenges where created_at < now() - interval '1 day';
+  return cid;
+end $$;
+
+create or replace function public.respond_challenge(cid uuid, accept boolean)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); c challenges; mid uuid; pid uuid; fpid uuid; aids uuid[]; bids uuid[];
+begin
+  select * into c from challenges where id = cid for update;
+  if c.id is null or c.to_id <> me then raise exception 'not allowed'; end if;
+  if c.status <> 'pending' then raise exception 'THAT CHALLENGE WAS CANCELLED'; end if;
+  if c.created_at < now() - interval '32 seconds' then
+    update challenges set status = 'cancelled' where id = cid;
+    raise exception 'THAT CHALLENGE EXPIRED';
+  end if;
+  if not accept then
+    update challenges set status = 'declined' where id = cid;
+    return null;
+  end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T PLAY'; end if;
+  if _is_banned(c.from_id) then raise exception 'THAT PLAYER CAN''T PLAY RIGHT NOW'; end if;
+  pid := _party_of(me); fpid := _party_of(c.from_id);
+  perform _party_sync(pid); perform _party_sync(fpid);
+  if pid is not null and (select leader from parties where id = pid) <> me then raise exception 'ONLY YOUR PARTY LEADER CAN SAY YES'; end if;
+  if pid is not null and (select state from parties where id = pid) = 'game' then raise exception 'YOUR PARTY IS IN A GAME'; end if;
+  if fpid is not null and (select state from parties where id = fpid) = 'game' then raise exception 'THEIR PARTY IS IN A GAME'; end if;
+  if pid is null and fpid is null then
+    insert into matches (p1, p2, p1_joined, p2_joined, kind, mode) values (c.from_id, me, true, true, 'challenge', c.mode)
+      returning id into mid;
+    update challenges set status = 'accepted', match_id = mid where id = cid;
+  else
+    aids := case when fpid is null then array[c.from_id] else _party_ids(fpid) end;
+    bids := case when pid is null then array[me] else _party_ids(pid) end;
+    insert into team_matches (host, a_ids, b_ids, joined, kind, mode) values (c.from_id, aids, bids, aids || bids, 'challenge', c.mode)
+      returning id into mid;
+    update parties set state = 'game', match_id = mid where id in (pid, fpid);
+    update challenges set status = 'accepted', team_mid = mid where id = cid;
+  end if;
+  delete from match_queue where user_id in (me, c.from_id) or party_id in (pid, fpid);
+  update challenges set status = 'cancelled' where status = 'pending' and id <> cid and (from_id in (me, c.from_id) or to_id in (me, c.from_id));
+  return mid;
+end $$;
+
+-- Chat: party chat ('party-<party id>') and party game chat (the team match id)
+create or replace function public._my_party() returns uuid language sql stable security definer set search_path = public as $$
+  select party_id from party_members where user_id = auth.uid()
+$$;
+revoke execute on function public._my_party() from public, anon;
+grant execute on function public._my_party() to authenticated;
+drop policy if exists "players read their chats" on public.chat_messages;
+create policy "players read their chats" on public.chat_messages
+  for select to authenticated using (
+    channel = 'global'
+    or exists (select 1 from public.matches m where m.id::text = channel and auth.uid() in (m.p1, m.p2))
+    or exists (select 1 from public.team_matches t where t.id::text = channel and (auth.uid() = any(t.a_ids) or auth.uid() = any(t.b_ids)))
+    or channel = 'party-' || coalesce(public._my_party()::text, '-'));
+
+-- Player of the day / week / month: party games count too (each player's own team score; leaving early = a loss)
+create or replace function public._potp_top(t0 timestamptz, t1 timestamptz, need int) returns json
+language sql stable security definer set search_path = public as $$
+  with g as (
+    select p1 as uid, (winner = p1)::int as w, (winner is not null and winner <> p1)::int as l, (winner is null)::int as t,
+           p1_score as pts, p1_score - p2_score as diff
+      from matches where status = 'finished' and finished_at >= t0 and finished_at < t1
+    union all
+    select p2, (winner = p2)::int, (winner is not null and winner <> p2)::int, (winner is null)::int,
+           p2_score, p2_score - p1_score
+      from matches where status = 'finished' and finished_at >= t0 and finished_at < t1
+    union all
+    select user_id, (result = 'win')::int, (result = 'loss')::int, (result = 'tie')::int,
+           coalesce(my_score, 0), coalesce(my_score, 0) - coalesce(ai_score, 0)
+      from ai_games where level = 'hard' and stage is null and status = 'finished' and result in ('win', 'loss', 'tie')
+       and finished_at >= t0 and finished_at < t1
+    union all
+    select x.uid, (m.win_side = x.side and not (x.uid = any(m.quit_ids)))::int,
+           ((x.uid = any(m.quit_ids)) or (m.win_side is not null and m.win_side <> x.side))::int,
+           (m.win_side is null and not (x.uid = any(m.quit_ids)))::int,
+           case when x.side = 'A' then m.a_score else m.b_score end,
+           case when x.side = 'A' then m.a_score - m.b_score else m.b_score - m.a_score end
+      from team_matches m
+      cross join lateral (select unnest(m.a_ids) as uid, 'A' as side union all select unnest(m.b_ids), 'B') x
+     where m.status = 'finished' and m.finished_at >= t0 and m.finished_at < t1 and m.results <> '{}'
+  ), s as (
+    select uid, count(*)::int as games, sum(w)::int as w, sum(l)::int as l, sum(t)::int as t, sum(pts)::int as pts, sum(diff)::int as diff,
+           (30 * sum(w) + 10 * sum(t) - 10 * sum(l) + sum(pts) + sum(diff))::int as score
+      from g group by uid having count(*) >= need
+  )
+  select json_build_object('id', p.id, 'name', p.display_name, 'username', p.username, 'color', p.jersey_color,
+           'games', s.games, 'w', s.w, 'l', s.l, 't', s.t, 'pts', s.pts, 'diff', s.diff, 'score', s.score)
+    from s join profiles p on p.id = s.uid
+   where not _is_banned(p.id)
+   order by s.score desc, s.w desc, s.diff desc, p.created_at asc
+   limit 1
+$$;
+revoke execute on function public._potp_top(timestamptz, timestamptz, int) from public, anon, authenticated;
+
+revoke execute on function public.party_state() from public, anon;
+revoke execute on function public.party_invite(uuid) from public, anon;
+revoke execute on function public.party_respond(uuid, boolean) from public, anon;
+revoke execute on function public.party_leave() from public, anon;
+revoke execute on function public.party_kick(uuid) from public, anon;
+revoke execute on function public.party_promote(uuid) from public, anon;
+revoke execute on function public.party_set_mode(text) from public, anon;
+revoke execute on function public.party_ready(boolean) from public, anon;
+revoke execute on function public.lobby_cancel() from public, anon;
+revoke execute on function public.lobby_find(text) from public, anon;
+revoke execute on function public.lobby_bots(text) from public, anon;
+revoke execute on function public.team_heartbeat(uuid, int, int) from public, anon;
+revoke execute on function public.finish_team_match(uuid, int, int) from public, anon;
+revoke execute on function public.concede_team_match(uuid) from public, anon;
+revoke execute on function public.claim_team_forfeit(uuid) from public, anon;
+grant execute on function public.party_state() to authenticated;
+grant execute on function public.party_invite(uuid) to authenticated;
+grant execute on function public.party_respond(uuid, boolean) to authenticated;
+grant execute on function public.party_leave() to authenticated;
+grant execute on function public.party_kick(uuid) to authenticated;
+grant execute on function public.party_promote(uuid) to authenticated;
+grant execute on function public.party_set_mode(text) to authenticated;
+grant execute on function public.party_ready(boolean) to authenticated;
+grant execute on function public.lobby_cancel() to authenticated;
+grant execute on function public.lobby_find(text) to authenticated;
+grant execute on function public.lobby_bots(text) to authenticated;
+grant execute on function public.team_heartbeat(uuid, int, int) to authenticated;
+grant execute on function public.finish_team_match(uuid, int, int) to authenticated;
+grant execute on function public.concede_team_match(uuid) to authenticated;
+grant execute on function public.claim_team_forfeit(uuid) to authenticated;

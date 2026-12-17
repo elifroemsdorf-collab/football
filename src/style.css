@@ -1290,3 +1290,114 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .song-chip .song-skip:hover { color: var(--hi, #ffd54a); }
 .song-chip.off { opacity: 0.45; }
 .menu .topline .song-chip + .fs-menu { margin-left: 0; }
+
+/* ---------- The field lobby (main menu): your party on the field ---------- */
+.menu.lobby { display: block; height: 100vh; height: 100dvh; min-height: 0; padding: 0; overflow: hidden; }
+.menu.lobby > .lobby-chars { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; image-rendering: pixelated; }
+.menu.lobby > .lobby-top { position: absolute; top: 0; left: 0; right: 0; z-index: 9; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; padding: 8px 12px; background: linear-gradient(rgba(0,0,0,0.75), rgba(0,0,0,0.35)); }
+.lobby-title { margin: 0; font-size: clamp(10px, 1.6vw, 16px); white-space: nowrap; }
+.lobby-top .boost-banner { margin: 0; padding: 4px 10px; font-size: 9px; }
+.lobby-top .boost-banner span { display: none; }
+.lobby-top .boost-next { margin: 0; white-space: nowrap; }
+.menu.lobby .lobby-top .gold { margin-left: auto; }
+.lobby-tools { display: inline-flex; align-items: center; gap: 6px; }
+.lobby-tools .fs-menu { background: rgba(0,0,0,0.7); padding: 6px 9px; font-size: 8px; }
+.lobby-top .online-wrap { position: relative; }
+.online-btn.burger { gap: 7px; padding: 6px 10px; }
+.burger-ic { display: inline-flex; flex-direction: column; gap: 3px; }
+.burger-ic i { display: block; width: 16px; height: 3px; background: #fff; }
+.lobby-top .online-list { left: auto; right: 0; width: min(380px, calc(100vw - 24px)); max-height: min(440px, 70vh); }
+.op.lop { cursor: default; padding: 4px; }
+.op.lop .op-act { font-size: 7px; padding: 5px 7px; flex: none; }
+.op.lop .op-tag.in-party { color: var(--ok); }
+.op.lop .op-mode { display: block; }
+
+/* left side: shop, inventory and the rest */
+.menu.lobby > .lobby-side { position: absolute; left: 10px; top: 56px; z-index: 6; display: flex; flex-direction: column; gap: 5px; width: 148px; max-height: calc(100vh - 330px); overflow-y: auto; scrollbar-width: none; }
+.side-btn { position: relative; display: flex; align-items: center; gap: 9px; padding: 7px 9px; font: inherit; font-size: 8px; color: #fff; text-align: left; cursor: pointer;
+  background: rgba(0,0,0,0.72); border: 2px solid #3a3a3a; box-shadow: 2px 2px 0 #000; }
+.side-btn:hover, .side-btn:focus-visible { border-color: var(--hi); color: var(--hi); }
+.side-btn .px-ic, .side-btn .coin { width: 16px; height: 16px; flex: none; }
+.side-btn .lo-x { width: 16px; text-align: center; font-size: 12px; }
+.side-btn.alt { border-color: #8e24aa; }
+.side-btn.ghost { background: rgba(0,0,0,0.45); color: #bbb; }
+.side-btn .new-dot { position: absolute; top: -3px; right: -3px; }
+.side-btn .flag-count { margin-left: auto; font-style: normal; background: var(--err); padding: 1px 4px; font-size: 7px; }
+.menu.lobby > .xpass { display: none; }
+.menu.lobby.show-pass > .xpass { display: flex; position: absolute; left: 168px; right: auto; top: 56px; transform: none; z-index: 8; max-height: calc(100vh - 80px); }
+@media (min-width: 1180px) and (min-height: 700px) {
+  .menu.lobby > .xpass { display: flex; position: absolute; right: 12px; left: auto; top: 50%; transform: translateY(-58%); width: 250px; margin: 0; }
+  .menu.lobby.show-pass > .xpass { left: auto; right: 12px; top: 50%; transform: translateY(-58%); }
+  .menu.lobby .side-btn.t-pass { display: none; }
+}
+
+/* name tags over heads: ✔ READY, rank, name */
+.menu.lobby > .lobby-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.ltag { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto;
+  background: none; border: 0; padding: 4px 6px; font: inherit; color: #fff; cursor: pointer; }
+.ltag[tabindex="-1"] { cursor: default; }
+.ltag .lt-rank { font-size: clamp(16px, 2.6vw, 30px); padding: 0; line-height: 1; }
+.ltag.mid .lt-rank { font-size: clamp(22px, 3.6vw, 44px); }
+.ltag .lt-name { font-size: clamp(8px, 1vw, 11px); text-shadow: 2px 2px 0 #000, 0 0 8px #000; white-space: nowrap; }
+.ltag .lt-lead { font-style: normal; color: #ffd700; }
+.lt-ready { font-size: clamp(8px, 1vw, 11px); color: #3dff6e; text-shadow: 0 0 8px #00c853, 2px 2px 0 #000; animation: ready-pop 1.2s ease-in-out infinite; }
+@keyframes ready-pop { 50% { transform: scale(1.08); } }
+.lplus { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  width: calc(var(--s) * 16px); min-width: 54px; padding: 8px 0; font: inherit; color: #fff; background: rgba(0,0,0,0.45); border: 3px dashed rgba(255,255,255,0.55); }
+.lplus b { font-size: clamp(26px, 4vw, 46px); line-height: 1; font-weight: normal; color: var(--hi); text-shadow: 3px 3px 0 #000; }
+.lplus span { font-size: 7px; letter-spacing: 1px; }
+.lplus:hover, .lplus:focus-visible { border-color: var(--hi); background: rgba(0,0,0,0.65); }
+.lmenu { position: fixed; z-index: 40; transform: translate(-50%, -100%); display: flex; flex-direction: column; gap: 6px; padding: 10px; min-width: 150px;
+  background: #070707; border: 3px solid #333; box-shadow: 4px 4px 0 #000; font-size: 8px; text-align: center; }
+.lmenu b { font-weight: normal; color: var(--hi); }
+
+/* bottom: PLAY (the long button) and the game mode squares */
+.menu.lobby > .lobby-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 6; width: min(560px, calc(100vw - 24px));
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.lobby-status { margin: 0; text-align: center; font-size: 8px; line-height: 1.6; color: #e0e0e0; text-shadow: 2px 2px 0 #000; min-height: 13px; }
+.lobby-status.err { color: var(--err); }
+.lobby .play-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px 12px; font-size: clamp(14px, 2.4vw, 22px); }
+.lobby .play-btn .px-ic { width: 22px; height: 22px; }
+.lobby .play-btn.searching { background: #2e7d32; border-color: #69f0ae; color: #fff; }
+.lobby-modes { display: flex; gap: 6px; justify-content: center; }
+.mode-sq { position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 1 / 0.82; max-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 3px; font: inherit; font-size: 7px; line-height: 1.4; color: #fff; cursor: pointer; text-align: center;
+  background: rgba(0,0,0,0.75); border: 2px solid #3a3a3a; box-shadow: 2px 2px 0 #000; }
+.mode-sq .px-ic { width: 20px; height: 20px; }
+.mode-sq .bm-ic { font-size: 18px; font-weight: normal; line-height: 1; }
+.mode-sq:hover, .mode-sq:focus-visible { border-color: #fff; }
+.mode-sq.on { border-color: var(--hi); color: var(--hi); box-shadow: 0 0 0 2px var(--hi), 2px 2px 0 2px #000; }
+.mode-sq.m-ot .px-ic { color: #ff8a65; } .mode-sq.m-chaos .px-ic { color: #b388ff; } .mode-sq.m-cpu .px-ic { color: #90caf9; } .mode-sq.m-dyn .px-ic { color: #ffd54f; }
+.mode-sq .new-dot { position: absolute; top: -3px; right: -3px; }
+
+/* chat: bottom left, with a PARTY tab in a party */
+.menu.lobby > .lobby-chatbox { position: fixed; left: 10px; bottom: 10px; z-index: 5; width: min(300px, calc(50vw - 300px)); min-width: 220px; border: 3px solid #333; box-shadow: 4px 4px 0 #000; }
+.lobby-chatbox .chat .chat-log { height: 150px; background: rgba(0,0,0,0.86); }
+.chat-tabs { display: flex; background: #000; }
+.chat-tabs .ctab { flex: 1; font: inherit; font-size: 7px; padding: 5px; color: #999; background: #111; border: 0; border-bottom: 2px solid #333; cursor: pointer; }
+.chat-tabs .ctab.on { color: var(--hi); background: #000; border-bottom-color: var(--hi); }
+
+/* small screens: icons only on the left, smaller squares, chat tucked away */
+@media (max-width: 1000px), (max-height: 640px) {
+  .menu.lobby > .lobby-side { width: auto; top: 50px; gap: 4px; max-height: calc(100vh - 60px); }
+  .side-btn { padding: 6px; }
+  .side-btn > span:not(.lo-x) { display: none; }
+  .menu.lobby.show-pass > .xpass { left: 56px; }
+  .menu.lobby > .lobby-chatbox { width: 230px; min-width: 0; }
+  .lobby-chatbox .chat .chat-log { height: 90px; }
+}
+@media (max-width: 760px) {
+  .lobby-title, .lobby-top .boost-next, .lobby-top .boost-banner, .lobby-tools .song-chip { display: none; }
+  .menu.lobby > .lobby-chatbox { left: auto; right: 8px; bottom: auto; top: 50px; width: 200px; }
+  .lobby-chatbox .chat .chat-log { height: 70px; }
+  .lobby-chatbox:not(:focus-within) .chat:not(.collapsed) .chat-log { height: 50px; }
+  .mode-sq { font-size: 6px; gap: 3px; }
+  .mode-sq span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .lobby .play-btn { padding: 10px; }
+}
+@media (max-height: 520px) {
+  .mode-sq { aspect-ratio: auto; height: 42px; }
+  .mode-sq .px-ic { width: 14px; height: 14px; }
+  .lobby .play-btn { padding: 8px; }
+  .menu.lobby > .lobby-chatbox { display: none; }
+}

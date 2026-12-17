@@ -144,7 +144,7 @@ function drawGift(ctx, x, y, [box, ribbon]) {
   ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillRect(x + 3, y - 1, 1, 1);
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '' } = {}) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '', noTeam = false } = {}) {
   const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -369,7 +369,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
     const now = performance.now() / 1000;
     const heads = []; // top of each helmet, for the crown
-    for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
+    for (let x = 8; !noTeam && x < W - 8; x += 22 + Math.floor(tr() * 26)) {
       if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
       heads.push([x, y - hgt - 6]);

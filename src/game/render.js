@@ -3,6 +3,8 @@ import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, 
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
+// Circles under controlled players: party leader / solo red, 2nd blue, 3rd green  [fill, outline]
+const PARTY_RING = [['rgba(229,57,53,0.35)', '#ff5252'], ['rgba(30,136,229,0.38)', '#42a5f5'], ['rgba(67,160,71,0.38)', '#66bb6a']];
 
 export const W = 960;
 export const H = 540;
@@ -150,6 +152,9 @@ export class Renderer {
     this.ballSkin = (s.t[s.ret ? def : s.o] || {}).ball || null;
     const me = view.me;
     const iAmOffense = me === s.o;
+    // Party games: 0 = the leader (or a solo player), 1 / 2 = teammates (they steer a receiver / their own defender)
+    const mySlot = view.slot || 0;
+    const lme = mySlot ? null : me;
 
     // Celebration: zoom in on the scorer (and back out after)
     this.celZ = this.celZ || 1;
@@ -208,20 +213,19 @@ export class Renderer {
       if (s.ph === 'presnap') {
         const rb = this.playerScreen(1);
         const pulse = 0.5 + 0.5 * Math.sin(t * 6);
-        this.ring(rb.sx, rb.sy, 15, 7, `rgba(30,136,229,${0.45 + 0.35 * pulse})`, '#64b5f6');
-        if (iAmOffense) {
-          const qb = this.playerScreen(0);
-          this.ring(qb.sx, qb.sy, 14, 6, 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.7)');
-        }
+        this.ring(rb.sx, rb.sy, 15, 7, `rgba(255,200,40,${0.35 + 0.35 * pulse})`, '#ffd54a');   // handoff target
+        const qb = this.playerScreen(0);   // the leader is the QB
+        this.ring(qb.sx, qb.sy, 14, 6, PARTY_RING[0][0], PARTY_RING[0][1]);
       }
-      if (s.cd >= 0 && this.disp[s.cd]) {
-        const p = this.playerScreen(s.cd);
-        this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
+      // Circles under the players people control: leader (or solo) red, 2nd blue, 3rd green
+      const ringAt = (i, slot) => { if (i >= 0 && this.disp[i]) { const p = this.playerScreen(i); this.ring(p.sx, p.sy, 15, 7, PARTY_RING[slot][0], PARTY_RING[slot][1]); } };
+      if (s.cd >= 0) ringAt(s.cd, 0);
+      if (s.ret && s.kc >= 0) ringAt(s.kc, 0);
+      if (s.ph === 'live' && this.dball.st === 'held' && this.dball.c >= 0) {
+        const cTeam = s.ret ? def : s.o;
+        if (!(s.hc && s.hc[cTeam] && s.hc[cTeam].includes(this.dball.c))) ringAt(this.dball.c, 0);
       }
-      if (s.ret && s.kc >= 0 && this.disp[s.kc]) {
-        const p = this.playerScreen(s.kc);
-        this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
-      }
+      if (s.hc) for (const side of ['A', 'B']) (s.hc[side] || []).forEach((i, k) => ringAt(i, k + 1));
       for (const i of order) {
         const p = this.disp[i];
         const off = i < 7;
@@ -252,23 +256,28 @@ export class Renderer {
         }
       }
       const carrierTeam = s.ret ? def : s.o;
-      if (s.cd >= 0 && this.disp[s.cd] && me !== s.o && !s.ret) {
+      if (mySlot && s.hc && s.hc[me]) {
+        // teammates: an arrow over their own player in their color
+        const i = s.hc[me][mySlot - 1];
+        if (i >= 0 && this.disp[i]) { const p = this.playerScreen(i); this.arrow(p.sx, p.sy - 40, PARTY_RING[mySlot][1]); }
+      }
+      if (s.cd >= 0 && this.disp[s.cd] && lme !== s.o && !s.ret) {
         const p = this.playerScreen(s.cd);
         this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
-      if (this.dball.st === 'held' && s.ph === 'live' && me === carrierTeam) {
+      if (this.dball.st === 'held' && s.ph === 'live' && lme === carrierTeam) {
         const p = this.playerScreen(this.dball.c);
         if (p) this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
       // Kickoff: arrows over the cover man you steer / your returner waiting for the kick
       if (s.ko && s.ph === 'live') {
-        if (me === s.o && s.kc >= 0 && this.disp[s.kc]) { const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
-        if (me === def && this.dball.st !== 'held' && this.disp[13]) { const p = this.playerScreen(13); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
-      } else if (s.ret && s.ph === 'live' && me === s.o && s.kc >= 0 && this.disp[s.kc]) {
+        if (lme === s.o && s.kc >= 0 && this.disp[s.kc]) { const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+        if (lme === def && this.dball.st !== 'held' && this.disp[13]) { const p = this.playerScreen(13); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+      } else if (s.ret && s.ph === 'live' && lme === s.o && s.kc >= 0 && this.disp[s.kc]) {
         const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d');   // chasing an interception
       }
       // Fumble: the offense steers whoever is closest to the ball
-      if (s.lc >= 0 && s.ph === 'live' && me === s.o && this.disp[s.lc]) {
+      if (s.lc >= 0 && s.ph === 'live' && lme === s.o && this.disp[s.lc]) {
         const p = this.playerScreen(s.lc);
         this.arrow(p.sx, p.sy - 40, '#ffe14d');
       }
@@ -280,7 +289,10 @@ export class Renderer {
         else if (me === s.o && s.ret && s.kc >= 0) ctl = s.kc;
         else if (me === s.o && s.lc >= 0) ctl = s.lc;
         else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
-        if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
+        if (mySlot) {
+          const i = s.hc && s.hc[me] ? s.hc[me][mySlot - 1] : -1;
+          if (i >= 0 && this.disp[i]) this.drawStamina(this.playerScreen(i), s.hs[me][mySlot - 1], s.hp && s.hp[me][mySlot - 1]);
+        } else if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
 
       // Web / Iron footballs: a web line or beam from the QB that follows the ball until the play ends
@@ -314,7 +326,17 @@ export class Renderer {
     // Help line
     ctx.fillStyle = '#000';
     ctx.fillRect(0, H - 26, W, 26);
-    this.text(this.helpText(s, me), W / 2, H - 9, 9, '#bbb');
+    this.text(view.slot ? this.partyHelp(s, me, view.slot) : this.helpText(s, me), W / 2, H - 9, 9, '#bbb');
+  }
+
+  // Party teammates (slots 2 and 3)
+  partyHelp(s, me, slot) {
+    const col = slot === 1 ? 'BLUE' : 'GREEN', off = me === s.o, mv = this.touch ? 'STICK' : 'WASD';
+    if (s.ph === 'battle') return this.touch ? 'TAP FAST! YOUR TAPS COUNT FOR YOUR TEAM' : 'CLICK FAST! YOUR CLICKS COUNT FOR YOUR TEAM';
+    if (s.ph !== 'presnap' && s.ph !== 'live') return 'YOUR PARTY LEADER MAKES THE CHOICES';
+    if (s.ko || s.ret || (s.hc && s.hc[me] && s.hc[me][slot - 1] < 0)) return 'THE COMPUTER RUNS YOUR PLAYER ON THIS PLAY';
+    if (off) return `YOU ARE THE ${col} RECEIVER: ${mv} TO RUN (THE COMPUTER RUNS YOUR ROUTE UNTIL YOU MOVE)  ·  ${this.touch ? 'JUMP' : 'E'} = JUMP FOR THE BALL`;
+    return `YOU ARE THE ${col} DEFENDER: ${mv} TO MOVE  ·  ${this.touch ? 'TAP A DEFENDER OR SWITCH' : 'CLICK A DEFENDER OR Q'} = SWITCH  ·  ${this.touch ? 'DIVE' : 'E'} = DIVE`;
   }
 
   helpText(s, me) {
@@ -325,7 +347,7 @@ export class Renderer {
   // Phones and iPads: describe the on-screen controls instead of keys
   touchHelp(s, me) {
     const off = me === s.o;
-    if (s.ph === 'presnap') return off ? 'TAP THE BLUE RB TO RUN  ·  DRAG ANYWHERE TO PASS  ·  NEW PLAY = NEW ROUTES' : 'TAP A DEFENDER OR SWITCH TO CONTROL HIM  ·  STICK = MOVE';
+    if (s.ph === 'presnap') return off ? 'TAP THE YELLOW RB TO RUN  ·  DRAG ANYWHERE TO PASS  ·  NEW PLAY = NEW ROUTES' : 'TAP A DEFENDER OR SWITCH TO CONTROL HIM  ·  STICK = MOVE';
     if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
@@ -350,7 +372,7 @@ export class Renderer {
   keyHelp(s, me) {
     const off = me === s.o;
     const to = s.rc && s.to && s.to[me] > 0 ? '  ·  T = TIMEOUT' : '';
-    if (s.ph === 'presnap') return (off ? 'CLICK THE BLUE RB TO RUN  ·  CLICK + DRAG ANYWHERE TO PASS' + (s.cv ? '' : '  ·  F = KNEEL' + (s.fg ? '  ·  G = FIELD GOAL' : '')) : 'CLICK A DEFENDER (OR Q) TO CONTROL HIM  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
+    if (s.ph === 'presnap') return (off ? 'CLICK THE YELLOW RB TO RUN  ·  CLICK + DRAG ANYWHERE TO PASS' + (s.cv ? '' : '  ·  F = KNEEL' + (s.fg ? '  ·  G = FIELD GOAL' : '')) : 'CLICK A DEFENDER (OR Q) TO CONTROL HIM  ·  WASD = MOVE  ·  SHIFT = SPRINT') + to;
     if (s.ph === 'dead' || s.ph === 'fourth') return to ? 'T = TIMEOUT (STOPS THE CLOCK)' : '';
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';

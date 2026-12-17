@@ -107,7 +107,7 @@ export const AI_LEVELS = {
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
 
 export class Game {
-  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false, chaos = false, ratings = null }) {
+  constructor({ teams, aiSide = null, aiLevel = 'medium', weather = null, showdown = false, chaos = false, ratings = null, humans = null }) {
     this.teams = teams; // { A: {name, color}, B: {name, color} }
     // Dynasty: how good each team's players are, 0..1 per position group (null = everyone average)
     // { A: { QB, RB, WR, OL, DL, LB, DB, K } }
@@ -178,6 +178,87 @@ export class Game {
     this.otHas = null;          // team that has the ball on a real possession (not a kickoff)
     this.otSafety = false;
     if (this.showdown) { this.half = 3; this.clock = OT_SECONDS; this.timeouts = { A: OT_TIMEOUTS, B: OT_TIMEOUTS }; }
+    // Party games: up to 2 more people per team ("helpers", party slots 2 and 3). The leader plays like always
+    // (QB / ball carrier, the defender they pick, every choice). Helper k runs receiver 2+k on offense (the computer
+    // runs his route until the helper moves him) and a defender of their own on defense (the cornerbacks before
+    // the snap, then any free defender: click / Q). On kickoffs, returns and fumbles the computer runs them.
+    const nh = (s) => Math.max(0, Math.min(2, ((humans && humans[s]) || 1) - 1));
+    this.nh = { A: nh('A'), B: nh('B') };
+    if (aiSide) this.nh[aiSide] = 0;
+    this.hc = { A: [-1, -1], B: [-1, -1] };               // player each helper controls (-1 = none)
+    this.hOn = { A: [false, false], B: [false, false] };  // helper moved his receiver this play
+    this.hst = { A: [1, 1], B: [1, 1] };                  // helpers' own sprint meters
+    this.hsp = { A: [false, false], B: [false, false] };
+    this._hin = null;
+  }
+
+  // ---------------------------------------------------------------- party helpers
+  hin(inp, side, k) { const h = inp && inp[side] && inp[side].h; return h && h[k] ? h[k] : null; }
+  helperOf(side, i) { return i >= 0 && this.nh[side] ? this.hc[side].indexOf(i) : -1; }
+  hTaken(side, k, i) { return i === this.ctrlDef || this.hc[side].some((x, j) => j !== k && x === i); }
+  nearestFree(side, k) {
+    const P = this.players, b = this.ball;
+    let best = -1, bd = Infinity;
+    for (let i = 7; i < 14; i++) {
+      if (!P[i] || P[i].stun > 0 || this.hTaken(side, k, i)) continue;
+      const d = Math.hypot(P[i].x - b.x, P[i].y - b.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  syncHelpers(inp) {
+    const O = this.offense, P = this.players;
+    const playing = (this.phase === 'presnap' || this.phase === 'live') && !this.ret && !this.ko && this.ball.st !== 'loose' && P.length >= 14;
+    if (this.phase === 'presnap') this.hOn = { A: [false, false], B: [false, false] };
+    for (const side of ['A', 'B']) {
+      for (let k = 0; k < 2; k++) {
+        if (!playing || k >= this.nh[side] || !this.hin(inp, side, k)) { this.hc[side][k] = -1; continue; }
+        if (side === O) { this.hc[side][k] = 2 + k; continue; }
+        let c = this.hc[side][k];
+        if (c < 7 || c > 13 || this.hTaken(side, k, c) || (this.phase === 'live' && P[c].stun > 0)) {
+          c = this.phase === 'presnap' && !this.hTaken(side, k, 11 + k) ? 11 + k : this.nearestFree(side, k);
+        }
+        this.hc[side][k] = c;
+      }
+    }
+  }
+  helperCycle(side, k) {
+    const P = this.players, b = this.ball, cur = this.hc[side][k];
+    const order = [7, 8, 9, 10, 11, 12, 13].filter((i) => i === cur || !this.hTaken(side, k, i))
+      .sort((a, z) => Math.hypot(P[a].x - b.x, P[a].y - b.y) - Math.hypot(P[z].x - b.x, P[z].y - b.y));
+    if (order.length) this.hc[side][k] = order[(order.indexOf(cur) + 1) % order.length];
+  }
+  helperPick(side, k, i) {
+    i = Math.floor(+i);
+    if (i >= 7 && i <= 13 && this.players[i] && !this.hTaken(side, k, i)) this.hc[side][k] = i;
+  }
+  helperE(side, k, keys) {
+    const P = this.players, b = this.ball, c = this.hc[side][k], p = P[c];
+    if (!p || p.stun > 0) return;
+    if (b.st === 'air') {
+      if (!p.jumped && Math.hypot(p.x - b.tx, p.y - b.ty) < 3.5) { p.jump = 0.6; p.jumped = true; }
+      return;
+    }
+    if (b.st !== 'held') return;
+    if (side === this.offense) { if (b.c === c) this.startDive(p, keys, 1); }
+    else this.startDive(p, keys, -1, P[b.c]);
+  }
+  helperIntents(inp) {
+    const O = this.offense, D = this.defense, P = this.players, b = this.ball;
+    for (const side of ['A', 'B']) {
+      for (let k = 0; k < this.nh[side]; k++) {
+        const h = this.hin(inp, side, k);
+        if (!h || this.hc[side][k] < 0) continue;
+        for (const it of h.intents || []) {
+          if (side === D && it.type === 'cycle') this.helperCycle(side, k);
+          else if (side === D && it.type === 'pick') this.helperPick(side, k, it.i);
+          if (this.phase !== 'live') continue;
+          const c = this.hc[side][k];
+          if (it.type === 'e') this.helperE(side, k, h.keys || {});
+          else if (it.type === 'juke' && side === O && b.st === 'held' && b.c === c) this.startJuke(P[c], it.v, 1);
+        }
+      }
+    }
   }
 
   // Wind along the field in the current offense's direction of attack
@@ -199,9 +280,15 @@ export class Game {
 
   // ---------------------------------------------------------------- main step
   step(dt, input) {
+    this._step(dt, input);
+    if (this.nh.A || this.nh.B) this.syncHelpers(this._hin);   // so the snapshot shows this step's helpers
+  }
+  _step(dt, input) {
     const inA = input.A || { keys: {}, intents: [] };
     const inB = input.B || { keys: {}, intents: [] };
     const inp = { A: inA, B: inB };
+    this._hin = inp;
+    if (this.nh.A || this.nh.B) this.syncHelpers(inp);
     this.statMax('A', 'maxBehind', this.score.B - this.score.A);
     this.statMax('B', 'maxBehind', this.score.A - this.score.B);
     this.phaseT += dt;
@@ -216,7 +303,10 @@ export class Game {
         for (const it of inp[side].intents) if (it.type === 'timeout') this.callTimeout(side);
         if (this.isAI(side)) this.aiTimeout(side);
       }
-      for (const side of ['A', 'B']) { this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN_DEAD); this.sprinting[side] = false; }
+      for (const side of ['A', 'B']) {
+        this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN_DEAD); this.sprinting[side] = false;
+        for (let k = 0; k < 2; k++) { this.hst[side][k] = Math.min(1, this.hst[side][k] + dt * SPRINT_REGEN_DEAD); this.hsp[side][k] = false; }
+      }
       if (this.runClock && this.clock > 0) {
         this.clock = Math.max(0, this.clock - dt);
         if (this.clock <= 0 && this.phase !== 'dead') return this.endPeriod();
@@ -304,6 +394,7 @@ export class Game {
       case 'presnap': {
         this.playClock -= dt;
         for (const it of inp[D].intents) if (it.type === 'cycle') this.cycleDef(); else if (it.type === 'pick') this.pickDef(it.i);
+        if (this.nh.A || this.nh.B) this.helperIntents(inp);
         for (const it of inp[O].intents) {
           if (this.phase !== 'presnap') break;
           if (it.type === 'handoff') this.snap('run');
@@ -586,10 +677,12 @@ export class Game {
       return;
     }
     this.sprinting = { A: false, B: false };
+    this.hsp = { A: [false, false], B: [false, false] };
 
     if (oHuman) for (const it of oIn.intents) this.offenseIntent(it);
     if (dHuman) for (const it of dIn.intents) if (it.type === 'cycle') this.cycleDef(); else if (it.type === 'pick') this.pickDef(it.i);
     if (!dHuman) this.ctrlDef = -1;
+    if (this.nh.A || this.nh.B) this.helperIntents(inp);
     if (oHuman) for (const it of oIn.intents) if (it.type === 'e') this.pressE(O, oIn.keys || {});
     if (dHuman) for (const it of dIn.intents) if (it.type === 'e') this.pressE(D, dIn.keys || {});
     if (oHuman && this.ball.st === 'held' && this.ball.c < 7) {
@@ -652,7 +745,7 @@ export class Game {
         if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
           if (this.jukeDodge(carrier, d)) continue;
           const vsAI = this.isAI(this.defense) && !this.isAI(this.offense);
-          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.02 : (i === this.ctrlDef ? 0.03 : vsAI ? this.lv.brk : 0.04);
+          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.02 : (i === this.ctrlDef || this.helperOf(this.defense, i) >= 0 ? 0.03 : vsAI ? this.lv.brk : 0.04);
           if (Math.random() < breakChance) {
             d.stun = 0.9;
             this.banner('BROKEN TACKLE!', '', 0.9);
@@ -1007,6 +1100,10 @@ export class Game {
         } else {
           let c = 0;
           for (const it of inp[side].intents) if (it.type === 'mash' && c < 3) { c++; bt.n[key]++; }
+          for (const h of inp[side].h || []) {   // teammates click too
+            let ch = 0;
+            if (h) for (const it of h.intents || []) if (it.type === 'mash' && ch < 3) { ch++; bt.n[key]++; }
+          }
         }
       }
       return;
@@ -1350,15 +1447,18 @@ export class Game {
 
   // Movement for a player a human controls: jog by default, hold Shift to sprint
   // (limited stamina), diagonal is slower than straight, and turns carry momentum.
-  humanSteer(p, side, dx, dy, mul, keys, dt) {
+  humanSteer(p, side, dx, dy, mul, keys, dt, slot = -1) {
     const moving = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
     let m = mul * JOG_MUL;
-    if (moving && keys.sh && this.stamina[side] > 0.01) {
+    const hs = slot >= 0 ? this.hst[side] : null;   // party helpers have their own sprint meter
+    const stam = hs ? hs[slot] : this.stamina[side];
+    if (moving && keys.sh && stam > 0.01) {
       m = mul * SPRINT_MUL;
-      this.stamina[side] = Math.max(0, this.stamina[side] - dt * SPRINT_DRAIN);
-      this.sprinting[side] = true;
+      const v = Math.max(0, stam - dt * SPRINT_DRAIN);
+      if (hs) { hs[slot] = v; this.hsp[side][slot] = true; } else { this.stamina[side] = v; this.sprinting[side] = true; }
     } else {
-      this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN);
+      const v = Math.min(1, stam + dt * SPRINT_REGEN);
+      if (hs) hs[slot] = v; else this.stamina[side] = v;
     }
     if (moving && Math.abs(dx) > 0.001 && Math.abs(dy) > 0.001) m *= DIAG_MUL;
     // Sharp cuts bleed speed: steering against your momentum is slower
@@ -1385,6 +1485,15 @@ export class Game {
   moveOffense(p, i, dt, keys, human, carrier, qbHolding) {
     const b = this.ball, P = this.players;
     const isCarrier = carrier && b.c === i;
+    const hk = this.helperOf(this.offense, i);
+    if (hk >= 0) {
+      // A teammate's receiver: the computer runs the route until they move him; with the ball he's all theirs
+      const h = this.hin(this._hin, this.offense, hk), hkeys = (h && h.keys) || {};
+      const k = this.keysDir(hkeys);
+      if (k.x || k.y) this.hOn[this.offense][hk] = true;
+      if (isCarrier) return this.humanSteer(p, this.offense, k.x, k.y, this.carryMul(p), hkeys, dt, hk);
+      if (this.hOn[this.offense][hk]) return this.humanSteer(p, this.offense, k.x, k.y, 1, hkeys, dt, hk);
+    }
     if (isCarrier) {
       if (human) {
         const k = this.keysDir(keys);
@@ -1522,6 +1631,16 @@ export class Game {
   moveDefense(p, i, dt, keys, human, carrier, qbHolding) {
     const P = this.players, b = this.ball;
     const engMul = p.eng >= 0 ? 0.15 : 1;
+    const hk = this.helperOf(this.defense, i);
+    if (hk >= 0) {
+      const h = this.hin(this._hin, this.defense, hk), hkeys = (h && h.keys) || {};
+      const k = this.keysDir(hkeys);
+      const base = p.spd;
+      p.spd = HUMAN_DEF_SPEED;
+      this.humanSteer(p, this.defense, k.x, k.y, engMul, hkeys, dt, hk);
+      p.spd = base;
+      return;
+    }
     if (human && i === this.ctrlDef) {
       const k = this.keysDir(keys);
       const base = p.spd;
@@ -1683,7 +1802,7 @@ export class Game {
         if (dist(d, bl) < 1.0) {
           d.eng = i; bl.eng = j;
           let t = d.role === 'DL' ? rand(1.3, 3.0) : rand(0.6, 1.5);
-          if (j === this.ctrlDef) t *= 0.55;
+          if (j === this.ctrlDef || this.helperOf(this.defense, j) >= 0) t *= 0.55;
           d.engT = t;
           break;
         }
@@ -1713,7 +1832,7 @@ export class Game {
   // Clicked a defender: control him
   pickDef(i) {
     i = Math.floor(+i);
-    if (i >= 7 && i <= 13 && this.players[i]) { this.ctrlDef = i; this.cycleRank = -1; }
+    if (i >= 7 && i <= 13 && this.players[i] && this.helperOf(this.defense, i) < 0) { this.ctrlDef = i; this.cycleRank = -1; }
   }
   // Clicked a player on the chasing team (kickoff cover team, or after your pass got picked)
   pickKick(i) {
@@ -1723,7 +1842,8 @@ export class Game {
 
   cycleDef() {
     const ref = this.ball;
-    const order = [7, 8, 9, 10, 11, 12, 13].sort((a, b) => dist(this.players[a], ref) - dist(this.players[b], ref));
+    const order = [7, 8, 9, 10, 11, 12, 13].filter((i) => this.helperOf(this.defense, i) < 0)   // not a teammate's man
+      .sort((a, b) => dist(this.players[a], ref) - dist(this.players[b], ref));
     if (this.phase !== 'live') {
       // Before the snap: step through defenders as before
       if (this.ctrlDef < 0) this.ctrlDef = order[0];
@@ -2447,6 +2567,9 @@ export class Game {
       to: { ...this.timeouts },
       rc: this.runClock,
       st: { A: r2(this.stamina.A), B: r2(this.stamina.B) },
+      hc: this.nh.A || this.nh.B ? { A: [...this.hc.A], B: [...this.hc.B] } : null,   // party helpers' players
+      hs: this.nh.A || this.nh.B ? { A: this.hst.A.map(r2), B: this.hst.B.map(r2) } : null,
+      hp: this.nh.A || this.nh.B ? { A: [...this.hsp.A], B: [...this.hsp.B] } : null,
       sp: { ...this.sprinting },
       ret: this.ret,
       ro: this.ret && this.retOut ? 1 : 0,
