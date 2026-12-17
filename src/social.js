@@ -9,6 +9,20 @@ let watcher = null;       // challenge popups
 let online = [];          // [{ id, username, name, status }]
 const listeners = new Set();
 let myInfo = null;
+let hidden = false;       // APPEAR OFFLINE: we watch the list but don't show up in it
+const hideListeners = new Set();
+
+export function isHidden() { return hidden; }
+export function onHiddenChange(fn) { hideListeners.add(fn); return () => hideListeners.delete(fn); }
+export function setHidden(v) {
+  v = !!v;
+  if (v === hidden) return;
+  hidden = v;
+  if (presence && myInfo) {
+    try { if (hidden) presence.untrack(); else presence.track(myInfo); } catch (_) { /* ignore */ }
+  }
+  hideListeners.forEach((fn) => fn(hidden));
+}
 
 export function onlinePlayers() { return online; }
 export function onOnlineChange(fn) { listeners.add(fn); fn(online); return () => listeners.delete(fn); }
@@ -31,9 +45,10 @@ export function startSocial(sb, me, opts) {
   if (presence && myInfo && myInfo.id === me.id) return;
   stopSocial(sb);
   myInfo = { id: me.id, username: me.username, name: me.display_name, status: 'menu' };
+  hidden = !!me.appear_offline;
   presence = sb.channel('online-players', { config: { presence: { key: me.id } } });
   presence.on('presence', { event: 'sync' }, readPresence);
-  presence.subscribe((status) => { if (status === 'SUBSCRIBED') presence.track(myInfo); });
+  presence.subscribe((status) => { if (status === 'SUBSCRIBED' && !hidden) presence.track(myInfo); });
   watcher = watchChallenges(sb, me.id, opts.onChallenge);
 }
 
@@ -52,7 +67,7 @@ export function setMyStatus(status, extra = {}) {
   const next = { id: myInfo.id, username: myInfo.username, name: myInfo.name, status, ...extra };
   if (JSON.stringify(next) === JSON.stringify(myInfo)) return;
   myInfo = next;
-  presence.track(myInfo);
+  if (!hidden) presence.track(myInfo);
 }
 
 // ---------------------------------------------------------------- challenges sent to me

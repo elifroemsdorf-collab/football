@@ -24,6 +24,7 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists banned boolean not null default false;      -- permanent ban
 alter table public.profiles add column if not exists banned_until timestamptz;                     -- timed ban
 alter table public.profiles add column if not exists muted_until timestamptz;                      -- warned: can't chat until then
+alter table public.profiles add column if not exists appear_offline boolean not null default false; -- hidden from the online list, no invites / duels
 alter table public.profiles add column if not exists gold integer not null default 0;              -- +10 per online win
 alter table public.profiles drop constraint if exists gold_not_negative;
 alter table public.profiles add constraint gold_not_negative check (gold >= 0);
@@ -1031,7 +1032,7 @@ $$;
 -- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
 -- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink']
 $$;
 -- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
 -- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
@@ -1048,8 +1049,9 @@ $$;
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
 -- Now just INITIAL STRIKE SPECIALIST; the Rouge Raiders are out of the shop (owners keep them).
+-- + the 3 GRAVE TROOPER skins (Dec 2026)
 create or replace function public._daily_pool() returns text[] language sql immutable as $$
-  select array['ds_strike']
+  select array['ds_strike','gt_trooper','gt_zombie','gt_pink']
 $$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
   select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
@@ -2947,6 +2949,7 @@ begin
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T MAKE A PARTY'; end if;
   if not exists (select 1 from profiles where id = target) then raise exception 'NO SUCH PLAYER'; end if;
   if _is_banned(target) then raise exception 'THAT PLAYER CAN''T PLAY RIGHT NOW'; end if;
+  if coalesce((select appear_offline from profiles where id = target), false) then raise exception 'THAT PLAYER ISN''T ONLINE'; end if;
   if exists (select 1 from party_invites where from_id = me and created_at > now() - interval '2 seconds') then
     raise exception 'SLOW DOWN';
   end if;
@@ -3140,7 +3143,10 @@ begin
       joined_at = case when match_queue.mode = excluded.mode then match_queue.joined_at else now() end,
       mode = excluded.mode;
 
-  select * into o from match_queue where user_id <> me and mode = qmode order by joined_at limit 1;
+  -- only the same size: solo vs solo, 2 vs 2, 3 vs 3 (the one who waited longest first)
+  select * into o from match_queue q where q.user_id <> me and q.mode = qmode
+     and (case when q.party_id is null then 1 else (select count(*) from party_members pm where pm.party_id = q.party_id) end) = cardinality(ids)
+   order by q.joined_at limit 1;
   if o.user_id is null then return null; end if;
 
   if pid is null and o.party_id is null then
@@ -3383,6 +3389,7 @@ begin
   if them.id is null then raise exception 'NO PLAYER NAMED %', upper(target); end if;
   if them.id = me then raise exception 'YOU CAN''T CHALLENGE YOURSELF'; end if;
   if _is_banned(them.id) then raise exception '% CAN''T PLAY RIGHT NOW', upper(them.username); end if;
+  if coalesce(them.appear_offline, false) then raise exception '% ISN''T ONLINE', upper(them.username); end if;
   pid := _party_of(me); tpid := _party_of(them.id);
   perform _party_sync(pid); perform _party_sync(tpid);
   if pid is not null and pid = tpid then raise exception 'THEY''RE IN YOUR PARTY'; end if;
@@ -3528,3 +3535,21 @@ grant execute on function public.team_heartbeat(uuid, int, int) to authenticated
 grant execute on function public.finish_team_match(uuid, int, int) to authenticated;
 grant execute on function public.concede_team_match(uuid) to authenticated;
 grant execute on function public.claim_team_forfeit(uuid) to authenticated;
+
+-- ============================================================================
+-- APPEAR OFFLINE: hidden from the online list (the client doesn't show up in presence)
+-- and nobody can send you party invites or VS duels. You can still invite and VS others.
+-- ============================================================================
+create or replace function public.set_appear_offline(v boolean) returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  update profiles set appear_offline = coalesce(v, false) where id = auth.uid();
+  -- invites waiting for you go away
+  if coalesce(v, false) then
+    update party_invites set status = 'cancelled' where to_id = auth.uid() and status = 'pending';
+    update challenges set status = 'cancelled' where to_id = auth.uid() and status = 'pending';
+  end if;
+  return coalesce(v, false);
+end $$;
+revoke execute on function public.set_appear_offline(boolean) from public, anon;
+grant execute on function public.set_appear_offline(boolean) to authenticated;

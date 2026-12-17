@@ -2007,6 +2007,34 @@ export class Renderer {
       px(-5, -30, 10, 4, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap); // camo cap + brim
       px(-3, -30, 2, 1, h.camo); px(1, -29, 2, 1, h.camo2);
       px(-4, -27, 8, 2, h.gog); px(-3, -27, 2, 1, h.gogL); px(1, -27, 2, 1, h.gogL);   // tinted goggles over the eyes line
+    } else if (h.grave) {
+      // GRAVE TROOPER (original design): undead soldier. Torn field jacket with a bandolier, bony hands,
+      // a pale rotting face with glowing eyes and stitches, a dented army helmet with a chin strap
+      const sk = h.skin, skD = h.skinD;
+      px(-6, -19, 12, 11, h.main);                                    // field jacket
+      px(-6, -19, 12, 1, h.trim);                                     // collar
+      for (let k = 0; k < 6; k++) px(f > 0 ? -5 + k * 2 : 3 - k * 2, -18 + k * 1.4, 2, 1.5, h.strap); // bandolier
+      px(-6, -10, 12, 1, h.strap); px(-1, -10, 2, 1, '#8a8a70');      // belt + buckle
+      px(-4, -14, 2, 2, sk); px(3, -16, 2, 1, sk); px(1, -12, 1, 1, skD);   // holes in the jacket
+      if (h.torn) { px(-6, -12, 1, 3, sk); px(5, -18, 1, 2, sk); px(-2, -17, 1, 1, skD); }
+      px(-6, -8, 2, 1, h.main); px(-1, -8, 3, 1, h.main); px(4, -8, 2, 1, h.main);   // ragged hem
+      px(-9, -18 - armOff, 3, 4, h.main); px(6, -18 + armOff, 3, 4, h.main);         // sleeves
+      px(-9, -14 - armOff, 3, 3, sk); px(6, -14 + armOff, 3, 3, sk);                 // bony hands
+      px(-9, -12 - armOff, 1, 1, skD); px(8, -12 + armOff, 1, 1, skD);
+      px(-4, -5, 2, 1, sk);                                           // a rip in the pants
+      // face
+      px(-4, -27, 8, 7, sk);
+      px(f > 0 ? -4 : 1, -23, 3, 2, skD);                             // sunken cheek
+      ctx.save();
+      ctx.shadowColor = h.eye; ctx.shadowBlur = 3;
+      px(f > 0 ? -1 : -3, -25, 2, 1, h.eye); px(f > 0 ? 2 : 0, -25, 2, 1, h.eye);   // glowing eyes
+      ctx.restore();
+      px(-2, -21, 4, 1, '#2a1a1a'); px(-1, -21, 1, 1, '#e8e2c8'); px(1, -21, 1, 1, '#e8e2c8'); // mouth + teeth
+      px(f > 0 ? -3 : 2, -24, 1, 1, '#3a2a2a'); px(f > 0 ? -3 : 2, -22, 1, 1, '#3a2a2a');      // stitches
+      // dented army helmet with a chin strap
+      px(-6, -31, 12, 4, h.helmet); px(-7, -28, 14, 1, h.helmetD); px(-4, -32, 8, 1, h.helmet);
+      px(-2, -31, 2, 1, h.helmetD);                                   // the dent
+      px(f > 0 ? -5 : 4, -27, 1, 6, h.strap);                         // chin strap
     } else if (h.robo) {
       this.roboDetails(sx, sy, f, h, armOff, px);
     } else if (h.style) {

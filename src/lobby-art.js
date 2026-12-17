@@ -21,7 +21,8 @@ export function mountLobbyChars(host, getSlots, onLayout, floorY = null) {
     // stand above the PLAY button, with room over the heads for the name tags (under the top bar)
     const feet = Math.min(H * 0.72, floorY ? floorY() - 6 : H);
     const back = feet - H * 0.03;
-    const S = Math.max(2, Math.min(10, (H * 0.21) / 32, (W * 0.2) / 18, (feet - 120) / 48));
+    // (a low camera: the players are big and the stands start just over their heads, see main.js)
+    const S = Math.max(2, Math.min(12, (H * 0.27) / 32, (W * 0.21) / 18, (feet - 120) / 48));
     const S2 = S * 0.86;
     const gap = Math.max(W * 0.17, 26 * S);
     spots = [

@@ -1313,23 +1313,31 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .op.lop .op-mode { display: block; }
 
 /* left side: shop, inventory and the rest */
-.menu.lobby > .lobby-side { position: absolute; left: 10px; top: 56px; z-index: 6; display: flex; flex-direction: column; gap: 5px; width: 148px; max-height: calc(100vh - 330px); overflow-y: auto; scrollbar-width: none; }
-.side-btn { position: relative; display: flex; align-items: center; gap: 9px; padding: 7px 9px; font: inherit; font-size: 8px; color: #fff; text-align: left; cursor: pointer;
-  background: rgba(0,0,0,0.72); border: 2px solid #3a3a3a; box-shadow: 2px 2px 0 #000; }
+/* down toward the middle of the left side (the chat moved to the bottom right to make room) */
+.menu.lobby > .lobby-side { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 6px; width: 184px;
+  max-height: calc(100vh - 128px); overflow-y: auto; scrollbar-width: none; }
+.side-btn { position: relative; display: flex; align-items: center; gap: 11px; padding: 10px 12px; font: inherit; font-size: 10px; color: #fff; text-align: left; cursor: pointer;
+  background: rgba(0,0,0,0.72); border: 3px solid #3a3a3a; box-shadow: 3px 3px 0 #000; }
 .side-btn:hover, .side-btn:focus-visible { border-color: var(--hi); color: var(--hi); }
-.side-btn .px-ic, .side-btn .coin { width: 16px; height: 16px; flex: none; }
-.side-btn .lo-x { width: 16px; text-align: center; font-size: 12px; }
+.side-btn .px-ic, .side-btn .coin { width: 20px; height: 20px; flex: none; }
+.side-btn .lo-x { width: 20px; text-align: center; font-size: 15px; }
 .side-btn.alt { border-color: #8e24aa; }
 .side-btn.ghost { background: rgba(0,0,0,0.45); color: #bbb; }
 .side-btn .new-dot { position: absolute; top: -3px; right: -3px; }
 .side-btn .flag-count { margin-left: auto; font-style: normal; background: var(--err); padding: 1px 4px; font-size: 7px; }
 .menu.lobby > .xpass { display: none; }
-.menu.lobby.show-pass > .xpass { display: flex; position: absolute; left: 168px; right: auto; top: 56px; transform: none; z-index: 8; max-height: calc(100vh - 80px); }
+.menu.lobby.show-pass > .xpass { display: flex; position: absolute; left: 208px; right: auto; top: 56px; transform: none; z-index: 8; max-height: calc(100vh - 80px); }
 @media (min-width: 1180px) and (min-height: 700px) {
-  .menu.lobby > .xpass { display: flex; position: absolute; right: 12px; left: auto; top: 50%; transform: translateY(-58%); width: 250px; margin: 0; }
-  .menu.lobby.show-pass > .xpass { left: auto; right: 12px; top: 50%; transform: translateY(-58%); }
+  .menu.lobby > .xpass { display: flex; position: absolute; right: 12px; left: auto; top: 64px; transform: none; width: 250px; margin: 0; max-height: calc(100vh - 330px); overflow-y: auto; }
+  .menu.lobby.show-pass > .xpass { left: auto; right: 12px; top: 64px; transform: none; }
   .menu.lobby .side-btn.t-pass { display: none; }
 }
+
+/* appear offline */
+.online-list .appear-off { display: block; width: 100%; margin: 4px 0 6px; font-size: 7px; }
+.online-wrap.ghosted .online-btn { position: relative; }
+.online-wrap.ghosted .online-btn::after { content: '👻'; position: absolute; left: -8px; bottom: -6px; font-size: 13px; }
+.online-wrap.ghosted .online-btn .online-dot { background: #777; box-shadow: none; }
 
 /* name tags over heads: ✔ READY, rank, name */
 .menu.lobby > .lobby-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -1370,8 +1378,8 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .mode-sq.m-ot .px-ic { color: #ff8a65; } .mode-sq.m-chaos .px-ic { color: #b388ff; } .mode-sq.m-cpu .px-ic { color: #90caf9; } .mode-sq.m-dyn .px-ic { color: #ffd54f; }
 .mode-sq .new-dot { position: absolute; top: -3px; right: -3px; }
 
-/* chat: bottom left, with a PARTY tab in a party */
-.menu.lobby > .lobby-chatbox { position: fixed; left: 10px; bottom: 10px; z-index: 5; width: min(300px, calc(50vw - 300px)); min-width: 220px; border: 3px solid #333; box-shadow: 4px 4px 0 #000; }
+/* chat: bottom right, with a PARTY tab in a party */
+.menu.lobby > .lobby-chatbox { position: fixed; right: 10px; bottom: 10px; z-index: 5; width: min(300px, calc(50vw - 300px)); min-width: 220px; border: 3px solid #333; box-shadow: 4px 4px 0 #000; }
 .lobby-chatbox .chat .chat-log { height: 150px; background: rgba(0,0,0,0.86); }
 .chat-tabs { display: flex; background: #000; }
 .chat-tabs .ctab { flex: 1; font: inherit; font-size: 7px; padding: 5px; color: #999; background: #111; border: 0; border-bottom: 2px solid #333; cursor: pointer; }
@@ -1379,10 +1387,11 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 
 /* small screens: icons only on the left, smaller squares, chat tucked away */
 @media (max-width: 1000px), (max-height: 640px) {
-  .menu.lobby > .lobby-side { width: auto; top: 50px; gap: 4px; max-height: calc(100vh - 60px); }
-  .side-btn { padding: 6px; }
+  .menu.lobby > .lobby-side { width: auto; gap: 5px; max-height: calc(100vh - 100px); }
+  .side-btn { padding: 7px; border-width: 2px; }
+  .side-btn .px-ic, .side-btn .coin { width: 18px; height: 18px; }
   .side-btn > span:not(.lo-x) { display: none; }
-  .menu.lobby.show-pass > .xpass { left: 56px; }
+  .menu.lobby.show-pass > .xpass { left: 60px; }
   .menu.lobby > .lobby-chatbox { width: 230px; min-width: 0; }
   .lobby-chatbox .chat .chat-log { height: 90px; }
 }

@@ -18,7 +18,7 @@ import { sound, soundButton, songChip } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
-import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS } from './social.js';
+import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS, setHidden, isHidden, onHiddenChange } from './social.js';
 import { startParty, stopParty, partyNow, onParty, refreshParty, partyCall, showInvitePopup, INVITE_SECONDS, PARTY_MAX } from './party.js';
 import { mountLobbyChars } from './lobby-art.js';
 
@@ -306,8 +306,17 @@ function bannedScreen() {
 
 // ------------------------------------------------------------------ duel popup
 let inOnlineMatch = false;
+// APPEAR OFFLINE: hidden from the online list, no party invites or VS duels (the server blocks them too)
+async function setAppearOffline(v) {
+  const { error } = await sb.rpc('set_appear_offline', { v: !!v });
+  if (error) return (error.message || 'COULD NOT CHANGE THAT').toUpperCase();
+  profile.appear_offline = !!v;
+  setHidden(!!v);
+  return null;
+}
+
 function onChallenge(c, seconds) {
-  if (inOnlineMatch) return; // don't interrupt a ranked game; it expires on its own
+  if (inOnlineMatch || isHidden()) return; // don't interrupt a ranked game; it expires on its own
   showChallengePopup(c, seconds, {
     onYes: async () => {
       const { data, error } = await sb.rpc('respond_challenge', { cid: c.id, accept: true });
@@ -321,7 +330,7 @@ function onChallenge(c, seconds) {
 
 // ------------------------------------------------------------------ party invite popup
 function onInvite(v, seconds) {
-  if (inOnlineMatch) return; // it expires on its own
+  if (inOnlineMatch || isHidden()) return; // it expires on its own
   showInvitePopup(v, seconds, {
     onYes: async () => {
       const err = await partyCall('party_respond', { iid: v.id, accept: true });
@@ -530,7 +539,18 @@ async function menuScreen() {
   };
   let spots = [], tagsHtml = '';
   const bottomEl = menu.querySelector('.lobby-bottom');
-  const chars = mountLobbyChars(menu, () => people().map(slotLook), (s) => { spots = s; renderTags(); }, () => bottomEl.getBoundingClientRect().top - 14);
+  // Low camera: zoom the stadium so the top of the field (the bottom of the stands) sits just over the players' heads
+  const lowCamera = (s) => {
+    const bg = menu.querySelector('.stadium-bg');
+    if (!bg || !s.length) return;
+    const H = window.innerHeight, k = 1.25;
+    const y0 = H * (98 / 180);                                  // where the field starts in the stadium picture
+    const want = Math.min(...s.map((q) => q.head)) - H * 0.02;  // a little over the tallest head
+    const o = Math.max(0, Math.min(H * 2, (k * y0 - want) / (k - 1)));
+    bg.style.transformOrigin = `50% ${o.toFixed(1)}px`;
+    bg.style.transform = `scale(${k})`;
+  };
+  const chars = mountLobbyChars(menu, () => people().map(slotLook), (s) => { spots = s; lowCamera(s); renderTags(); }, () => bottomEl.getBoundingClientRect().top - 14);
 
   // ---- name tags over heads (rank, then name), ✔ READY, and the + spots
   function renderTags() {
@@ -727,11 +747,15 @@ async function menuScreen() {
   const listBox = wrap ? wrap.querySelector('.online-list') : null;
   const renderList = (list) => {
     if (!wrap) return;
-    wrap.querySelector('.online-n').textContent = String(Math.max(1, list.length));
+    const ghost = isHidden();
+    wrap.classList.toggle('ghosted', ghost);
+    wrap.querySelector('.online-n').textContent = String(Math.max(1, list.length + (ghost ? 1 : 0)));
     if (!listOpen) return;
     const p = partyNow(), mates = new Set(p && p.members ? p.members.map((m) => m.id) : []);
     const full = mates.size >= PARTY_MAX;
     listBox.innerHTML = `<div class="online-head">${inviting ? 'INVITE TO YOUR PARTY' : 'PLAYERS ONLINE'} · ${Math.max(1, list.length)}</div>
+      <button type="button" class="btn small ${ghost ? '' : 'ghost'} appear-off" title="Hide from this list. Nobody can send you party invites or VS requests. You can still invite and VS others.">👻 APPEAR OFFLINE: ${ghost ? 'ON' : 'OFF'}</button>
+      ${ghost ? '<p class="dim tiny">YOU\'RE HIDDEN. NO INVITES OR VS REQUESTS CAN REACH YOU.</p>' : ''}
       ${list.length ? list.map((o) => {
         const me = o.id === profile.id, busy = o.status === 'game', mate = mates.has(o.id);
         const watch = busy && !me && canWatch(o);
@@ -764,6 +788,15 @@ async function menuScreen() {
     wrap.querySelector('.online-btn').onclick = (e) => { e.stopPropagation(); if (listOpen) closeList(); else openList(false); };
     listBox.addEventListener('click', async (e) => {
       e.stopPropagation();
+      const ao = e.target.closest('.appear-off');
+      if (ao) {
+        ao.disabled = true;
+        const err = await setAppearOffline(!isHidden());
+        if (err) { ao.disabled = false; say(err); return; }
+        say(isHidden() ? 'YOU APPEAR OFFLINE · NO INVITES OR VS REQUESTS' : 'YOU\'RE ONLINE AGAIN');
+        renderList(onlinePlayers());
+        return;
+      }
       const btn = e.target.closest('.op-act');
       if (!btn) return;
       const row = btn.closest('.op');
@@ -781,6 +814,8 @@ async function menuScreen() {
     });
     document.addEventListener('click', closeList);
     offOnline = onOnlineChange(renderList);
+    const offHide = onHiddenChange(() => renderList(onlinePlayers()));
+    const off0 = offOnline; offOnline = () => { off0(); offHide(); };
   }
 
   // ---- chat: GLOBAL, plus a PARTY tab while you're in a party
@@ -1558,6 +1593,10 @@ function settingsScreen() {
           <p class="small">MAIN MENU</p>
           <label class="snd-row"><input type="checkbox" name="menu-fx" ${menuFxOn() ? 'checked' : ''}> BUTTON EFFECTS (SHINE, PULSE)</label>
         </div>
+        ${configured ? `<div class="snd-set">
+          <p class="small">ONLINE</p>
+          <label class="snd-row"><input type="checkbox" name="appear-off" ${isHidden() ? 'checked' : ''}> 👻 APPEAR OFFLINE (NO INVITES OR VS REQUESTS)</label>
+        </div>` : ''}
         <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
     </div>`);
@@ -1565,6 +1604,14 @@ function settingsScreen() {
   app.querySelector('.replay-tut').onclick = () => { setTutorialStage(profile.id, 'start'); menuScreen(); };
   app.querySelector('[name=snd-on]').onchange = (e) => sound.set({ on: e.target.checked });
   app.querySelector('[name=menu-fx]').onchange = (e) => setMenuFx(e.target.checked);
+  const aoBox = app.querySelector('[name=appear-off]');
+  if (aoBox) aoBox.onchange = async (e) => {
+    const want = e.target.checked;
+    e.target.disabled = true;
+    const err = await setAppearOffline(want);
+    e.target.disabled = false;
+    if (err) { e.target.checked = !want; app.querySelector('.err').textContent = err; }
+  };
   app.querySelector('[name=snd-music]').oninput = (e) => sound.set({ music: e.target.value / 100 });
   app.querySelector('[name=snd-song]').onchange = (e) => sound.set({ song: e.target.value });
   app.querySelector('[name=snd-sfx]').oninput = (e) => sound.set({ sfx: e.target.value / 100 });
@@ -1865,7 +1912,7 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set(['ds_strike', 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
+  const NEW_IN_SHOP = new Set(['gt_trooper', 'gt_zombie', 'gt_pink', 'ds_strike', 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
     ...ROBO_ORDER.flatMap((k) => ['rb_' + k, 'ball_' + k, 'cape_' + k, 'pack_robo_' + k])]);
   const today = dailySkins();
   const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };
