@@ -14,6 +14,7 @@ import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
 import { dynastyScreen } from './dynasty.js';
+import { trainingScreen } from './training.js';
 import { sound, soundButton, songChip } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
@@ -436,6 +437,7 @@ async function menuScreen() {
             <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">${pxIcon('trophy')}DYNASTY</button>
             ${configured ? `<button class="btn alt challenge-btn" data-go="challenge">${pxIcon('swords')}CHALLENGE A FRIEND</button>` : ''}
           </div>
+          <button class="btn training-btn" data-go="training" title="Pocket Presence minigames with leaderboards and badges">${pxIcon('ball')}TRAINING<span>POCKET PRESENCE · 3 MINIGAMES · LEADERBOARDS</span></button>
           ${bmActive() ? `<button class="btn bm-event-btn" data-go="blockmine" title="Mine ores for gems, trade for skins and armor">⛏ BLOCK MINE EVENT<span>MINE GEMS · NEW SKINS · UNTIL JAN 31</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
           <div class="menu-grid">
             <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
@@ -510,6 +512,7 @@ async function menuScreen() {
   app.querySelector('[data-go=showdown]').onclick = () => (configured ? queueScreen('ot') : aiPickScreen('ot'));
   app.querySelector('[data-go=chaos]').onclick = () => (configured ? queueScreen('chaos') : aiPickScreen('chaos'));
   app.querySelector('[data-go=dynasty]').onclick = openDynasty;
+  app.querySelector('[data-go=training]').onclick = openTraining;
   app.querySelector('[data-go=settings]').onclick = settingsScreen;
   app.querySelector('[data-go=shop]').onclick = shopScreen;
   app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
@@ -851,7 +854,7 @@ async function badgesScreen() {
       <div class="card badges">
         <div class="card-head"><h2>BADGES</h2><span class="dim small">${have.size}/${BADGES.length}</span></div>
         <p class="dim tiny">EVERY BADGE GIVES ONE REWARD: GOLD, QUEST CRATES, OR FOR SOME HARD ONES AN ITEM YOU CAN ONLY GET THERE.
-          THE QUEST BADGES COME FROM DOING QUESTS.
+          THE QUEST BADGES COME FROM DOING QUESTS, THE TRAINING BADGES FROM THE TRAINING MINIGAMES.
           GAME BADGES COUNT IN ONLINE GAMES AND VS THE MEDIUM OR HARD COMPUTER (THE BEGINNER ONES ALSO VS EASY).</p>
         ${configured ? '' : '<p class="err">BADGES NEED ONLINE MODE.</p>'}
         <div class="badge-list">
@@ -2780,6 +2783,19 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
 }
 
 // DYNASTY: the franchise screens are in dynasty.js; this plays one of its games
+// TRAINING: the Pocket Presence minigames (src/training.js)
+async function openTraining() {
+  const medalOf = await medalLookup();
+  const badges = configured ? await loadBadges().catch(() => new Set()) : new Set();
+  trainingScreen({
+    app, setScreen, profile, sb, configured, badges,
+    team: teamOf(profile, medalOf(profile.id)),
+    onBack: () => menuScreen(),
+    onBadges: (list) => { badgeToasts(list); const g = list.reduce((a, b) => (b.gold != null ? b.gold : a), null); if (g != null) profile = { ...profile, gold: g }; },
+    setCurrent: (fn) => { current = fn; },
+  });
+}
+
 function openDynasty() {
   dynastyScreen({ app, setScreen, esc, profile, sb, configured, onBack: () => menuScreen(), play: playDynasty });
 }

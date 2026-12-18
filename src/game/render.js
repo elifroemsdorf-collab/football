@@ -142,6 +142,7 @@ export class Renderer {
       target = this.dball.st === 'held' && this.disp[this.dball.c] ? this.disp[this.dball.c][0] + lead : this.dball.x + 4;
     }
     if (s.ph === 'kick') target = s.lx + 14;
+    if (s.dr && this.dball.st !== 'air') target = s.lx + 12; // training: keep the QB and the rings downfield in view
     const celI = s.ph === 'celebrate' && s.cel && this.disp[s.cel.i] ? s.cel.i : -1;
     if (celI >= 0) { target = this.disp[celI][0]; this.celAnchor = celI; }
     target = Math.max(30, Math.min(90, target));
@@ -172,6 +173,16 @@ export class Renderer {
     ctx.translate(W / 2, VIEW_TOP);
     ctx.scale(GAME_ZOOM, GAME_ZOOM);
     ctx.translate(-W / 2, -TOP);
+    // Training: the pocket presence moment zooms in on the quarterback (Sudden Death pulls back a little)
+    this.drZ = this.drZ || 1;
+    const drWant = s.dr && s.dr.fx > 0 ? 1 + (s.dr.m === 'blitz' ? 0.13 : s.dr.m === 'sd' ? -0.05 : 0.07) * s.dr.fx : 1;
+    this.drZ += (drWant - this.drZ) * Math.min(1, dt * 8);
+    if (Math.abs(this.drZ - 1) > 0.002 && this.disp[0]) {
+      const q = this.toScreen(this.disp[0][0], this.disp[0][1]);
+      ctx.translate(q.sx, q.sy - 20);
+      ctx.scale(this.drZ, this.drZ);
+      ctx.translate(-q.sx, -(q.sy - 20));
+    }
     if (zoomed) {
       const a = this.playerScreen(this.celAnchor), u = (this.celZ - 1) / (CEL_ZOOM - 1);
       const ax = a.sx, ay = a.sy - 14;
@@ -209,11 +220,18 @@ export class Renderer {
         ctx.restore();
       }
 
-      // Shadows + players sorted by y
-      const order = s.p.map((_, i) => i).sort((a, b) => this.disp[a][1] - this.disp[b][1]);
+      if (s.dr) this.drawRings(s);
+      // Shadows + players sorted by y (training hides the players who sit out)
+      const hid = s.hid && s.hid.length ? new Set(s.hid) : null;
+      const order = s.p.map((_, i) => i).filter((i) => !hid || !hid.has(i)).sort((a, b) => this.disp[a][1] - this.disp[b][1]);
       const t = this.time;
       // Highlights under players
-      if (s.ph === 'presnap') {
+      if (s.dr && s.dr.m === 'blitz' && (s.ph === 'presnap' || s.ph === 'live')) {
+        // All-out blitz: every rusher pulses red
+        const pulse = 0.5 + 0.5 * Math.sin(t * 9);
+        for (const i of s.dr.rs) { const p = this.playerScreen(i); if (p) this.ring(p.sx, p.sy, 16, 7, `rgba(255,40,40,${0.25 + 0.3 * pulse})`, '#ff2b2b'); }
+      }
+      if (s.ph === 'presnap' && !s.dr) {
         const rb = this.playerScreen(1);
         const pulse = 0.5 + 0.5 * Math.sin(t * 6);
         this.ring(rb.sx, rb.sy, 15, 7, `rgba(30,136,229,${0.45 + 0.35 * pulse})`, '#64b5f6');
@@ -224,6 +242,10 @@ export class Renderer {
       }
       if (s.cd >= 0 && this.disp[s.cd]) {
         const p = this.playerScreen(s.cd);
+        this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
+      }
+      if (s.cr >= 0 && me === s.o && this.disp[s.cr] && this.dball.st === 'air') {
+        const p = this.playerScreen(s.cr);
         this.ring(p.sx, p.sy, 15, 7, 'rgba(255,225,77,0.35)', '#ffe14d');
       }
       if (s.ret && s.kc >= 0 && this.disp[s.kc]) {
@@ -245,12 +267,12 @@ export class Renderer {
       this.crown = false;
       this.armor = 0;
       // Labels
-      if (s.ph === 'presnap' && iAmOffense) {
+      if (s.ph === 'presnap' && iAmOffense && !s.dr) {
         const rb = this.playerScreen(1), qb = this.playerScreen(0);
         this.text('PASS', qb.sx, qb.sy - 36, 8, '#fff');
         this.text('RUN', rb.sx, rb.sy + 18, 8, '#64b5f6');
       }
-      if ((s.ph === 'presnap' || (s.ph === 'live' && this.dball.st === 'held' && this.dball.c === 0)) && iAmOffense && !s.ret && !s.ko) {
+      if ((s.ph === 'presnap' || (s.ph === 'live' && this.dball.st === 'held' && this.dball.c === 0)) && iAmOffense && !s.ret && !s.ko && !s.dr) {
         for (const r of [1, 2, 3]) {
           const R = this.disp[r];
           if (!R) continue;
@@ -275,6 +297,11 @@ export class Renderer {
       } else if (s.ret && s.ph === 'live' && me === s.o && s.kc >= 0 && this.disp[s.kc]) {
         const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d');   // chasing an interception
       }
+      // Q mid-throw: an arrow over the receiver you took over
+      if (s.cr >= 0 && s.ph === 'live' && me === s.o && this.disp[s.cr] && this.dball.st === 'air') {
+        const p = this.playerScreen(s.cr);
+        this.arrow(p.sx, p.sy - 40, '#ffe14d');
+      }
       // Fumble: the offense steers whoever is closest to the ball
       if (s.lc >= 0 && s.ph === 'live' && me === s.o && this.disp[s.lc]) {
         const p = this.playerScreen(s.lc);
@@ -287,6 +314,7 @@ export class Renderer {
         if (me === carrierTeam && this.dball.st === 'held') ctl = this.dball.c;
         else if (me === s.o && s.ret && s.kc >= 0) ctl = s.kc;
         else if (me === s.o && s.lc >= 0) ctl = s.lc;
+        else if (me === s.o && s.cr >= 0 && this.dball.st === 'air') ctl = s.cr;
         else if (me === def && !s.ret && s.cd >= 0) ctl = s.cd;
         if (ctl >= 0 && this.disp[ctl]) this.drawStamina(this.playerScreen(ctl), s.st[me], s.sp && s.sp[me]);
       }
@@ -308,7 +336,8 @@ export class Renderer {
 
     ctx.restore();
     this.drawWeather(s, dt);
-    this.drawHUD(s, me);
+    if (s.dr) this.drawDrillFx(s);
+    if (s.dr) this.drawDrillHUD(s); else this.drawHUD(s, me);
     if (s.ph === 'battle' && s.bt) this.drawBattle(s, me, dt);
     if (s.kk && (s.ph === 'kick' || (s.ph === 'dead' && s.kk.done))) this.drawKick(s, me);
     if (s.ko && s.kp && s.ph === 'live' && s.b.st === 'tee') this.drawKickPower(s, me);
@@ -327,6 +356,12 @@ export class Renderer {
 
   helpText(s, me) {
     if (me === 'S') return this.specHint || 'WATCHING LIVE  ·  THE PLAYERS SEE "ADMIN WATCHING"  ·  LEAVE = BACK TO THE ADMIN PANEL';
+    if (s.dr) {
+      if (s.ph === 'live' && s.b.st === 'held' && s.b.c === 0) return this.touch
+        ? 'STICK = MOVE IN THE POCKET (STEP UP = MORE ACCURATE)  ·  DRAG BACK + LET GO = THROW INTO A RING'
+        : 'WASD = MOVE IN THE POCKET (STEP UP = MORE ACCURATE, DRIFTING BACK = WILDER)  ·  DRAG + RELEASE = THROW INTO A RING';
+      return 'BIGGER POINTS FOR FARTHER RINGS  ·  +1 BULLSEYE (CENTER)  ·  +1 UNDER PRESSURE';
+    }
     return this.touch ? this.touchHelp(s, me) : this.keyHelp(s, me);
   }
 
@@ -344,7 +379,7 @@ export class Renderer {
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
       }
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'CHASE HIM DOWN!  ·  STICK = RUN  ·  HOLD SPRINT  ·  DIVE = TACKLE  ·  SWITCH';
-      if (s.b.st === 'air') return 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
+      if (s.b.st === 'air') return off && !s.dr ? 'SWITCH = TAKE OVER THE RECEIVER  ·  STICK = STEER HIM  ·  TAP JUMP WHEN THE BALL COMES DOWN' : 'TAP JUMP WHEN THE BALL COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  RUN TO THE LOOSE BALL TO PICK IT UP  ·  HOLD SPRINT';
       if (off) {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  DRAG DOWN = AIM UP, UP = AIM DOWN  ·  LET GO = THROW';
@@ -372,7 +407,7 @@ export class Renderer {
       }
       if (s.ret && me !== s.o && s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return s.ro ? 'YOU LEFT THE END ZONE!  ·  GOING DOWN IN HERE NOW IS A SAFETY · RUN IT OUT!' : 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
       if (s.ret) return me !== s.o ? 'RUN IT BACK!  ·  WASD = STEER  ·  SHIFT = SPRINT  ·  E = DIVE' : 'CHASE HIM DOWN!  ·  WASD = RUN  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE  ·  Q = SWITCH';
-      if (s.b.st === 'air') return 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
+      if (s.b.st === 'air') return off && !s.dr ? 'Q = TAKE OVER THE RECEIVER  ·  WASD = STEER HIM  ·  E = JUMP WHEN THE BALL COMES DOWN' : 'E = JUMP FOR THE BALL WHEN IT COMES DOWN OVER YOUR PLAYER';
       if (s.b.st === 'loose') return 'FUMBLE!  ·  WASD = RUN TO THE LOOSE BALL TO PICK IT UP  ·  SHIFT = SPRINT' + (off ? '' : '  ·  Q = SWITCH');
       if (off) {
         if (s.b.st === 'held' && s.b.c === 0 && s.ty === 'pass') return 'DRAG LEFT = POWER  ·  MOUSE DOWN = AIM UP, UP = AIM DOWN  ·  RELEASE = THROW';
@@ -2768,6 +2803,93 @@ export class Renderer {
   // ------------------------------------------------------------ HUD
   // Last seconds of each half (and each overtime period): a red warning under the clock at
   // 20, 15, 10 and 5 seconds left, and the scoreboard shakes when it appears.
+  // ------------------------------------------------------------ training (Pocket Presence)
+  // Target rings on the field: 1, 2 or 3 points (farther = smaller), fading out as their time runs down
+  drawRings(s) {
+    const ctx = this.x, t = this.time;
+    const cols = { 1: '#4fc3f7', 2: '#69f0ae', 3: '#ffd740' };
+    for (const [x, y, r, pts, left] of s.dr.tg) {
+      const g = this.toScreen(x, y);
+      const rx = r * XS, ry = r * YS;
+      const a = 0.35 + 0.65 * Math.min(1, left * 3);
+      const blink = left < 0.25 ? (Math.sin(t * 20) > 0 ? 1 : 0.35) : 1;
+      ctx.save();
+      ctx.globalAlpha = a * blink;
+      ctx.fillStyle = cols[pts] + '33';
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#000';
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = cols[pts];
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, rx * 0.4, ry * 0.4, 0, 0, Math.PI * 2); ctx.stroke(); // bullseye
+      // time left: a shrinking arc
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, rx + 4, ry + 3, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+      ctx.restore();
+      this.text(`${pts}`, g.sx, g.sy - ry - 6, 9, cols[pts], true);
+    }
+    // the ring you just hit pops
+    if (s.dr.fd && s.dr.fd.x) {
+      const g = this.toScreen(s.dr.fd.x, s.dr.fd.y), u = 1 - s.dr.fd.t / 1.2;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - u);
+      ctx.lineWidth = 3; ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, 20 + u * 60, 10 + u * 30, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      this.text(`+${s.dr.fd.pts}`, g.sx, g.sy - 20 - u * 30, 16, '#ffe14d', true);
+    }
+  }
+
+  // Pocket presence moment: tunnel vision (dark edges), red for the blitz, washed-out colors for sudden death
+  drawDrillFx(s) {
+    const ctx = this.x, fx = s.dr.fx || 0, pr = (s.dr.pr || 0) / 100;
+    const live = s.ph === 'live';
+    const edge = Math.min(1, fx * 0.85 + (live ? pr * 0.25 : 0));
+    if (edge > 0.01) {
+      const g = ctx.createRadialGradient(W / 2, H / 2 + 20, H * 0.25, W / 2, H / 2 + 20, H * 0.85);
+      const tint = s.dr.m === 'blitz' ? '90,0,0' : '0,0,0';
+      g.addColorStop(0, `rgba(${tint},0)`);
+      g.addColorStop(1, `rgba(${tint},${0.75 * edge})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (s.dr.m === 'sd' && fx > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = `rgba(128,128,128,${0.6 * fx})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (fx > 0.3) this.text(s.dr.m === 'blitz' ? 'BLITZ!' : s.dr.m === 'sd' ? 'CLUTCH' : 'POCKET PRESENCE', W / 2, TOP + 40, 12, s.dr.m === 'blitz' ? '#ff5252' : '#fff', true);
+    if (s.dr.cd > 0) this.text(String(s.dr.cd), W / 2, H / 2, 64, '#ffe14d', true);
+  }
+
+  drawDrillHUD(s) {
+    const ctx = this.x, d = s.dr;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, TOP - 4);
+    const name = { pp: 'POCKET PRESENCE', blitz: 'ALL-OUT BLITZ', sd: 'SUDDEN DEATH' }[d.m];
+    this.text('TRAINING', 20, 24, 8, '#888', false, 'left');
+    this.text(name, 20, 46, 12, d.m === 'blitz' ? '#ff5252' : d.m === 'sd' ? '#ffd740' : '#4fc3f7', false, 'left');
+    this.text(`HITS ${d.hits}  ·  SACKS ${d.sacks}`, 20, 68, 8, '#bbb', false, 'left');
+    this.text('SCORE', W - 20, 24, 8, '#888', false, 'right');
+    this.text(String(d.sc), W - 20, 54, 24, '#ffe14d', false, 'right');
+    if (d.tl != null) {
+      const sec = Math.ceil(d.tl), mm = Math.floor(sec / 60), ss = sec % 60;
+      this.text(`${mm}:${String(ss).padStart(2, '0')}`, W / 2, 34, 18, sec <= 10 ? '#ff5252' : '#fff');
+    } else {
+      this.text(`REP ${Math.max(1, d.reps)}  ·  ${d.el.toFixed(1)}S`, W / 2, 34, 12, '#fff');
+    }
+    // pressure meter
+    const bw = 220, bx = W / 2 - bw / 2, by = 50;
+    ctx.fillStyle = '#222'; ctx.fillRect(bx - 2, by - 2, bw + 4, 12);
+    const pr = s.ph === 'live' ? d.pr : 0;
+    ctx.fillStyle = pr > 66 ? '#ff3b3b' : pr > 33 ? '#ffb74d' : '#4caf50';
+    ctx.fillRect(bx, by, Math.round(bw * pr / 100), 8);
+    this.text('PRESSURE', W / 2, by + 24, 7, '#888');
+  }
+
   drawHUD(s, me) {
     const ctx = this.x, now = this.time || 0;
     if (this.warnH !== s.h) { this.warnH = s.h; this.warnC = s.c; }

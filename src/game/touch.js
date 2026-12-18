@@ -103,7 +103,8 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     const key = `${offense}|${s.ph}|${inAir}|${carrying}|${chasing}`;
     if (key === last) return;
     last = key;
-    sw.classList.toggle('hidden', offense && !chasing);
+    const passInAir = offense && inAir && s.ph === 'live' && !s.ko && !s.ret && !s.dr; // Q mid-throw: take over the receiver
+    sw.classList.toggle('hidden', (offense && !chasing && !passInAir) || !!s.dr);
     el.querySelector('.t-sprint').classList.remove('hidden');
     sn.classList.toggle('hidden', !(offense && s.ph === 'presnap'));
     dv.textContent = inAir ? 'JUMP' : 'DIVE';

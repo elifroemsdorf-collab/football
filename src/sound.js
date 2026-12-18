@@ -435,6 +435,35 @@ export const sound = {
 };
 
 // Game sounds from snapshots (works the same for the host, the guest and spectators)
+// Training (Pocket Presence): ring hits ding, the crowd goes quiet in the slow-motion moment,
+// a heartbeat thumps in the all-out blitz and you hear breathing in sudden death
+let beatAt = 0, breathAt = 0, muffled = false;
+function drillSounds(s, p, now) {
+  const d = s.dr, pd = p.dr || {};
+  if (d.sc > (pd.sc || 0)) jingle(d.sc - (pd.sc || 0) >= 3 ? [76, 79, 84, 88] : [79, 84], 0.07, 0.07);
+  if (s.over && !p.over) jingle([72, 76, 79, 84], 0.12, 0.08);
+  const fx = d.fx || 0, live = s.ph === 'live';
+  if (crowd) {
+    const want = fx > 0.05;
+    if (want !== muffled) {
+      muffled = want;
+      crowd.flt2.frequency.setTargetAtTime(want ? 320 : 2200, now, 0.08);
+      crowd.g.gain.setTargetAtTime(want ? crowd.base * (d.m === 'sd' ? 0.15 : 0.35) : crowd.base, now, 0.1);
+    }
+  }
+  if (d.m === 'blitz' && live && (d.pr > 45 || fx > 0)) {
+    const gap = fx > 0 ? 0.42 : 0.62;
+    if (now - beatAt > gap) {
+      beatAt = now;
+      tone('sine', 70, 40, now, 0.12, 0.22); tone('sine', 62, 38, now + 0.16, 0.1, 0.16);
+    }
+  }
+  if (d.m === 'sd' && fx > 0.2 && now - breathAt > 0.9) {
+    breathAt = now;
+    noise(now, 0.55, 0.05, { type: 'bandpass', f: 900, q: 0.8, a: 0.2 });
+  }
+}
+
 export function gameSounds() {
   let prev = null, lastHit = 0, started = false;
   return {
@@ -469,6 +498,7 @@ export function gameSounds() {
         else if (pb.st === 'air' && (b.st === 'bounce' || b.st === 'dead' || b.st === 'roll') && !s.ko && p.ph !== 'kick') sfx.incomplete();
         else if (pb.st === 'held' && b.st === 'loose') sfx.fumble();
       }
+      if (s.dr) drillSounds(s, p, now);
       if (s.m && s.m !== p.m && /INTERCEPTED|RECOVER|TURNOVER ON DOWNS|BLOCKED|KICK RETURN/.test(s.m)) sfx.turnover();
       if (s.m && s.m !== p.m && /FIRST DOWN|BROKEN TACKLE|SPIN MOVE|HURDLE!/.test(s.m) && !/BAD/.test(s.m)) crowdSwell(0.14, 0.4, 1.2, 1.15);
       // tackles: someone just started falling
@@ -481,7 +511,7 @@ export function gameSounds() {
         if (fell) { lastHit = now; sfx.tackle(big || /SACK/.test(s.m || '')); }
       }
     },
-    stop() { crowdStop(); prev = null; },
+    stop() { crowdStop(); prev = null; muffled = false; },
   };
 }
 

@@ -1296,3 +1296,36 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .online-wrap.ghosted .online-btn { position: relative; }
 .online-wrap.ghosted .online-btn::after { content: '👻'; position: absolute; left: -8px; bottom: -6px; font-size: 13px; }
 .online-wrap.ghosted .online-btn .online-dot { background: #777; box-shadow: none; }
+
+/* ---- TRAINING (Pocket Presence minigames) ---- */
+.training-btn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; margin: 4px 0 6px;
+  background: linear-gradient(180deg, #1b3f8f, #0b1f4d); color: #fff; border-color: #4fc3f7; text-shadow: 2px 2px 0 #000; font-size: 13px; padding: 12px; }
+.training-btn span { font-size: 7px; color: #9fdcff; }
+.training-btn .px-ic { width: 12px; height: 12px; }
+.training-btn:hover { filter: brightness(1.18); }
+.card.training { max-width: 760px; width: 100%; }
+.drill-list { display: flex; flex-direction: column; gap: 12px; margin: 14px 0; }
+.drill-card { border: 3px solid #333; padding: 12px; background: #0d1326; display: flex; flex-direction: column; gap: 8px; }
+.drill-card.d-pp { border-color: #4fc3f7; }
+.drill-card.d-blitz { border-color: #ff5252; }
+.drill-card.d-sd { border-color: #ffd740; }
+.drill-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.drill-top b { display: block; font-size: 11px; margin-bottom: 6px; line-height: 1.5; }
+.drill-top .tiny { display: block; line-height: 1.6; }
+.drill-play { flex: none; background: #2e7d32; border-color: #a5d6a7; color: #fff; }
+.drill-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.drill-goal { font-size: 7px; padding: 4px 6px; border: 2px solid #444; color: #888; }
+.drill-goal.got.t-0 { border-color: #cd7f32; color: #cd7f32; }
+.drill-goal.got.t-1 { border-color: #c9d1d9; color: #c9d1d9; }
+.drill-goal.got.t-2 { border-color: #ffd700; color: #ffd700; }
+.drill-lb-btn { align-self: flex-start; }
+.drill-lb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 9px; }
+.drill-lb li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 5px 8px; border: 2px solid transparent; }
+.drill-lb li.dim, .drill-lb li.err { display: block; }
+.drill-lb li.me { border-color: #555; }
+.drill-lb .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drill-lb .rk { font-variant-numeric: tabular-nums; }
+.drill-lb li.gold { background: #ffd700; color: #000; }
+.drill-lb li.silver { background: #c9d1d9; color: #000; }
+.drill-lb li.bronze { background: #cd7f32; color: #000; }
+.drill-result .row { flex-wrap: wrap; }

@@ -356,6 +356,16 @@ export const BADGES = [
   { id: 'weekly_done', name: 'WEEK WARRIOR', desc: 'FINISH A WEEKLY QUEST', tier: 'medium', crates: 1, quest: true },
   { id: 'lucky', name: 'LUCKY', desc: 'GET A LEGENDARY FROM A QUEST CRATE', tier: 'hard', gold: 60, quest: true },
   { id: 'milestone_max', name: 'MAXED OUT', desc: 'FINISH EVERY TIER OF ONE MILESTONE', tier: 'hard', crates: 3, quest: true },
+  // Training badges: given by submit_drill() in schema.sql (goals = DRILL_GOALS in src/game/drill.js)
+  { id: 'pp_1', name: 'POCKET PRESENCE BRONZE', desc: 'SCORE 10 IN POCKET PRESENCE (TRAINING)', tier: 'easy', gold: 20, training: true },
+  { id: 'pp_2', name: 'POCKET PRESENCE SILVER', desc: 'SCORE 20 IN POCKET PRESENCE (TRAINING)', tier: 'medium', gold: 40, training: true },
+  { id: 'pp_3', name: 'POCKET PRESENCE GOLD', desc: 'SCORE 30 IN POCKET PRESENCE (TRAINING)', tier: 'hard', crates: 1, training: true },
+  { id: 'blitz_1', name: 'ALL-OUT BLITZ BRONZE', desc: 'SCORE 8 IN POCKET PRESENCE - ALL-OUT BLITZ', tier: 'easy', gold: 20, training: true },
+  { id: 'blitz_2', name: 'ALL-OUT BLITZ SILVER', desc: 'SCORE 16 IN POCKET PRESENCE - ALL-OUT BLITZ', tier: 'medium', gold: 40, training: true },
+  { id: 'blitz_3', name: 'ALL-OUT BLITZ GOLD', desc: 'SCORE 25 IN POCKET PRESENCE - ALL-OUT BLITZ', tier: 'hard', crates: 1, training: true },
+  { id: 'sd_1', name: 'SUDDEN DEATH BRONZE', desc: 'SCORE 6 IN POCKET PRESENCE - SUDDEN DEATH', tier: 'easy', gold: 20, training: true },
+  { id: 'sd_2', name: 'SUDDEN DEATH SILVER', desc: 'SCORE 15 IN POCKET PRESENCE - SUDDEN DEATH', tier: 'medium', gold: 40, training: true },
+  { id: 'sd_3', name: 'SUDDEN DEATH GOLD', desc: 'SCORE 30 IN POCKET PRESENCE - SUDDEN DEATH', tier: 'hard', crates: 1, training: true },
 ];
 // ---- Quests: the same lists as _quest_pool() and _milestones() in schema.sql
 export const QUESTS = {

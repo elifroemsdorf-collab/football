@@ -146,6 +146,8 @@ export class Game {
     this.sub = '';
     this.toss = { call: null, result: null, winner: null };
     this.ctrlDef = -1;
+    this.ctrlRec = -1;      // receiver the offense steers with the pass in the air (Q after the throw)
+    this.recRank = -1;
     this.aim = null;
     this.playType = null;
     this.liveT = 0;
@@ -559,6 +561,8 @@ export class Game {
     this.thrown = false;
     this.fumbled = false;
     this.looseCtl = -1;
+    this.ctrlRec = -1;
+    this.recRank = -1;
     if (type === 'run') {
       this.ball.c = 1;
       this.runGap = (Math.random() < 0.5 ? -1 : 1) * rand(3, 5.5);
@@ -935,6 +939,23 @@ export class Game {
       if (power < 0.06) { this.aim = null; return; }
       this.throwBall(power, clamp(+it.dy || 0, -50, 50));
     } else if (it.type === 'aimCancel') this.aim = null;
+    else if (it.type === 'cycle' && b.st === 'air' && this.thrown && !this.fumbled && !this.drill) this.cycleRec();
+  }
+
+  // Q with the pass in the air (only after the ball has left the QB's hand): take over the receiver
+  // closest to where it will land; pressing again quickly steps to the next closest
+  cycleRec() {
+    const b = this.ball, P = this.players;
+    const order = [2, 3, 1].filter((i) => P[i] && P[i].stun <= 0)
+      .sort((x, y) => Math.hypot(P[x].x - b.tx, P[x].y - b.ty) - Math.hypot(P[y].x - b.tx, P[y].y - b.ty));
+    if (!order.length) return;
+    let rank;
+    if (this.recRank >= 0 && this.liveT - this.recAt < 1.5) rank = this.recRank + 1;
+    else rank = order[0] === this.ctrlRec ? 1 : 0;
+    rank %= order.length;
+    this.ctrlRec = order[rank];
+    this.recRank = rank;
+    this.recAt = this.liveT;
   }
 
   throwTarget(power, dy) {
@@ -951,7 +972,8 @@ export class Game {
     // Nobody is perfectly accurate: long throws and throws under pressure miss by more
     const rushed = this.players.slice(7).some((p) => p.stun <= 0 && dist(p, qb) < 3); // 7-13 = defense
     const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1) * (this.ratings ? 1.3 - 0.6 * this.rating(this.offense, 'QB') : 1);
-    const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * skill * Math.sqrt(Math.random());
+    const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * skill * Math.sqrt(Math.random())
+      * (this.missMul ? this.missMul() : 1); // training: stepping up / drifting back changes accuracy
     const ang = Math.random() * Math.PI * 2;
     t.x = clamp(t.x + Math.cos(ang) * miss, 0.5, FIELD_W - 0.5);
     t.y += Math.sin(ang) * miss; // may sail out of bounds
@@ -1167,6 +1189,7 @@ export class Game {
       if (side === O && !this.ret) {
         let best = 1e9;
         for (const i of [1, 2, 3]) { const d = Math.hypot(P[i].x - b.tx, P[i].y - b.ty); if (d < best) { best = d; p = P[i]; } }
+        if (this.ctrlRec >= 0) p = P[this.ctrlRec]; // the receiver you took over with Q jumps
       } else if (side !== O && this.ctrlDef >= 0) p = P[this.ctrlDef];
       // Only when the ball is coming down over his head
       if (p && !p.jumped && p.stun <= 0 && Math.hypot(p.x - b.tx, p.y - b.ty) < 3.5) { p.jump = 0.6; p.jumped = true; }
@@ -1405,6 +1428,13 @@ export class Game {
         } else this.carrierAI(p, dt);
       }
       return;
+    }
+    // Ball in the air: the receiver you took over with Q goes where you steer him
+    // (let go of the keys and he goes for the ball by himself again)
+    if (b.st === 'air' && human && i === this.ctrlRec) {
+      const k = this.keysDir(keys);
+      if (k.x || k.y) return this.humanSteer(p, this.offense, k.x, k.y, 1, keys, dt);
+      return this.seek(p, b.tx, b.ty, 1, dt);
     }
     // Ball in the air: eligible receivers near the target go get it
     if (b.st === 'air' && (p.role === 'WR' || p.role === 'RB')) {
@@ -2439,6 +2469,7 @@ export class Game {
       ch: this.chaos ? 1 : 0,
       ct: this.phase === 'convert' ? this.convTeam : this.phase === 'kickoff' ? this.kickTeam : null, // who is choosing
       lc: this.ball.st === 'loose' ? this.looseCtl : -1, // offense player chasing a fumble
+      cr: this.ball.st === 'air' && this.ctrlRec >= 0 ? this.ctrlRec : -1, // receiver the offense took over with Q mid-throw
       aim: this.aim,
       fg: this.canFG(),
       over: this.over,

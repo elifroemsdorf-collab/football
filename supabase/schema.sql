@@ -2049,6 +2049,10 @@ begin
     -- quest badges (given by the quest functions, can't be claimed by hand)
     when 'quest_first' then g := 20; when 'daily_sweep' then c := 1; when 'weekly_done' then c := 1;
     when 'lucky' then g := 60;       when 'milestone_max' then c := 3;
+    -- training badges (given by submit_drill(), can't be claimed by hand)
+    when 'pp_1' then g := 20;    when 'pp_2' then g := 40;    when 'pp_3' then c := 1;
+    when 'blitz_1' then g := 20; when 'blitz_2' then g := 40; when 'blitz_3' then c := 1;
+    when 'sd_1' then g := 20;    when 'sd_2' then g := 40;    when 'sd_3' then c := 1;
     else g := null;
   end case;
 end $$;
@@ -2080,6 +2084,9 @@ begin
   if (_badge_prize(bid)).g is null then raise exception 'NO SUCH BADGE'; end if;
   if bid in ('quest_first', 'daily_sweep', 'weekly_done', 'lucky', 'milestone_max') then
     raise exception 'NO SUCH BADGE: THAT ONE COMES FROM QUESTS';
+  end if;
+  if bid ~ '^(pp|blitz|sd)_[123]$' then
+    raise exception 'NO SUCH BADGE: THAT ONE COMES FROM TRAINING';
   end if;
   select wins into w from profiles where id = me for update;
   if bid = 'first_win' and w < 1 then raise exception 'WIN A GAME FIRST'; end if;
@@ -2821,3 +2828,87 @@ drop table if exists public.team_matches cascade;
 alter table public.match_queue drop column if exists party_id;
 alter table public.challenges drop column if exists team_mid;
 delete from public.chat_messages where channel like 'party-%';
+
+-- ============================================================ TRAINING (Pocket Presence minigames)
+-- pp = POCKET PRESENCE, blitz = ALL-OUT BLITZ, sd = SUDDEN DEATH (src/game/drill.js).
+-- One row per player per minigame: their best run. Better = more points; the same points in less
+-- time (secs = when the last point was scored) is also better.
+create table if not exists public.drill_scores (
+  user_id   uuid not null references public.profiles(id) on delete cascade,
+  mode      text not null check (mode in ('pp', 'blitz', 'sd')),
+  score     int not null default 0,
+  secs      numeric(7,1) not null default 0,
+  runs      int not null default 0,
+  at        timestamptz not null default now(),   -- when the best run was played
+  last_run  timestamptz,
+  primary key (user_id, mode)
+);
+create index if not exists drill_scores_board on public.drill_scores (mode, score desc, secs asc);
+alter table public.drill_scores enable row level security;
+revoke all on public.drill_scores from anon, authenticated;   -- read and written only through the functions below
+
+-- Badge goals (bronze, silver, gold). Keep in step with DRILL_GOALS in src/game/drill.js.
+create or replace function public._drill_goals(m text) returns int[] language sql immutable as $$
+  select case m when 'pp' then array[10, 20, 30] when 'blitz' then array[8, 16, 25] when 'sd' then array[6, 15, 30] end
+$$;
+
+-- A finished run: keeps your best, gives any training badges you reached, and returns your best + rank.
+-- total = how long the run lasted (game seconds). Impossible runs are refused.
+create or replace function public.submit_drill(m text, sc int, secs numeric, total numeric) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); r record; goals int[]; better boolean; got json[] := '{}'; b json; i int; pos int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T PLAY TRAINING'; end if;
+  goals := _drill_goals(m);
+  if goals is null then raise exception 'NO SUCH TRAINING'; end if;
+  if sc is null or secs is null or total is null or sc < 0 or secs < 0 or total < 0 or secs > total + 0.5 or total > 3600 then
+    raise exception 'BAD RUN';
+  end if;
+  if m <> 'sd' and total > 61 then raise exception 'BAD RUN'; end if;
+  if sc > 5 * (floor(total / 1.5) + 1) then raise exception 'BAD RUN'; end if;   -- at most 5 points a rep, a rep takes 1.5+ s
+  select * into r from drill_scores where user_id = me and mode = m for update;
+  if found and r.last_run > now() - interval '3 seconds' then raise exception 'SLOW DOWN'; end if;
+  better := not found or sc > r.score or (sc = r.score and secs < r.secs);
+  insert into drill_scores (user_id, mode, score, secs, runs, at, last_run) values (me, m, sc, round(secs, 1), 1, now(), now())
+  on conflict (user_id, mode) do update set
+    score = case when better then excluded.score else drill_scores.score end,
+    secs = case when better then excluded.secs else drill_scores.secs end,
+    at = case when better then now() else drill_scores.at end,
+    runs = drill_scores.runs + 1,
+    last_run = now();
+  for i in 1..3 loop
+    if sc >= goals[i] then
+      b := _award_badge(me, m || '_' || i);
+      if b is not null then got := got || b; end if;
+    end if;
+  end loop;
+  select * into r from drill_scores where user_id = me and mode = m;
+  select count(*)::int + 1 into pos from drill_scores d
+   where d.mode = m and (d.score > r.score or (d.score = r.score and d.secs < r.secs)) and not _is_banned(d.user_id);
+  return json_build_object('best', better, 'score', r.score, 'secs', r.secs, 'rank', pos, 'runs', r.runs, 'badges', to_json(got));
+end $$;
+revoke execute on function public.submit_drill(text, int, numeric, numeric) from public, anon;
+grant execute on function public.submit_drill(text, int, numeric, numeric) to authenticated;
+
+-- A minigame's leaderboard: the top 10 and your own spot
+create or replace function public.drill_board(m text) returns json
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); top json; mine json;
+begin
+  if _drill_goals(m) is null then raise exception 'NO SUCH TRAINING'; end if;
+  select coalesce(json_agg(x order by x.pos), '[]'::json) into top from (
+    select row_number() over (order by d.score desc, d.secs asc, d.at asc)::int as pos,
+           p.id, p.display_name as name, d.score, d.secs
+      from drill_scores d join profiles p on p.id = d.user_id
+     where d.mode = m and not _is_banned(d.user_id)
+     order by d.score desc, d.secs asc, d.at asc
+     limit 10) x;
+  select json_build_object('score', d.score, 'secs', d.secs, 'runs', d.runs,
+           'pos', (select count(*)::int + 1 from drill_scores o where o.mode = m and not _is_banned(o.user_id)
+                     and (o.score > d.score or (o.score = d.score and (o.secs < d.secs or (o.secs = d.secs and o.at < d.at))))))
+    into mine from drill_scores d where d.user_id = me and d.mode = m;
+  return json_build_object('top', top, 'me', mine);
+end $$;
+revoke execute on function public.drill_board(text) from public, anon;
+grant execute on function public.drill_board(text) to authenticated;
