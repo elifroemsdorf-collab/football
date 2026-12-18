@@ -666,18 +666,8 @@ async function menuScreen() {
   };
   let spots = [], tagsHtml = '';
   const bottomEl = menu.querySelector('.lobby-bottom');
-  // Low camera: zoom the stadium so the top of the field (the bottom of the stands) sits just over the players' heads
-  const lowCamera = (s) => {
-    const bg = menu.querySelector('.stadium-bg');
-    if (!bg || !s.length) return;
-    const H = window.innerHeight, k = 1.25;
-    const y0 = H * (98 / 180);                                  // where the field starts in the stadium picture
-    const want = Math.min(...s.map((q) => q.head)) - H * 0.02;  // a little over the tallest head
-    const o = Math.max(0, Math.min(H * 2, (k * y0 - want) / (k - 1)));
-    bg.style.transformOrigin = `50% ${o.toFixed(1)}px`;
-    bg.style.transform = `scale(${k})`;
-  };
-  const chars = mountLobbyChars(menu, () => people().map(slotLook), (s) => { spots = s; lowCamera(s); renderTags(); }, () => bottomEl.getBoundingClientRect().top - 14);
+  // (the camera: the whole stadium in view, players sized so the stands start just over their heads; see lobby-art.js)
+  const chars = mountLobbyChars(menu, () => people().map(slotLook), (s) => { spots = s; renderTags(); }, () => bottomEl.getBoundingClientRect().top - 14);
 
   // ---- name tags over heads (rank, then name), ✔ READY, and the + spots
   function renderTags() {

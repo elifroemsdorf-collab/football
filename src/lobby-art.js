@@ -19,10 +19,15 @@ export function mountLobbyChars(host, getSlots, onLayout, floorY = null) {
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     // size: about a quarter of the screen tall (the sprite is ~32 pixels from feet to helmet)
     // stand above the PLAY button, with room over the heads for the name tags (under the top bar)
-    const feet = Math.min(H * 0.72, floorY ? floorY() - 6 : H);
+    // The camera man stands on the field, just a little taller than the players: the whole stadium is in view
+    // and the bottom of the stands (the horizon, 98/180 of the stadium picture) is just over their heads.
+    const horizon = H * (98 / 180);
+    const headY = horizon + H * 0.025;                              // tops of the helmets, a bit under the horizon
+    let S = Math.max(2, Math.min(10, (H * 0.17) / 32, (W * 0.2) / 18));
+    let feet = headY + 31 * S;
+    const floor = Math.min(H * 0.8, floorY ? floorY() - 6 : H);    // never under the PLAY button
+    if (feet > floor) { feet = floor; S = Math.max(2, (feet - headY) / 31); }
     const back = feet - H * 0.03;
-    // (a low camera: the players are big and the stands start just over their heads, see main.js)
-    const S = Math.max(2, Math.min(12, (H * 0.27) / 32, (W * 0.21) / 18, (feet - 120) / 48));
     const S2 = S * 0.86;
     const gap = Math.max(W * 0.17, 26 * S);
     spots = [
