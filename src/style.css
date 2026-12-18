@@ -1417,3 +1417,27 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .drill-lb li.silver { background: #c9d1d9; color: #000; }
 .drill-lb li.bronze { background: #cd7f32; color: #000; }
 .drill-result .row { flex-wrap: wrap; }
+/* Dynasty: stars, draft board, upgrades */
+.dyn-stars { position: relative; display: inline-block; font-size: 10px; letter-spacing: 1px; color: #3a3a3a; margin-right: 6px; vertical-align: middle; }
+.dyn-stars::before { content: '★★★★★'; position: absolute; left: 0; top: 0; width: calc(var(--s) * 20%); overflow: hidden; color: #f6c445; white-space: nowrap; }
+.dyn-stars.dyn-unknown::before { color: #8a7a40; }
+.dyn-ovr { white-space: nowrap; }
+.dyn-pts { background: #f6c445; color: #111; padding: 1px 4px; font-size: 8px; margin-left: 4px; }
+.dyn-pts.big { font-size: 10px; padding: 3px 6px; }
+.dyn-up { border: 2px solid #f6c445; background: #0b2a1b; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.dyn-up > .row { gap: 8px; flex-wrap: wrap; }
+.dyn-uprow { display: grid; grid-template-columns: 170px 1fr 30px 30px auto; align-items: center; gap: 8px; font-size: 10px; }
+.dyn-uprow .dyn-tip { grid-column: 1 / -1; font-size: 8px; margin-top: -4px; }
+.dyn-statv { text-align: right; color: #fff; }
+.dyn-uprow .btn.small { padding: 6px 8px; font-size: 8px; }
+.dyn-bar { display: block; height: 8px; background: #222; border: 1px solid #444; }
+.dyn-bar i { display: block; height: 100%; background: linear-gradient(90deg, #5ad15a, #f6c445); }
+.dyn-clock { border: 2px solid #f6c445; padding: 8px 10px; background: #111; font-size: 11px; }
+.dyn-mine { color: #f6c445; }
+.dyn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dyn-chip { border: 1px solid #f6c445; padding: 3px 6px; font-size: 8px; background: #0b2a1b; white-space: nowrap; }
+.dyn-chip .dyn-stars { font-size: 8px; }
+.dyn-dstats span { margin-right: 6px; }
+.dyn-log { border-left: 3px solid #444; padding-left: 10px; }
+.dyn-log p { margin: 3px 0; }
+@media (max-width: 600px) { .dyn-uprow { grid-template-columns: 1fr 60px 26px 26px; } .dyn-uprow .btn.small { grid-column: 1 / -1; } }

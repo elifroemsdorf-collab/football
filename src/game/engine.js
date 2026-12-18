@@ -662,7 +662,7 @@ export class Game {
         if (dist(d, carrier) < (d.dive > 0 ? 1.5 : 0.85)) {
           if (this.jukeDodge(carrier, d)) continue;
           const vsAI = this.isAI(this.defense) && !this.isAI(this.offense);
-          const breakChance = d.dive > 0 ? 0 : b.c === 0 ? 0.02 : (i === this.ctrlDef ? 0.03 : vsAI ? this.lv.brk : 0.04);
+          const breakChance = (d.dive > 0 ? 0 : b.c === 0 ? 0.02 : (i === this.ctrlDef ? 0.03 : vsAI ? this.lv.brk : 0.04)) * this.breakMul(carrier, d);
           if (Math.random() < breakChance) {
             d.stun = 0.9;
             this.banner('BROKEN TACKLE!', '', 0.9);
@@ -674,6 +674,7 @@ export class Game {
           const sack = b.c === 0 && this.playType === 'pass' && carrier.x < this.lineX && !this.fumbled;
           let pf = 0.02 +Math.max(0, hit - 7) * 0.008 + (d.dive > 0 ? 0.025 : 0) + (sack ? 0.03 : 0);
           pf *= this.wx.fum; // wet or frozen balls are harder to hold on to
+          if (this.ratings) pf *= 1.4 - 0.8 * this.pst(carrier, 'CAR'); // ball security
           // A hurdle leaves the ball out in the open: hits during or just after one jar it loose much more often
           const risky = carrier.risk > 0;
           if (risky) pf = pf * 3 + 0.04;
@@ -737,7 +738,7 @@ export class Game {
     const inReach = (i, extra = 0) => {
       const p = P[i];
       if (p.stun > 0 || p.dive > 0 || b.ft < (b.tried[i] || 0)) return Infinity;
-      if (b.h > (p.jump > 0 ? JUMP_REACH : REACH) + extra) return Infinity;
+      if (b.h > (p.jump > 0 ? JUMP_REACH + (this.ratings ? 0.6 * (this.pst(p, 'JMP') - 0.5) : 0) : REACH) + extra) return Infinity;
       return Math.hypot(p.x - b.x, p.y - b.y);
     };
     const armLen = (i) => (P[i].jump > 0 ? 1.15 : P[i].role === 'DL' || P[i].role === 'LB' ? 0.8 : 0.9);
@@ -790,6 +791,7 @@ export class Game {
       let pc = 0.58 - Math.max(0, speed - 22) * 0.012; // a fastball is harder to hang on to in traffic
       if (R.jump > 0) pc += 0.15;
       if (P[fight].jump > 0) pc -= 0.1;
+      if (this.ratings) pc += 0.24 * (this.pst(R, 'CTH') - 0.5) - 0.2 * (this.pst(P[fight], 'COV') - 0.5); // hands vs coverage
       if (Math.random() < pc) { this.completeCatch(rec, R.jump > 0 ? 'LEAPING CATCH!' : this.brokenUp ? 'CAUGHT THE DEFLECTION!' : 'CATCH!'); return true; }
       // Picks happen when the throw gives the defender a chance: he's undercutting the route
       // (between the QB and the receiver), the ball hangs in the air, or the QB threw under pressure
@@ -797,6 +799,7 @@ export class Game {
       let pick = 0.02;               // from behind he can only get lucky
       if (b.T > 1.6) pick += 0.02;
       if (F.jump > 0) pick += 0.03;
+      if (this.ratings) pick *= 0.5 + this.pst(F, 'HND');
       if (Math.random() < pick) { this.startReturn(fight); return true; }
       this.breakUp(rec, fight);
       return false;
@@ -967,7 +970,7 @@ export class Game {
   throwTarget(power, dy) {
     const qb = this.players[0];
     return {
-      x: clamp(qb.x + 4 + power * MAX_THROW, 0.5, FIELD_W - 0.5),
+      x: clamp(qb.x + 4 + power * this.maxThrow(), 0.5, FIELD_W - 0.5),
       y: clamp(qb.y + dy, 0.5, FIELD_H - 0.5),
     };
   }
@@ -977,7 +980,7 @@ export class Game {
     const t = this.throwTarget(power, dy);
     // Nobody is perfectly accurate: long throws and throws under pressure miss by more
     const rushed = this.players.slice(7).some((p) => p.stun <= 0 && dist(p, qb) < 3); // 7-13 = defense
-    const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1) * (this.ratings ? 1.3 - 0.6 * this.rating(this.offense, 'QB') : 1);
+    const skill = this.wx.miss * (this.isAI(this.offense) ? this.lv.miss : 1) * (this.ratings ? 1.3 - 0.6 * this.stat(this.offense, 'QB', 'ACC') : 1);
     const miss = (0.3 + Math.hypot(t.x - qb.x, t.y - qb.y) * 0.035 + (rushed ? 1.5 : 0)) * skill * Math.sqrt(Math.random())
       * (this.missMul ? this.missMul() : 1); // training: stepping up / drifting back changes accuracy
     const ang = Math.random() * Math.PI * 2;
@@ -986,7 +989,7 @@ export class Game {
     const len = Math.hypot(t.x - qb.x, t.y - qb.y);
     // A real arc: the ball leaves the QB's hand, rises and falls with gravity, and arrives at the
     // target about chest high. Short throws are fast and flat; long ones go high and take longer.
-    const T = 0.2 + len / 24;
+    const T = 0.2 + len / (24 * (this.ratings ? 0.92 + 0.16 * this.stat(this.offense, 'QB', 'THP') : 1)); // a strong arm throws it faster
     const vz = (CATCH_H - RELEASE_H + 0.5 * GRAVITY * T * T) / T;
     this.ball = { st: 'air', c: -1, x: qb.x, y: qb.y, h: RELEASE_H, vx: (t.x - qb.x) / T, vy: (t.y - qb.y) / T, vz,
       tx: t.x, ty: t.y, ft: 0, T, tried: {}, rushed };
@@ -1151,7 +1154,7 @@ export class Game {
       if (o.stun > 0 || o.blk > 0) continue;
       if (dist(o, carrier) < (o.dive > 0 ? 1.5 : 0.85)) {
         if (this.jukeDodge(carrier, o)) continue;
-        if (!(o.dive > 0) && Math.random() < 0.04) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
+        if (!(o.dive > 0) && Math.random() < 0.04 * this.breakMul(carrier, o)) { o.stun = 0.9; this.banner('BROKEN TACKLE!', '', 0.9); continue; }
         this.fallTogether(carrier, o);
         return this.endPlay({ type: 'retdown', x: carrier.x });
       }
@@ -1163,12 +1166,26 @@ export class Game {
     const r = this.ratings && this.ratings[side];
     return r && r[group] != null ? r[group] : 0.5;
   }
+  // ...and 0..1 for one stat of that group (THP, SPD, TKL...); without it, the group rating
+  stat(side, group, key) {
+    const r = this.ratings && this.ratings[side];
+    const s = r && r.st && r.st[group];
+    return s && s[key] != null ? s[key] : this.rating(side, group);
+  }
+  pst(p, key) {
+    const side = p.team === 'O' ? this.offense : this.defense;
+    return this.stat(side, p.role === 'CB' || p.role === 'S' ? 'DB' : p.role, key);
+  }
   rateMul(p) {
     if (!this.ratings) return 1;
-    const side = p.team === 'O' ? this.offense : this.defense;
-    const g = p.role === 'CB' || p.role === 'S' ? 'DB' : p.role;
-    return 0.93 + 0.14 * this.rating(side, g);             // 93% to 107% speed
+    return 0.93 + 0.14 * this.pst(p, 'SPD');               // 93% to 107% speed
   }
+  // Agility: how fast a player cuts and gets up to speed
+  agiMul(p) { return this.ratings ? 0.82 + 0.36 * this.pst(p, 'AGI') : 1; }
+  // Broken tackles: the runner's strength vs the tackler's tackling
+  breakMul(carrier, tackler) { return this.ratings ? (0.5 + this.pst(carrier, 'STR')) * (1.5 - this.pst(tackler, 'TKL')) : 1; }
+  // Throw power: how far a full-power pass goes
+  maxThrow() { return this.ratings ? MAX_THROW * (0.88 + 0.24 * this.stat(this.offense, 'QB', 'THP')) : MAX_THROW; }
 
   // ---------------------------------------------------------------- movement
   steer(p, dx, dy, mul, dt, accel = 9) {
@@ -1180,7 +1197,7 @@ export class Game {
       s *= this.rateMul(p);
       tvx = (dx / m) * s; tvy = (dy / m) * s;
     }
-    const k = Math.min(1, dt * accel);
+    const k = Math.min(1, dt * accel * this.agiMul(p));
     p.vx += (tvx - p.vx) * k;
     p.vy += (tvy - p.vy) * k;
   }
@@ -1705,7 +1722,8 @@ export class Game {
         else if (this.playType === 'run' || (b.st === 'held' && b.c !== 0)) {
           // Run blocking drives the defender back
           const dx = d.x - bl.x, dy = d.y - bl.y, m = Math.hypot(dx, dy) || 1;
-          d.x += (dx / m) * 1.1 * dt; d.y += (dy / m) * 1.1 * dt;
+          const push = this.ratings ? 1.1 * (0.7 + 0.6 * this.pst(bl, 'STR')) * (1.3 - 0.6 * this.pst(d, 'STR')) : 1.1;
+          d.x += (dx / m) * push * dt; d.y += (dy / m) * push * dt;
         }
         continue;
       }
@@ -1719,6 +1737,7 @@ export class Game {
         if (dist(d, bl) < 1.0) {
           d.eng = i; bl.eng = j;
           let t = d.role === 'DL' ? rand(1.3, 3.0) : rand(0.6, 1.5);
+          if (this.ratings) t *= (0.75 + 0.5 * this.pst(bl, 'BLK')) * (1.25 - 0.5 * this.pst(d, d.role === 'DL' ? 'RSH' : 'STR')); // blocking vs pass rush
           if (j === this.ctrlDef) t *= 0.55;
           d.engT = t;
           break;
@@ -1807,9 +1826,9 @@ export class Game {
     }
     if (!best) return;
     if (best.open < 1.6 && t < 4.2 && !pressured) return;
-    const power = clamp((best.fx - qb.x - 4) / MAX_THROW, 0.06, 1);
+    const power = clamp((best.fx - qb.x - 4) / this.maxThrow(), 0.06, 1);
     const miss = (0.6 + Math.abs(best.fx - qb.x) * 0.05) * this.lv.miss;
-    this.throwBall(clamp(power + rand(-miss, miss) / MAX_THROW, 0.06, 1), best.fy - qb.y + rand(-miss, miss));
+    this.throwBall(clamp(power + rand(-miss, miss) / this.maxThrow(), 0.06, 1), best.fy - qb.y + rand(-miss, miss));
   }
 
   aiFourth() {
@@ -1833,7 +1852,7 @@ export class Game {
     const O = this.offense, D = this.defense;
     if (choice === 'go') { this.enterPresnap(); this.banner('GOING FOR IT!', '', 1.2); return; }
     if (choice === 'punt') {
-      const spot = this.los + rand(34, 47);
+      const spot = this.los + rand(34, 47) + (this.ratings ? 12 * (this.stat(this.offense, 'K', 'KPW') - 0.5) : 0); // a big leg punts farther
       const recv = spot >= 100 ? 20 : clamp(100 - spot, 1, 99);
       this.clock = Math.max(0, this.clock - 5);
       this.runClock = false;
@@ -1857,8 +1876,10 @@ export class Game {
     if (kind === 'pat') { this.offense = side; this.los = 98; this.down = 1; this.toGo = 2; }
     this.enterPresnap(); // lines the teams up at the spot
     const d = Math.round(100 - this.los + 17);
-    const spd = 0.55 + Math.max(0, d - 18) * 0.035; // bar crossings per second
-    const green = KICK_GREEN * this.wx.green * (this.ratings ? 0.75 + 0.5 * this.rating(side || this.offense, 'K') : 1); // wind and bad weather shrink the green zone; a good kicker grows it
+    // a strong leg makes long kicks feel shorter (a slower bar); an accurate one gets a bigger green zone
+    const kpw = this.ratings ? this.stat(side || this.offense, 'K', 'KPW') : 0.5;
+    const spd = 0.55 + Math.max(0, d - 18) * 0.035 * (1.3 - 0.6 * kpw); // bar crossings per second
+    const green = KICK_GREEN * this.wx.green * (this.ratings ? 0.75 + 0.5 * this.stat(side || this.offense, 'K', 'KAC') : 1); // wind and bad weather shrink the green zone; a good kicker grows it
     this.kick = { id: ++this.kickId, kind, side, dist: d, spd: r2(spd), g0: r2(0.5 - green / 2), g1: r2(0.5 + green / 2), aiAt: rand(0.9, 1.6) };
     this.setPhase('kick');
   }
