@@ -2018,15 +2018,22 @@ export class Renderer {
       px(f > 0 ? -6 : 4, -8, 2, 3, h.rigD);                           // side cargo pocket
       px(-5, -5, 4, 2, h.pad); px(1, -5, 4, 2, h.pad);                // knee pads
       px(-5, -2, 4, 2, h.boot); px(1, -2, 4, 2, h.boot);              // boots
-      px(-5, -27, 10, 8, h.hair); px(-4, -26, 8, 6, skin);            // blonde hair + face
-      if (h.noHat) { px(-4, -28, 8, 1, h.hair); px(-2, -28, 4, 1, h.hairD); }   // hair pulled back on top
-      px(f > 0 ? -7 : 5, -26, 2, 6, h.hair); px(f > 0 ? -7 : 5, -21, 2, 1, h.hairD);   // ponytail
-      px(f > 0 ? -6 : 4, -26, 1, 1, h.hairD);                         // hair tie
+      // head: cover the football-helmet shape underneath so the hair (or the cap) is what you see
+      px(-5, -29, 10, 10, h.hair); px(-4, -26, 8, 6, skin);           // blonde hair + face
+      px(-5, -20, 1, 1, h.hairD); px(4, -20, 1, 1, h.hairD);          // hair ends by the jaw
+      px(f > 0 ? -8 : 6, -27, 2, 8, h.hair); px(f > 0 ? -8 : 6, -20, 2, 1, h.hairD);   // long ponytail
+      px(f > 0 ? -6 : 5, -27, 1, 2, h.hairD);                         // hair tie
       px(-4, -25, 8, 2, h.shade); px(-3, -25, 2, 1, h.shadeL); px(1, -25, 2, 1, h.shadeL);   // sunglasses
       px(-1, -21, 2, 1, skinD);                                       // mouth
-      if (!h.noHat) {
-        px(-5, -30, 10, 3, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap);   // black cap + brim
-        px(-1, -29, 2, 1, h.rig);                                     // olive patch on the cap
+      if (h.noHat) {
+        px(-4, -30, 8, 1, h.hair);                                    // round top of the head
+        px(-3, -29, 6, 1, h.hairD); px(-4, -28, 1, 1, h.hairD); px(3, -28, 1, 1, h.hairD);   // hair pulled straight back
+      } else {
+        px(-6, -31, 12, 4, h.cap); px(-5, -32, 10, 1, h.cap);         // baseball cap
+        px(-6, -28, 12, 1, h.capL);                                   // cap band
+        px(f > 0 ? 3 : -10, -28, 7, 2, h.cap);                        // brim sticking out the front
+        px(f > 0 ? 4 : -9, -28, 5, 1, h.capL);                        // brim edge
+        px(-2, -31, 4, 2, h.rig); px(-1, -30, 2, 1, h.rigD);          // olive patch on the front
       }
     } else if (h.strike) {
       // INITIAL STRIKE SPECIALIST (original design): navy camo vest and pants, gray-white camo scarf,

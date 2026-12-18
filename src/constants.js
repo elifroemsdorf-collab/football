@@ -120,7 +120,7 @@ export const HERO = {
   // Daily skins: SCOUT SPECIALIST (original design): a recon scout in a tan field jacket with rolled sleeves, an olive
   // chest rig with pouches, olive cargo pants with knee pads, dark boots, blonde ponytail, black cap and dark sunglasses.
   // NO HAT = the same outfit without the cap (hair pulled back into the ponytail).
-  sc_scout: { name: 'SCOUT SPECIALIST', hex: '#b49a6a', helmet: '#1e1e22', main: '#b49a6a', alt: '#5d6338', trim: '#3a3d24', eye: '#111111', pants: '#5d6338', rig: '#4c5230', rigD: '#3a3d24', pad: '#2c2c30', boot: '#2a2420', hair: '#e2c16b', hairD: '#b8954a', cap: '#1e1e22', shade: '#14161a', shadeL: '#5f7d99', scout: true },
+  sc_scout: { name: 'SCOUT SPECIALIST', hex: '#b39a6b', helmet: '#1e1e22', main: '#b49a6a', alt: '#5d6338', trim: '#3a3d24', eye: '#111111', pants: '#5d6338', rig: '#4c5230', rigD: '#3a3d24', pad: '#2c2c30', boot: '#2a2420', hair: '#e2c16b', hairD: '#b8954a', cap: '#1e1e22', capL: '#4a4d55', shade: '#14161a', shadeL: '#5f7d99', scout: true },
   sc_nohat: { name: 'SCOUT SPECIALIST (NO HAT)', hex: '#b49a6a', helmet: '#e2c16b', main: '#b49a6a', alt: '#5d6338', trim: '#3a3d24', eye: '#111111', pants: '#5d6338', rig: '#4c5230', rigD: '#3a3d24', pad: '#2c2c30', boot: '#2a2420', hair: '#e2c16b', hairD: '#b8954a', shade: '#14161a', shadeL: '#5f7d99', scout: true, noHat: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
