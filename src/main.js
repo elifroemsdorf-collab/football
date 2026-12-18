@@ -1930,7 +1930,7 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set(['gt_trooper', 'gt_zombie', 'gt_pink', 'ds_strike', 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
+  const NEW_IN_SHOP = new Set(['gt_trooper', 'gt_zombie', 'gt_pink', 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
     ...ROBO_ORDER.flatMap((k) => ['rb_' + k, 'ball_' + k, 'cape_' + k, 'pack_robo_' + k])]);
   const today = dailySkins();
   const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };

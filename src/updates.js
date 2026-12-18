@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'all-grave-troopers',
+    title: 'ALL 3 GRAVE TROOPERS IN THE SHOP',
+    items: [
+      'THE DAILY SHOP NOW HAS ALL 3 GRAVE TROOPERS EVERY DAY: GRAVE TROOPER, GRAVE TROOPER ZOMBIE AND GRAVE TROOPER PINK (50 GOLD EACH).',
+      'INITIAL STRIKE SPECIALIST LEFT THE SHOP. IF YOU BOUGHT IT, YOU KEEP IT.',
+    ],
+  },
+  {
     id: 'less-lag-landing-circle',
     title: 'LESS LAG + LANDING CIRCLE',
     items: [

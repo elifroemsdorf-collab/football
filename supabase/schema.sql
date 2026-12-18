@@ -1048,10 +1048,9 @@ $$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
--- Now just INITIAL STRIKE SPECIALIST; the Rouge Raiders are out of the shop (owners keep them).
--- + the 3 GRAVE TROOPER skins (Dec 2026)
+-- = the 3 GRAVE TROOPER skins (Dec 2026; INITIAL STRIKE SPECIALIST left the shop, owners keep it)
 create or replace function public._daily_pool() returns text[] language sql immutable as $$
-  select array['ds_strike','gt_trooper','gt_zombie','gt_pink']
+  select array['gt_trooper','gt_zombie','gt_pink']
 $$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
   select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)

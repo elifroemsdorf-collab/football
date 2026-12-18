@@ -175,9 +175,9 @@ export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
 export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
 // DAILY SKINS: every midnight (game clock) the shop shows 3 skins from this pool, 50 gold each.
 // Same rule as _daily_today() in schema.sql (pool = _daily_pool()): day k shows pool[(3k + i) % n].
-// The pool: INITIAL STRIKE SPECIALIST + the 3 GRAVE TROOPERs (the shop shows 3 of the 4 each day).
+// The pool: the 3 GRAVE TROOPERs (all 3 are in the shop every day).
 export const GRAVE_ORDER = ['gt_trooper', 'gt_zombie', 'gt_pink'];
-export const DAILY_POOL = ['ds_strike', ...GRAVE_ORDER];
+export const DAILY_POOL = [...GRAVE_ORDER];   // INITIAL STRIKE SPECIALIST left the shop (owners keep it)
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
 export const DAILY_ALL = ['ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 3;
