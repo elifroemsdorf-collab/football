@@ -2837,6 +2837,10 @@ create table if not exists public.team_matches (
   created_at  timestamptz not null default now(),
   finished_at timestamptz
 );
+-- bots games: the computer level the leader picked (rewards scale: easy 0, medium 0.5x, hard 1x, insane 1.5x)
+alter table public.team_matches add column if not exists level text not null default 'hard';
+alter table public.team_matches drop constraint if exists team_matches_level_valid;
+alter table public.team_matches add constraint team_matches_level_valid check (level in ('easy','medium','hard','insane'));
 create index if not exists team_matches_finished_at on public.team_matches (finished_at);
 create index if not exists team_matches_active on public.team_matches (status, created_at);
 alter table public.team_matches enable row level security;
@@ -3165,10 +3169,12 @@ end $$;
 
 -- 5 seconds and nobody: play Hard bots. Solo players get {solo:true} (the client starts a Hard game);
 -- a party gets a bots game where every member gets ranked rewards.
-create or replace function public.lobby_bots(qmode text default 'full') returns json language plpgsql security definer set search_path = public as $$
+drop function if exists public.lobby_bots(text);
+create or replace function public.lobby_bots(qmode text default 'full', lvl text default 'hard') returns json language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); pid uuid; p parties; mid uuid; j json;
 begin
   if qmode is null or qmode not in ('full', 'ot', 'chaos') then raise exception 'BAD MODE'; end if;
+  if lvl is null or lvl not in ('easy', 'medium', 'hard', 'insane') then raise exception 'BAD LEVEL'; end if;
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'YOU ARE BANNED FROM RANKED GAMES'; end if;
   perform pg_advisory_xact_lock(424242);
@@ -3190,10 +3196,10 @@ begin
     return json_build_object('wait', true);
   end if;
   delete from match_queue where user_id = me;
-  insert into team_matches (host, a_ids, b_ids, joined, kind, mode) values (me, _party_ids(pid), '{}', array[me], 'bots', p.mode)
+  insert into team_matches (host, a_ids, b_ids, joined, kind, mode, level) values (me, _party_ids(pid), '{}', array[me], 'bots', p.mode, lvl)
     returning id into mid;
   update parties set state = 'game', match_id = mid where id = pid;
-  return json_build_object('mid', mid, 'team', true, 'bots', true);
+  return json_build_object('mid', mid, 'team', true, 'bots', true, 'level', lvl);
 end $$;
 
 -- ---------- Party games: heartbeat, results, quitting ----------
@@ -3210,10 +3216,15 @@ revoke execute on function public._team_result(uuid) from public, anon, authenti
 -- average rank (vs bots: their own rank, like Hard), +10 gold and a pass tier. Losers lose 10%+ of their own rank.
 create or replace function public._team_settle(mid uuid, side text, margin int) returns void language plpgsql security definer set search_path = public as $$
 declare m team_matches; mult int := _boost(); u uuid; r int; amt int; lost int; pct numeric; avgl numeric;
-        res jsonb; win_ids uuid[]; lose_ids uuid[]; capped boolean := false;
+        res jsonb; win_ids uuid[]; lose_ids uuid[]; capped boolean := false; sc numeric := 1; lsc numeric := 1; gw int;
 begin
   select * into m from team_matches where id = mid for update;
   if m.id is null or m.status <> 'active' then return; end if;
+  -- vs bots, the level the leader picked scales the rewards (win) and the loss (never more than a normal loss)
+  if m.kind = 'bots' then
+    sc := case m.level when 'easy' then 0 when 'medium' then 0.5 when 'insane' then 1.5 else 1 end;
+    lsc := least(sc, 1);
+  end if;
   res := m.results;
   if side is null then
     foreach u in array (m.a_ids || m.b_ids) loop
@@ -3236,21 +3247,25 @@ begin
   foreach u in array win_ids loop
     continue when u = any(m.quit_ids);
     select rank into r from profiles where id = u for update;
+    gw := 0;
     if capped then
       amt := 0;
       update profiles set wins = wins + 1 where id = u;
+    elsif sc = 0 then
+      amt := 0;   -- Easy bots: practice, nothing changes
     else
-      amt := greatest(1, round(coalesce(avgl, r) * pct))::int * mult;
-      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + 10 * mult where id = u;
+      amt := greatest(1, round(coalesce(avgl, r) * pct * sc))::int * mult;
+      gw := round(10 * sc)::int * mult;
+      update profiles set rank = rank + amt, wins = wins + 1, gold = gold + gw where id = u;
       perform _xmas_win(u);
     end if;
-    res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'win', 'd', amt, 'g', case when capped then 0 else 10 * mult end));
+    res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'win', 'd', amt, 'g', gw));
   end loop;
   foreach u in array lose_ids loop
     continue when u = any(m.quit_ids);
     select rank into r from profiles where id = u for update;
-    lost := case when capped then 0 else least(greatest(1, round(r * pct))::int * mult, greatest(r - 1, 0)) end;
-    update profiles set rank = rank - lost, losses = losses + 1 where id = u;
+    lost := case when capped or lsc = 0 then 0 else least(greatest(1, round(r * pct * lsc))::int * mult, greatest(r - 1, 0)) end;
+    if lsc > 0 then update profiles set rank = rank - lost, losses = losses + 1 where id = u; end if;
     res := res || jsonb_build_object(u::text, jsonb_build_object('r', 'loss', 'd', -lost, 'g', 0));
   end loop;
   update team_matches set status = 'finished', win_side = side, results = res, rewarded = not capped, boost = mult,
@@ -3292,8 +3307,10 @@ begin
     elsif me = m.b_ids[1] then perform _team_settle(mid, 'A', m.a_score - m.b_score);
     elsif not (me = any(m.quit_ids)) then
       select rank into r from profiles where id = me for update;
-      lost := least(greatest(1, round(r * 0.10))::int * mult, greatest(r - 1, 0));
-      update profiles set rank = rank - lost, losses = losses + 1 where id = me;
+      -- (vs Easy bots leaving costs nothing; vs Medium bots half)
+      lost := least(greatest(1, round(r * 0.10 * (case when m.kind = 'bots' then case m.level when 'easy' then 0 when 'medium' then 0.5 else 1 end else 1 end)))::int * mult, greatest(r - 1, 0));
+      if m.kind = 'bots' and m.level = 'easy' then lost := 0; end if;
+      update profiles set rank = rank - lost, losses = losses + (lost > 0)::int where id = me;
       update team_matches set quit_ids = quit_ids || me,
              results = results || jsonb_build_object(me::text, jsonb_build_object('r', 'quit', 'd', -lost, 'g', 0)) where id = mid;
     end if;
@@ -3514,7 +3531,7 @@ revoke execute on function public.party_set_mode(text) from public, anon;
 revoke execute on function public.party_ready(boolean) from public, anon;
 revoke execute on function public.lobby_cancel() from public, anon;
 revoke execute on function public.lobby_find(text) from public, anon;
-revoke execute on function public.lobby_bots(text) from public, anon;
+revoke execute on function public.lobby_bots(text, text) from public, anon;
 revoke execute on function public.team_heartbeat(uuid, int, int) from public, anon;
 revoke execute on function public.finish_team_match(uuid, int, int) from public, anon;
 revoke execute on function public.concede_team_match(uuid) from public, anon;
@@ -3529,7 +3546,7 @@ grant execute on function public.party_set_mode(text) to authenticated;
 grant execute on function public.party_ready(boolean) to authenticated;
 grant execute on function public.lobby_cancel() to authenticated;
 grant execute on function public.lobby_find(text) to authenticated;
-grant execute on function public.lobby_bots(text) to authenticated;
+grant execute on function public.lobby_bots(text, text) to authenticated;
 grant execute on function public.team_heartbeat(uuid, int, int) to authenticated;
 grant execute on function public.finish_team_match(uuid, int, int) to authenticated;
 grant execute on function public.concede_team_match(uuid) to authenticated;

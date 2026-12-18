@@ -45,6 +45,8 @@ export function startMatch(root, opts) {
   const matchId = team ? team.mid : opts.matchId;
   const online = mode === 'pvp' || !!team;
   const botsB = !!team && !team.b.length;
+  const botLevel = (team && team.level) || 'hard';   // party vs bots: the level the leader picked
+  const BOT_PAY = { easy: 'PRACTICE', medium: 'HALF REWARDS', hard: 'RANKED REWARDS', insane: '1.5X REWARDS' };
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
   const aiRanked = !!aiGid && level === 'hard' && !opts.dynasty;           // quitting a hard game = a loss
@@ -83,7 +85,7 @@ export function startMatch(root, opts) {
         <div class="draw-offer hidden"></div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${team ? (botsB ? 'PARTY VS HARD BOTS · RANKED REWARDS' : 'PARTY MATCH · RANKED') : !online ? opts.tag || LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${team ? (botsB ? `PARTY VS ${String(botLevel).toUpperCase()} BOTS · ${BOT_PAY[botLevel] || ''}` : 'PARTY MATCH · RANKED') : !online ? opts.tag || LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
           ${online && !team ? '<button class="btn small draw-btn" title="Offer a draw: if they accept, nobody loses rank">DRAW</button>' : ''}
@@ -181,7 +183,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online && !botsB ? null : 'B', aiLevel: botsB ? 'hard' : level, showdown, chaos, ratings: opts.ratings || null,
+    game = new Game({ teams, aiSide: online && !botsB ? null : 'B', aiLevel: botsB ? botLevel : level, showdown, chaos, ratings: opts.ratings || null,
       humans: team ? { A: team.a.length, B: team.b.length || 1 } : null });
     snap = game.snapshot();
   }
@@ -199,7 +201,7 @@ export function startMatch(root, opts) {
     const sA = snap.s.A, sB = snap.s.B;
     recorder.pack()
       .then((d) => sb.rpc('save_replay', { mid: online && !team ? matchId : null,
-        opp_name: team ? (botsB ? 'HARD BOTS' : guestP.name) : online ? null : opp.name,
+        opp_name: team ? (botsB ? `${String(botLevel).toUpperCase()} BOTS` : guestP.name) : online ? null : opp.name,
         k: team ? 'party' : online ? null : opts.dynasty ? 'dynasty' : 'ai_' + level, md: gameMode, sa: sA, sb: sB, fin, secs, d }))
       .then(() => {}, () => {});
   }

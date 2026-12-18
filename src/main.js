@@ -114,7 +114,7 @@ function startMenuTour() {
     { title: 'WELCOME TO THE MENU!', text: "THIS IS WHERE EVERYTHING STARTS. LET'S GO THROUGH WHAT EVERY BUTTON DOES." },
     { sel: '.menu .lt-me', title: 'THIS IS YOU', text: 'YOUR PLAYER, WEARING WHAT YOU HAVE ON. ABOVE YOUR HEAD: YOUR RANK, THEN YOUR NAME.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
     { sel: '.menu .lplus', title: 'MAKE A PARTY', text: 'PRESS + TO INVITE SOMEONE WHO IS ONLINE. A PARTY IS UP TO 3 PLAYERS ON THE SAME TEAM: THE LEADER (WITH THE CROWN) IS QB AND PICKS THE MODE, EVERYONE ELSE PLAYS A RECEIVER AND THEIR OWN DEFENDER.\nIN GAMES THE LEADER\'S CIRCLE IS RED, THE 2ND PLAYER\'S BLUE, THE 3RD\'S GREEN.' },
-    { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED GAME IN THE MODE YOU PICKED. IN A PARTY EVERYONE HAS TO READY UP FIRST. NOBODY FOUND IN 5 SECONDS = HARD BOTS, WITH THE SAME REWARDS.\nWIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS." },
+    { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED GAME IN THE MODE YOU PICKED. IN A PARTY EVERYONE HAS TO READY UP FIRST. NOBODY FOUND IN 5 SECONDS = YOU (OR YOUR LEADER) PICK THE BOTS: EASY, MEDIUM, HARD OR INSANE.\nWIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS." },
     { sel: '.menu .lobby-modes', title: 'GAME MODES', text: 'FULL GAME, OT SHOWDOWN (ONLY OVERTIME: NEXT SCORE WINS) OR WEATHER CHAOS (50+ WILD WEATHERS). PICK ONE, THEN PRESS PLAY.\nVS COMPUTER, DYNASTY AND BLOCK MINE ARE SOLO ONLY.' },
     { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. + INVITE PUTS THEM IN YOUR PARTY, ⚔ VS SENDS A RANKED DUEL (THEY HAVE 30 SECONDS TO SAY YES; UP TO 3 REWARDED WINS A DAY VS THE SAME PLAYER). 👁 WATCH SOMEONE WHO\'S IN A GAME.' },
     { sel: '.menu [data-go=shop]', title: 'SHOP', text: 'SPEND GOLD ON SKINS, BALLS, CAPES, SETS AND CRATES. CRATES GIVE A RANDOM ITEM: COMMON, RARE OR LEGENDARY.' },
@@ -442,9 +442,135 @@ const inParty = () => { const p = partyNow(); return !!(p && p.members && p.memb
 // Stop looking for a game (and tell the database)
 function stopLobbySearch(tell = true) {
   if (!lobbySearch) return;
-  clearInterval(lobbySearch.timer);
+  clearInterval(lobbySearch.timer); clearInterval(lobbySearch.tick);
+  if (lobbySearch.off) lobbySearch.off();
   lobbySearch = null;
   if (tell && configured) sb.rpc('lobby_cancel').then(() => {}, () => {});
+}
+let lobbyNotice = '';   // a message the main menu shows when you land back on it
+
+// ------------------------------------------------------------------ searching (the black screen)
+// Solo or the whole party (once everyone is ready). The timer counts up; after 5 seconds with nobody,
+// the leader (or you, solo) picks which computer to play, while the search keeps going.
+// Party members just watch: "YOUR LEADER IS PICKING THE BOTS...".
+const BOT_LEVELS = ['easy', 'medium', 'hard', 'insane'];
+function botReward(lv, party, mode) {
+  if (lv === 'easy') return 'PRACTICE · NO REWARDS';
+  if (party) return { medium: 'WIN: HALF RANK + 5 GOLD · LOSE: HALF', hard: 'RANKED: WIN = RANK + 10 GOLD · LOSE = RANK DROPS', insane: 'WIN: 1.5X RANK + 15 GOLD · LOSE: LIKE RANKED' }[lv];
+  if (lv === 'insane' && mode !== 'full') return 'ONLY IN FULL GAMES';
+  return { medium: 'WIN: +5 GOLD + 1 PASS WIN', hard: 'RANKED: WIN = RANK + 10 GOLD · LOSE = RANK DROPS', insane: 'WIN: THE HACKER SKIN' }[lv];
+}
+function searchScreen(mode, { member = false } = {}) {
+  stopLobbySearch(false);
+  const p0 = partyNow(), party = inParty(), n = party ? p0.members.length : 1;
+  const tag = mode === 'ot' ? '<div class="ot-badge">OT SHOWDOWN</div>' : mode === 'chaos' ? '<div class="ot-badge chaos-badge">WEATHER CHAOS</div>' : '';
+  setScreen(`
+    <div class="screen center black">
+      <div class="queue search-q">
+        ${tag}
+        <div class="dots">${party ? `FINDING A PARTY OF ${n}` : 'FINDING A PLAYER'}</div>
+        <div class="elapsed">0:00</div>
+        <p class="dim small">${party ? `YOUR PARTY OF ${n} · ${MODE_NAMES[mode]} · ONLY PARTIES OF ${n} CAN BE MATCHED WITH YOU` : `${MODE_NAMES[mode]} · WAITING FOR ANOTHER SOLO PLAYER`}</p>
+        ${member ? '<p class="small q-wait hidden">NOBODY YET. YOUR LEADER IS PICKING THE BOTS...</p>' : `
+        <div class="bot-pick hidden">
+          <p class="small">NOBODY YET. PICK THE COMPUTER TO PLAY${party ? ' (YOUR WHOLE PARTY VS THE BOTS)' : ''}:</p>
+          <div class="bot-levels">
+            ${BOT_LEVELS.map((lv) => `<button class="bot-lv lv-${lv}" data-lv="${lv}" ${!party && lv === 'insane' && mode !== 'full' ? 'disabled' : ''}>
+              <b>${lv.toUpperCase()}</b><span class="ai-stars">${{ easy: '★☆☆', medium: '★★☆', hard: '★★★', insane: '★★★★' }[lv]}</span>
+              <span class="bot-pay">${botReward(lv, party, mode)}</span></button>`).join('')}
+          </div>
+          <p class="dim tiny">STILL SEARCHING FOR PLAYERS WHILE YOU PICK.</p>
+        </div>`}
+        <button class="btn ghost cancel">${member ? 'NOT READY · BACK TO THE MENU' : 'CANCEL'}</button>
+        <p class="err"></p>
+      </div>
+    </div>`, 'black');
+  const root = app.querySelector('.search-q');
+  const errEl = root.querySelector('.err');
+  const s = { mode, t0: Date.now(), sAt: member ? Date.now() : 0, busy: false, timer: null, tick: null, off: null, done: false, member };
+  lobbySearch = s;
+  // back to the menu. The leader's search is cancelled first (that un-readies everyone), so the menu
+  // doesn't see "everyone ready" and start searching again right away.
+  const back = async (msg = '', tell = !member) => {
+    if (lobbySearch !== s) return;
+    s.done = true;
+    stopLobbySearch(false);
+    if (tell && configured) { try { await sb.rpc('lobby_cancel'); } catch (_) { /* ignore */ } }
+    if (party) { try { await refreshParty(); } catch (_) { /* ignore */ } }
+    lobbyNotice = msg;
+    menuScreen();
+  };
+  current = () => { if (lobbySearch === s) stopLobbySearch(!s.done && !member); };
+
+  s.tick = setInterval(() => {
+    const sec = Math.floor((Date.now() - s.t0) / 1000);
+    root.querySelector('.elapsed').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (s.sAt && Date.now() - s.sAt >= 5000) root.querySelector(member ? '.q-wait' : '.bot-pick')?.classList.remove('hidden');
+  }, 250);
+
+  // party changes: members follow the leader into the game (or back to the menu if the search stops)
+  if (party) {
+    s.off = onParty((p) => {
+      if (lobbySearch !== s) return;
+      if (p && p.state === 'game' && p.match_id) { s.done = true; return partyAutoJoin(p); }
+      if (!inParty()) return back('YOUR PARTY BROKE UP');
+      if (member && p.state === 'lobby') return back('THE SEARCH STOPPED', false);
+    });
+  }
+
+  root.querySelector('.cancel').onclick = async () => {
+    if (member) {
+      s.done = true;
+      stopLobbySearch(false);
+      await partyCall('party_ready', { r: false });   // the leader's search stops too
+      lobbyNotice = 'YOU\'RE NOT READY ANYMORE';
+      return menuScreen();
+    }
+    back();
+  };
+  if (member) return;
+
+  const found = (data) => { s.done = true; stopLobbySearch(false); return data.team ? joinTeam(data.mid) : joinMatch(data.mid); };
+  async function step() {
+    if (lobbySearch !== s || s.busy || s.picking) return;
+    s.busy = true;
+    try {
+      const { data, error } = await sb.rpc('lobby_find', { qmode: mode });
+      if (lobbySearch !== s || s.picking) return;
+      if (error) return back(/lobby_find|function/i.test(error.message) && /exist|function/i.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON THE NEW LOBBY' : error.message.toUpperCase());
+      if (data && data.mid) return found(data);
+      if (data && data.wait) return back('SOMEONE IN YOUR PARTY ISN\'T READY');
+      if (!s.sAt) s.sAt = Date.now();
+    } finally { s.busy = false; }
+  }
+  root.querySelectorAll('.bot-lv').forEach((b) => b.addEventListener('click', async () => {
+    if (lobbySearch !== s || s.picking) return;
+    const lv = b.dataset.lv;
+    s.picking = true;
+    root.querySelectorAll('.bot-lv').forEach((x) => { x.disabled = true; });
+    errEl.textContent = '';
+    const fail = (msg) => {
+      s.picking = false;
+      root.querySelectorAll('.bot-lv').forEach((x) => { x.disabled = !party && x.dataset.lv === 'insane' && mode !== 'full'; });
+      errEl.textContent = msg;
+    };
+    const { data, error } = await sb.rpc('lobby_bots', { qmode: mode, lvl: lv });
+    if (lobbySearch !== s) return;
+    if (error) return fail(/lobby_bots|lvl|function/i.test(error.message) ? 'RE-RUN supabase/schema.sql TO PICK THE BOTS' : error.message.toUpperCase());
+    if (data && data.mid) return found(data);
+    if (data && data.wait) return back('SOMEONE IN YOUR PARTY ISN\'T READY');
+    if (data && data.solo) {
+      s.done = true;
+      stopLobbySearch(false);
+      if (lv === 'easy') return playAI('easy', null, mode);
+      const { data: gid, error: e3 } = await sb.rpc('start_ai_game', { level: lv, mode });
+      if (e3) { lobbyNotice = e3.message.toUpperCase(); return menuScreen(); }   // (solo: no auto-search loop)
+      return playAI(lv, gid, mode);
+    }
+    fail('TRY AGAIN');
+  }));
+  s.timer = setInterval(step, 1500);
+  step();
 }
 
 // Party teammates: when the leader's search finds a game, everyone in the lobby joins it
@@ -590,14 +716,11 @@ async function menuScreen() {
     });
     const txt = playBtn.querySelector('.play-txt');
     let status = '';
-    if (lobbySearch) {
-      const s = Math.floor((Date.now() - lobbySearch.t0) / 1000);
-      txt.textContent = 'CANCEL';
+    if (party && lead && me && me.ready) {
+      const n = p.members.filter((m) => m.ready).length;
+      txt.textContent = 'NOT READY';
       playBtn.classList.add('searching');
-      if (lobbySearch.sAt) {
-        const left = Math.max(0, 5 - Math.floor((Date.now() - lobbySearch.sAt) / 1000));
-        status = `FINDING ${party ? 'A TEAM' : 'A PLAYER'} · ${MODE_NAMES[mode]} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${left ? ` · HARD BOTS IN ${left}` : ' · STARTING VS HARD BOTS...'}`;
-      } else status = 'WAITING FOR EVERYONE TO READY UP...';
+      status = `READY! ${n}/${p.members.length} READY · THE SEARCH STARTS WHEN EVERYONE IS READY · ${MODE_NAMES[mode]}`;
     } else if (party && !lead) {
       txt.textContent = me && me.ready ? 'NOT READY' : 'READY UP';
       playBtn.classList.toggle('searching', !!(me && me.ready));
@@ -608,73 +731,33 @@ async function menuScreen() {
       playBtn.classList.remove('searching');
       if (party) {
         const n = p.members.filter((m) => m.ready).length;
-        status = `PARTY OF ${p.members.length} · ${n}/${p.members.length} READY · YOU'RE THE LEADER: PICK A MODE, THEN PLAY`;
-      } else status = configured ? 'PRESS + OR ☰ TO MAKE A PARTY (UP TO 3) · NOBODY FOUND IN 5 SECONDS = HARD BOTS' : 'OFFLINE: PLAY THE COMPUTER';
+        status = `PARTY OF ${p.members.length} · ${n}/${p.members.length} READY · YOU'RE THE LEADER: PICK A MODE, THEN PRESS PLAY TO READY UP`;
+      } else status = configured ? 'PRESS + OR ☰ TO MAKE A PARTY (UP TO 3) · NOBODY FOUND IN 5 SECONDS = YOU PICK THE BOTS' : 'OFFLINE: PLAY THE COMPUTER';
     }
     statusEl.textContent = flash || status;
     statusEl.classList.toggle('err', !!flash);
     renderTags();
   }
 
-  // ---- searching
-  async function searchStep() {
-    const s = lobbySearch;
-    if (!s || s.busy) return;
-    s.busy = true;
-    try {
-      const { data, error } = await sb.rpc('lobby_find', { qmode: s.mode });
-      if (lobbySearch !== s) return;
-      if (error) {
-        stopLobbySearch();
-        say(/lobby_find|function/i.test(error.message) && /exist|function/i.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON THE NEW LOBBY' : error.message.toUpperCase());
-        return;
-      }
-      if (data && data.mid) { stopLobbySearch(false); return data.team ? joinTeam(data.mid) : joinMatch(data.mid); }
-      if (data && data.wait) { s.sAt = 0; refresh(); return; }
-      if (!s.sAt) s.sAt = Date.now();
-      if (Date.now() - s.sAt >= 5000) {
-        // 5 seconds and nobody: Hard bots, same rewards as a ranked game
-        const { data: b, error: e2 } = await sb.rpc('lobby_bots', { qmode: s.mode });
-        if (lobbySearch !== s) return;
-        if (e2) { stopLobbySearch(); say(e2.message.toUpperCase()); return; }
-        if (b && b.mid) { stopLobbySearch(false); return b.team ? joinTeam(b.mid) : joinMatch(b.mid); }
-        if (b && b.solo) {
-          stopLobbySearch(false);
-          const { data: gid, error: e3 } = await sb.rpc('start_ai_game', { level: 'hard', mode: s.mode });
-          if (e3) { say(e3.message.toUpperCase()); refresh(); return; }
-          return playAI('hard', gid, s.mode);
-        }
-        if (b && b.wait) s.sAt = 0;
-      }
-      refresh();
-    } finally { s.busy = false; }
-  }
-  function startSearch() {
-    stopLobbySearch(false);
-    lobbySearch = { mode: lobbyMode(), t0: Date.now(), sAt: 0, busy: false, timer: null };
-    lobbySearch.timer = setInterval(searchStep, 1500);
-    searchStep();
-    refresh();
-  }
-
+  // ---- PLAY: solo = the black search screen. In a party PLAY / READY UP toggles your ready; once everyone
+  // (the leader too) is ready, the whole party goes to the search screen (see onParty below).
   playBtn.onclick = async () => {
     if (!configured) return aiPickScreen(lobbyMode());
-    if (lobbySearch) { stopLobbySearch(); refresh(); return; }
     const p = partyNow(), party = inParty();
-    if (party && p.leader !== profile.id) {
-      const me = p.members.find((m) => m.id === profile.id);
-      playBtn.disabled = true;
-      const e = await partyCall('party_ready', { r: !(me && me.ready) });
-      playBtn.disabled = false;
-      if (e) say(e);
-      return;
-    }
-    if (party) {
-      const e = await partyCall('party_ready', { r: true });
-      if (e) return say(e);
-    }
-    startSearch();
+    if (!party) return searchScreen(lobbyMode());
+    const me = p.members.find((m) => m.id === profile.id);
+    playBtn.disabled = true;
+    const e = await partyCall('party_ready', { r: !(me && me.ready) });
+    playBtn.disabled = false;
+    if (e) say(e);
   };
+  // everyone ready: the leader starts the search; members follow when the party is searching
+  function maybeSearch(p) {
+    if (!inParty() || !app.contains(menu) || joiningTeam || inOnlineMatch) return;
+    if (p.leader === profile.id) {
+      if (p.state === 'lobby' && p.members.every((m) => m.ready)) searchScreen(p.mode);
+    } else if (p.state === 'queue' && (p.members.find((m) => m.id === profile.id) || {}).ready) searchScreen(p.mode, { member: true });
+  }
 
   // ---- modes: the leader (or you, solo) picks; DYNASTY / BLOCK MINE / VS COMPUTER are solo only
   menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => b.addEventListener('click', async () => {
@@ -880,13 +963,13 @@ async function menuScreen() {
   const offParty = onParty((p) => {
     syncLeave();
     if (!app.contains(menu)) return;
-    // the party changed under a running search (someone left / unreadied): the leader's next search call sorts it out
-    if (lobbySearch && inParty() && p.leader !== profile.id) stopLobbySearch(false);
     if (configured) loadFaces(p);
     syncPartyChat(p);
     refresh();
     partyAutoJoin(p);
+    if (configured && p) maybeSearch(p);
   });
+  if (lobbyNotice) { say(lobbyNotice); lobbyNotice = ''; }
   // ranks and looks of the party, now and then
   const faceTimer = setInterval(() => { lastIds = ''; loadFaces(partyNow()); }, 30000);
   const tick = setInterval(refresh, 1000);
@@ -1032,14 +1115,14 @@ async function joinTeam(mid) {
     const look = (id) => (byId.get(id) ? teamOf(byId.get(id), medalOf(id)) : { id, name: 'PLAYER', color: 'red' });
     const hostP = look(m.a_ids[0]);
     const guestP = m.b_ids.length ? look(m.b_ids[0])
-      : { id: 'cpu', name: 'HARD BOTS', color: cpuColorFor(hostP.color), emotes: ['spike', 'flex', 'griddy', 'reindeer'] };
+      : { id: 'cpu', name: `${String(m.level || 'hard').toUpperCase()} BOTS`, color: cpuColorFor(hostP.color), emotes: ['spike', 'flex', 'griddy', 'reindeer'] };
     // team names: the leader's name, + how many teammates
     const tag = (t, n) => ({ ...t, name: n > 1 ? `${t.name} +${n - 1}` : t.name });
     const gameMode = MODE_NAMES[m.mode] ? m.mode : 'full';
     setScreen('<div class="game-root"></div>', 'black');
     const root = app.querySelector('.game-root');
     const h = startMatch(root, {
-      mode: 'team', sb, team: { mid, a: m.a_ids, b: m.b_ids, kind: m.kind },
+      mode: 'team', sb, team: { mid, a: m.a_ids, b: m.b_ids, kind: m.kind, level: m.level || 'hard' },
       me: teamOf(profile, medalOf(profile.id)), hostP: tag(hostP, m.a_ids.length), guestP: m.b_ids.length ? tag(guestP, m.b_ids.length) : guestP, gameMode,
       onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: true })); reportQuestGame(r, false); },
       chat: { sb, channel: mid, title: 'GAME CHAT', me: () => profile, onNotice: (x, c) => onChatNotice(x, c, false) },
