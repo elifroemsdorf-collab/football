@@ -14,6 +14,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // Defenders who dive within this many seconds of the snap get stopped by the offensive line
 export const EARLY_DIVE = 1.5;
 export const CELEB_PICK_TIME = 5;
+export const FOURTH_PICK_TIME = 15; // seconds to make the 4th down call (the game clock is stopped meanwhile)
 export const EMOTE_TIME = 3.2;
 export const FREE_EMOTES = ['spike', 'flex'];
 const CPU_EMOTES = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer'];
@@ -219,7 +220,8 @@ export class Game {
         if (this.isAI(side)) this.aiTimeout(side);
       }
       for (const side of ['A', 'B']) { this.stamina[side] = Math.min(1, this.stamina[side] + dt * SPRINT_REGEN_DEAD); this.sprinting[side] = false; }
-      if (this.runClock && this.clock > 0) {
+      // The game clock stops while the offense makes the 4th down call (it runs again after, if it was running)
+      if (this.runClock && this.clock > 0 && this.phase !== 'fourth') {
         this.clock = Math.max(0, this.clock - dt);
         if (this.clock <= 0 && this.phase !== 'dead') return this.endPeriod();
       }
@@ -354,7 +356,11 @@ export class Game {
         let choice = null;
         for (const it of inp[O].intents) if (it.type === 'fourth') choice = it.v;
         if (this.isAI(O) && this.phaseT > 1.2) choice = this.aiFourth();
+        // No call in time: the computer makes it for you
+        const auto = !choice && this.phaseT > FOURTH_PICK_TIME;
+        if (auto) choice = this.aiFourth();
         if (choice) this.fourthChoice(choice);
+        if (auto) { this.sub = 'TIME RAN OUT: THE COMPUTER MADE THE CALL'; this.msgT = Math.max(this.msgT, 1.8); }
         break;
       }
       case 'celebrate': {

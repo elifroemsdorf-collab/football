@@ -1,6 +1,6 @@
 // Runs one game: local vs AI, or online (host simulates, guest mirrors).
 import { drawQuarter } from './quarter.js';
-import { Game, WEATHER, WEATHER_ORDER, CHAOS_ORDER, WHEEL_TIME, WX_VOTE_TIME, FUM_VOTE_TIME, CELEB_PICK_TIME } from './engine.js';
+import { Game, WEATHER, WEATHER_ORDER, CHAOS_ORDER, WHEEL_TIME, WX_VOTE_TIME, FUM_VOTE_TIME, CELEB_PICK_TIME, FOURTH_PICK_TIME } from './engine.js';
 import { EMOTES, emotesOf } from '../constants.js';
 import { wxInfo } from './weather.js';
 import { Renderer } from './render.js';
@@ -592,15 +592,18 @@ export function startMatch(root, opts) {
           (el) => intentBtn(el, 'button', { type: 'choose' }));
         }
         return setOverlay('choose-wait', `<div class="panel"><h2>${name(s.toss.winner)} WON THE TOSS</h2><p>WAITING FOR THEIR CHOICE...</p></div>`);
-      case 'fourth':
+      case 'fourth': {
         if (s.o === mySide) {
-          return setOverlay('4th-me', `<div class="panel"><h2>4TH DOWN</h2><p>WHAT'S THE CALL?</p>
+          setOverlay('4th-me', `<div class="panel"><h2>4TH DOWN</h2><p>WHAT'S THE CALL? <span class="fourth-left"></span></p>
             <div class="row"><button class="btn" data-v="go">GO FOR IT</button><button class="btn" data-v="punt">PUNT</button>
             <button class="btn" data-v="fg" ${s.fg ? '' : 'disabled'}>FIELD GOAL</button></div>
             ${s.fg ? '' : '<p class="dim">TOO FAR FOR A FIELD GOAL</p>'}</div>`,
           (el) => intentBtn(el, 'button:not([disabled])', { type: 'fourth' }));
-        }
-        return setOverlay('4th-wait', `<div class="panel"><h2>4TH DOWN</h2><p>${name(s.o)} IS DECIDING...</p></div>`);
+        } else setOverlay('4th-wait', `<div class="panel"><h2>4TH DOWN</h2><p>${name(s.o)} IS DECIDING... <span class="fourth-left"></span></p></div>`);
+        const left = overlay.querySelector('.fourth-left');
+        if (left) left.textContent = `${Math.max(0, Math.ceil(FOURTH_PICK_TIME - (s.pt || 0)))}`;
+        return;
+      }
       case 'convert':
         if (s.ct === mySide) {
           return setOverlay('conv-me', `<div class="panel"><h2>TOUCHDOWN!</h2><p>EXTRA POINT OR GO FOR 2?</p>

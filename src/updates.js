@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'fourth-down-clock',
+    title: '4TH DOWN STOPS THE CLOCK',
+    items: [
+      'WHILE YOU DECIDE WHAT TO DO ON 4TH DOWN (GO FOR IT, PUNT OR FIELD GOAL), THE GAME CLOCK STOPS. IF IT WAS RUNNING, IT STARTS AGAIN AFTER YOU PICK.',
+      'YOU HAVE 15 SECONDS TO MAKE THE CALL (A COUNTDOWN SHOWS ON THE 4TH DOWN SCREEN). NO PICK IN TIME = THE COMPUTER MAKES THE CALL FOR YOU.',
+    ],
+  },
+  {
     id: 'training-pocket-presence',
     title: 'NEW: TRAINING + TAKE OVER YOUR RECEIVER',
     items: [
