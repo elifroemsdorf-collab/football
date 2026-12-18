@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'scout-specialist-daily',
+    title: 'NEW DAILY SKINS: SCOUT SPECIALIST',
+    items: [
+      'THE DAILY SKINS ARE NOW SCOUT SPECIALIST AND SCOUT SPECIALIST (NO HAT): A RECON SCOUT WITH A TAN FIELD JACKET, AN OLIVE CHEST RIG, A BLONDE PONYTAIL AND DARK SUNGLASSES. 50 GOLD EACH.',
+      'THE GRAVE TROOPERS LEFT THE SHOP. IF YOU BOUGHT ONE, YOU KEEP IT.',
+      'BLOCK MINE IS NOW SOLO: YOU DON\'T SEE OTHER MINERS ANYMORE (IT KEEPS THE GAME\'S SERVER UNDER ITS LIMITS). LIVE BOAT RACES STILL WORK.',
+    ],
+  },
+  {
     id: 'admin-sales-tab',
     title: 'ADMIN: NEW SALES TAB',
     items: [

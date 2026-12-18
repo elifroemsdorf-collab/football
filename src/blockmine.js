@@ -126,7 +126,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
           <span class="bm-pick"></span>
           <span class="bm-today"></span>
         </div>
-        <div class="bm-title">BLOCK MINE EVENT<span class="bm-sub"><span class="bm-ends"></span> · <span class="bm-online">1</span> HERE</span></div>
+        <div class="bm-title">BLOCK MINE EVENT<span class="bm-sub"><span class="bm-ends"></span></span></div>
         <div class="bm-btns">
           <button class="btn small ghost bm-home" title="Back to the village">HOME</button>
           <button class="btn small ghost bm-help" title="How to play">?</button>
@@ -179,9 +179,10 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
 
   // ---------------------------------------------------------------- overlays (pick a miner, traders, anvil, help)
   const previews = [];        // animated canvases inside the overlay
-  let lobby = null, race = null, racing = false, raceListener = null;
+  let lobby = null, race = null, racing = false, raceListener = null, liveRace = false;
+  let chan = null, dropT = null;   // realtime channel: only while in the live race lobby / a live race
   const leaveLobby = () => { if (lobby) { lobby.leave(); lobby = null; } };
-  const closeOverlay = () => { leaveLobby(); overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0; };
+  const closeOverlay = () => { leaveLobby(); dropDockSoon(); overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0; };
   const openOverlay = (html, { closable = true } = {}) => {
     overlay.innerHTML = `<div class="bm-box" role="dialog">${closable ? '<button class="bm-x" aria-label="Close">✕</button>' : ''}${html}</div>`;
     overlay.classList.remove('hidden');
@@ -319,6 +320,8 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   } : null;
   const startRace = (live) => {
     leaveLobby();
+    liveRace = !!live;
+    if (!live) dropDockSoon();   // solo time trial: nobody else needs to hear you
     overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0;
     for (const k in keys) keys[k] = false;
     racing = true;
@@ -330,7 +333,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
         if (res.unlocked) { owned.add('ball_boat'); if (onProfile) onProfile(); }
         return res;
       },
-      onExit: () => { racing = false; race = null; dock(); },
+      onExit: () => { racing = false; race = null; liveRace = false; dropDockSoon(); dock(); },
       onAgain: () => { race = null; startRace(null); },
     });
   };
@@ -363,13 +366,14 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       if (!net || lobby) return;
       e.target.disabled = true;
       lob.classList.remove('hidden');
+      joinDock();
       lobby = createLobby(net, { id: profile.id, n: profile.display_name || 'PLAYER', s: st.skin }, {
         onUpdate: ({ list, cd }) => {
           if (!lob.isConnected) return;
           lob.innerHTML = `<b>${list.length < 2 ? `WAITING FOR PLAYERS (${list.length}/4)...` : cd != null ? `RACE STARTS IN ${cd}s (${list.length}/4)` : `${list.length}/4 READY`}</b>
             <div class="br-lobby-list">${list.map((m) => `<span class="${m.id === profile.id ? 'me' : ''}">⛵ ${esc(m.n)}</span>`).join('')}</div>
             <button class="btn small ghost br-leave-lobby">LEAVE LOBBY</button>`;
-          lob.querySelector('.br-leave-lobby').onclick = () => { leaveLobby(); dock(); };
+          lob.querySelector('.br-leave-lobby').onclick = () => { leaveLobby(); dropDockSoon(); dock(); };
         },
         onStart: (live) => startRace(live),
       });
@@ -692,32 +696,23 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   };
   requestAnimationFrame(frame);
 
-  // ---------------------------------------------------------------- live players
-  let chan = null, sendTimer = null;
-  const startLive = () => {
-    if (!configured || !st) return;
-    chan = sb.channel('blockmine-world', { config: { presence: { key: profile.id }, broadcast: { self: false } } });
-    chan.on('broadcast', { event: 'pos' }, ({ payload: p }) => {
-      if (!p || p.id === profile.id) return;
-      const o = others.get(p.id);
-      if (o) Object.assign(o, p, { at: Date.now() });
-      else others.set(p.id, { ...p, dx: p.x, dy: p.y, at: Date.now() });
-    });
+  // ---------------------------------------------------------------- live races only
+  // Mining is solo (other miners aren't shown: that used up the Supabase realtime limit). The realtime
+  // channel is only joined while you're in the live race lobby or in a live race.
+  function joinDock() {
+    clearTimeout(dropT);
+    if (chan || !configured) return;
+    chan = sb.channel('blockmine-dock', { config: { broadcast: { self: false } } });
     chan.on('broadcast', { event: 'race' }, ({ payload: p }) => { if (lobby) lobby.onMsg(p); if (raceListener) raceListener(p); });
-    chan.on('presence', { event: 'leave' }, ({ key }) => others.delete(key));
-    chan.on('presence', { event: 'sync' }, () => { root.querySelector('.bm-online').textContent = String(Math.max(1, Object.keys(chan.presenceState()).length)); });
-    chan.subscribe((status) => { if (status === 'SUBSCRIBED') chan.track({ name: profile.display_name, skin: st.skin }); });
-    let lastSent = '';
-    sendTimer = setInterval(() => {
-      for (const [id, o] of others) if (Date.now() - o.at > 6000) others.delete(id);
-      if (!st) return;
-      const p = { id: profile.id, n: profile.display_name, s: st.skin, x: Math.round(me.x), y: Math.round(me.y), f: me.f, a: armorOn && owned.has('armor_wood') ? 1 + (st.armor_level || 0) : 0 };
-      const key = `${p.x},${p.y},${p.f},${p.a}`;
-      if (key === lastSent && Date.now() % 2000 > 160) return;   // still: just a heartbeat now and then
-      lastSent = key;
-      chan.send({ type: 'broadcast', event: 'pos', payload: p });
-    }, 160);
-  };
+    chan.subscribe();
+  }
+  function dropDockSoon() {
+    clearTimeout(dropT);
+    dropT = setTimeout(() => {   // a moment later, so the "leave" message still goes out
+      if (!chan || lobby || (race && liveRace)) return;
+      sb.removeChannel(chan); chan = null; raceListener = null;
+    }, 1500);
+  }
 
   // ---------------------------------------------------------------- start
   (async () => {
@@ -735,8 +730,8 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       return;
     }
     if (!alive) return;
-    if (!st) { pickMiner(); const wait = setInterval(() => { if (st) { clearInterval(wait); hud(); startLive(); } if (!alive) clearInterval(wait); }, 300); }
-    else { hud(); startLive(); say('WELCOME BACK! THE MINE IS TO THE RIGHT ▶', 3000); }
+    if (!st) { pickMiner(); const wait = setInterval(() => { if (st) { clearInterval(wait); hud(); } if (!alive) clearInterval(wait); }, 300); }
+    else { hud(); say('WELCOME BACK! THE MINE IS TO THE RIGHT ▶', 3000); }
   })();
 
   return () => {
@@ -746,8 +741,8 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     window.removeEventListener('keydown', kd);
     window.removeEventListener('keyup', ku);
     window.removeEventListener('blur', blur);
-    clearInterval(sendTimer);
-    if (chan) { try { chan.untrack(); } catch (_) { /* ignore */ } sb.removeChannel(chan); }
+    clearTimeout(dropT);
+    if (chan) sb.removeChannel(chan);
     wrap.remove();
   };
 }

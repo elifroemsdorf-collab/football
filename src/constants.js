@@ -117,6 +117,11 @@ export const HERO = {
   gt_trooper: { name: 'GRAVE TROOPER', hex: '#5d6b3a', helmet: '#55613a', main: '#5d6b3a', alt: '#3f4a26', trim: '#3f4a26', eye: '#ffd84a', pants: '#4f5a32', helmetD: '#3b4428', strap: '#4a3a24', skin: '#a9b8a0', skinD: '#7d8a74', grave: true },
   gt_zombie: { name: 'GRAVE TROOPER ZOMBIE', hex: '#4f3d2a', helmet: '#5a5a4a', main: '#4f3d2a', alt: '#33271b', trim: '#33271b', eye: '#ff3b3b', pants: '#3d3122', helmetD: '#3a3a30', strap: '#2a2018', skin: '#7cc44a', skinD: '#4f8a2c', grave: true, torn: true },
   gt_pink: { name: 'GRAVE TROOPER PINK', hex: '#d8579b', helmet: '#e271ad', main: '#d8579b', alt: '#a83a74', trim: '#a83a74', eye: '#5ff6ff', pants: '#b04a82', helmetD: '#a83a74', strap: '#6a2a52', skin: '#c3b1e6', skinD: '#9a85c4', grave: true },
+  // Daily skins: SCOUT SPECIALIST (original design): a recon scout in a tan field jacket with rolled sleeves, an olive
+  // chest rig with pouches, olive cargo pants with knee pads, dark boots, blonde ponytail, black cap and dark sunglasses.
+  // NO HAT = the same outfit without the cap (hair pulled back into the ponytail).
+  sc_scout: { name: 'SCOUT SPECIALIST', hex: '#b49a6a', helmet: '#1e1e22', main: '#b49a6a', alt: '#5d6338', trim: '#3a3d24', eye: '#111111', pants: '#5d6338', rig: '#4c5230', rigD: '#3a3d24', pad: '#2c2c30', boot: '#2a2420', hair: '#e2c16b', hairD: '#b8954a', cap: '#1e1e22', shade: '#14161a', shadeL: '#5f7d99', scout: true },
+  sc_nohat: { name: 'SCOUT SPECIALIST (NO HAT)', hex: '#b49a6a', helmet: '#e2c16b', main: '#b49a6a', alt: '#5d6338', trim: '#3a3d24', eye: '#111111', pants: '#5d6338', rig: '#4c5230', rigD: '#3a3d24', pad: '#2c2c30', boot: '#2a2420', hair: '#e2c16b', hairD: '#b8954a', shade: '#14161a', shadeL: '#5f7d99', scout: true, noHat: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -175,11 +180,12 @@ export const TROOPER_PRICE = 50, TROOPER_PACK_PRICE = 85;
 export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
 // DAILY SKINS: every midnight (game clock) the shop shows 3 skins from this pool, 50 gold each.
 // Same rule as _daily_today() in schema.sql (pool = _daily_pool()): day k shows pool[(3k + i) % n].
-// The pool: the 3 GRAVE TROOPERs (all 3 are in the shop every day).
+// The pool: the 2 SCOUT SPECIALISTs (both are in the shop every day). The GRAVE TROOPERs left the shop (owners keep them).
 export const GRAVE_ORDER = ['gt_trooper', 'gt_zombie', 'gt_pink'];
-export const DAILY_POOL = [...GRAVE_ORDER];   // INITIAL STRIKE SPECIALIST left the shop (owners keep it)
+export const SCOUT_ORDER = ['sc_scout', 'sc_nohat'];
+export const DAILY_POOL = [...SCOUT_ORDER];
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = ['ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = [...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 3;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);

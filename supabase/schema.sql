@@ -1031,7 +1031,7 @@ $$;
 -- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
 -- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink','sc_scout','sc_nohat']
 $$;
 -- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
 -- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
@@ -1047,9 +1047,10 @@ $$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
--- = the 3 GRAVE TROOPER skins (Dec 2026; INITIAL STRIKE SPECIALIST and the Rouge Raiders left the shop, owners keep them)
+-- = the 2 SCOUT SPECIALIST skins (Dec 2026; the GRAVE TROOPERs, INITIAL STRIKE SPECIALIST and the Rouge Raiders
+-- left the shop, owners keep them)
 create or replace function public._daily_pool() returns text[] language sql immutable as $$
-  select array['gt_trooper','gt_zombie','gt_pink']
+  select array['sc_scout','sc_nohat']
 $$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
   select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)

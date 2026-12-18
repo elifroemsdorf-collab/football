@@ -1999,6 +1999,35 @@ export class Renderer {
       for (const [rr, c] of [[5, h.alt], [4, h.trim], [3, h.alt], [2, h.main]]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = h.trim; ctx.fillRect(cx - 1, cy - 1, 2, 2); ctx.fillRect(cx - 0.5, cy - 1.8, 1, 0.8);
       ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(cx - 3, cy - 4, 2, 1);
+    } else if (h.scout) {
+      // SCOUT SPECIALIST (original design): tan field jacket with rolled sleeves, olive chest rig with pouches,
+      // olive cargo pants with knee pads, dark boots, blonde ponytail, dark sunglasses, black cap (NO HAT: no cap)
+      const skin = '#e0ae86', skinD = '#bf8c66';
+      px(-6, -19, 12, 9, h.main);                                     // field jacket
+      px(-5, -18, 10, 6, h.rig);                                      // chest rig
+      px(-5, -19, 2, 1, h.rig); px(3, -19, 2, 1, h.rig);              // rig straps over the shoulders
+      px(-5, -15, 3, 3, h.rigD); px(-1, -15, 2, 3, h.rigD); px(2, -15, 3, 3, h.rigD);   // pouches
+      px(-4, -14, 1, 1, h.rig); px(3, -14, 1, 1, h.rig);              // pouch flaps
+      px(-1, -19, 2, 1, h.trim);                                      // collar
+      px(-9, -19 - armOff, 3, 4, h.main); px(6, -19 + armOff, 3, 4, h.main);   // sleeves
+      px(-9, -16 - armOff, 3, 1, h.trim); px(6, -16 + armOff, 3, 1, h.trim);   // rolled cuffs
+      px(-9, -15 - armOff, 3, 3, skin); px(6, -15 + armOff, 3, 3, skin);       // forearms
+      px(-9, -12 - armOff, 3, 2, h.pad); px(6, -12 + armOff, 3, 2, h.pad);     // gloves
+      px(-6, -10, 12, 1, h.trim); px(-1, -10, 2, 1, '#a8a8a8');      // belt + buckle
+      px(-6, -9, 12, 9, h.pants);                                     // cargo pants
+      px(f > 0 ? -6 : 4, -8, 2, 3, h.rigD);                           // side cargo pocket
+      px(-5, -5, 4, 2, h.pad); px(1, -5, 4, 2, h.pad);                // knee pads
+      px(-5, -2, 4, 2, h.boot); px(1, -2, 4, 2, h.boot);              // boots
+      px(-5, -27, 10, 8, h.hair); px(-4, -26, 8, 6, skin);            // blonde hair + face
+      if (h.noHat) { px(-4, -28, 8, 1, h.hair); px(-2, -28, 4, 1, h.hairD); }   // hair pulled back on top
+      px(f > 0 ? -7 : 5, -26, 2, 6, h.hair); px(f > 0 ? -7 : 5, -21, 2, 1, h.hairD);   // ponytail
+      px(f > 0 ? -6 : 4, -26, 1, 1, h.hairD);                         // hair tie
+      px(-4, -25, 8, 2, h.shade); px(-3, -25, 2, 1, h.shadeL); px(1, -25, 2, 1, h.shadeL);   // sunglasses
+      px(-1, -21, 2, 1, skinD);                                       // mouth
+      if (!h.noHat) {
+        px(-5, -30, 10, 3, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap);   // black cap + brim
+        px(-1, -29, 2, 1, h.rig);                                     // olive patch on the cap
+      }
     } else if (h.strike) {
       // INITIAL STRIKE SPECIALIST (original design): navy camo vest and pants, gray-white camo scarf,
       // dark gray knee/shin armor, a navy camo cap with tinted goggles, blonde hair
