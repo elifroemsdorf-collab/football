@@ -105,21 +105,29 @@ export class Renderer {
       this.text('CONNECTING...', W / 2, H / 2, 16, '#fff');
       return;
     }
-    // Smooth positions (used for the remote player)
-    const k = this.smooth ? Math.min(1, dt * 14) : 1;
+    // Smooth positions (online guests, spectators, replays). States arrive ~11 times a second, so between
+    // them everyone keeps moving the way they were going (their speed is in the state), then eases to it.
+    // This hides the gaps without drawing the game later than it is.
+    const k = this.smooth ? Math.min(1, dt * 18) : 1;
+    const nowMs = performance.now();
+    if (s !== this.lastSnap) { this.lastSnap = s; this.snapAt = nowMs; }
+    const age = this.smooth ? Math.min(0.12, (nowMs - (this.snapAt || nowMs)) / 1000) : 0;
     if (!this.disp || this.disp.length !== s.p.length) this.disp = s.p.map((p) => [...p]);
     else {
       for (let i = 0; i < s.p.length; i++) {
         const d = this.disp[i], p = s.p[i];
-        if (Math.hypot(p[0] - d[0], p[1] - d[1]) > 6) { this.disp[i] = [...p]; continue; }
-        d[0] += (p[0] - d[0]) * k; d[1] += (p[1] - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4]; d[5] = p[5]; d[6] = p[6]; d[7] = p[7];
+        const tx = p[0] + p[2] * age, ty = p[1] + p[3] * age;
+        if (Math.hypot(tx - d[0], ty - d[1]) > 6) { this.disp[i] = [tx, ty, ...p.slice(2)]; continue; }
+        d[0] += (tx - d[0]) * k; d[1] += (ty - d[1]) * k; d[2] = p[2]; d[3] = p[3]; d[4] = p[4]; d[5] = p[5]; d[6] = p[6]; d[7] = p[7];
       }
     }
-    if (!this.dball || Math.hypot(s.b.x - this.dball.x, s.b.y - this.dball.y) > 8) this.dball = { ...s.b };
+    const bv = s.b.v && (s.b.st === 'air' || s.b.st === 'loose') ? s.b.v : null;
+    const bx = s.b.x + (bv ? bv[0] * age : 0), by = s.b.y + (bv ? bv[1] * age : 0), bh = Math.max(0, (s.b.h || 0) + (bv ? bv[2] * age : 0));
+    if (!this.dball || Math.hypot(bx - this.dball.x, by - this.dball.y) > 8 || s.b.st !== this.dball.st) this.dball = { ...s.b, x: bx, y: by, h: bh };
     else {
-      this.dball.x += (s.b.x - this.dball.x) * k;
-      this.dball.y += (s.b.y - this.dball.y) * k;
-      this.dball.h += (s.b.h - this.dball.h) * k;
+      this.dball.x += (bx - this.dball.x) * k;
+      this.dball.y += (by - this.dball.y) * k;
+      this.dball.h += (bh - this.dball.h) * k;
       Object.assign(this.dball, { st: s.b.st, c: s.b.c, tx: s.b.tx, ty: s.b.ty });
     }
 
@@ -298,7 +306,7 @@ export class Renderer {
       // Web / Iron footballs: a web line or beam from the QB that follows the ball until the play ends
       this.updateTrail(s.ph === 'live' && !s.ko && !s.kk);
       this.drawTrail();
-      if (!(celI >= 0 && s.cel.em)) this.drawBall(iAmOffense || s.ph === 'battle' || !!s.ko);
+      if (!(celI >= 0 && s.cel.em)) this.drawBall(true);   // everyone sees where a thrown ball will land
 
       // Aim: only the quarterback's player sees it; the defense has to read the throw
       const aim = iAmOffense ? (view.localAim || s.aim) : null;
@@ -2320,14 +2328,21 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(g.sx, g.sy, 5, 2, 0, 0, Math.PI * 2);
     ctx.fill();
-    // target marker (offense only — the defense has to track the ball); none for a fumble
-    if (showTarget && b.st === 'air') {
+    // landing circle: where the thrown ball comes down (both teams see it); none for a fumble
+    if (showTarget && b.st === 'air' && (b.tx || b.ty)) {
       const tg = this.toScreen(b.tx, b.ty);
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(tg.sx, tg.sy, 12, 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 10);
+      ctx.save();
+      ctx.fillStyle = `rgba(255,214,0,${0.16 + 0.12 * pulse})`;
+      ctx.beginPath(); ctx.ellipse(tg.sx, tg.sy, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+      ctx.beginPath(); ctx.ellipse(tg.sx, tg.sy, 15 + pulse * 2, 7 + pulse, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#ffd600';
+      ctx.beginPath(); ctx.ellipse(tg.sx, tg.sy, 15 + pulse * 2, 7 + pulse, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(tg.sx, tg.sy, 7, 3.3, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffd600'; ctx.fillRect(tg.sx - 1, tg.sy - 1, 2, 2);
+      ctx.restore();
     }
     // A pass spirals; a fumble tumbles only while it is still moving
     const last = this.lastBallPos || [b.x, b.y, b.h];

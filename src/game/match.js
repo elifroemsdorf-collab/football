@@ -13,7 +13,7 @@ import { gameSounds, soundButton } from '../sound.js';
 import { mountTouchControls, isTouchDevice } from './touch.js';
 import { createRecorder } from './replay.js';
 
-const SEND_MS = 70;      // host → guest state rate (~14/s)
+const SEND_MS = 90;      // host → guest state rate (~11/s; the guest's screen keeps players moving in between)
 const HEARTBEAT_MS = 5000;
 const FORFEIT_S = 50;   // seconds of silence before you can claim the win (the database waits 45)
 
@@ -213,7 +213,6 @@ export function startMatch(root, opts) {
   const tget = (u) => { let r = tin.get(u); if (!r) { r = { keys: {}, intents: [], t: -1e9 }; tin.set(u, r); } return r; };
   const wrapK = (k) => (team ? { u: me.id, k } : k);
   const wrapI = (i) => (team ? { u: me.id, i } : i);
-  const pingP = () => (team ? { u: me.id } : 1);
   let lastHeard = performance.now();
   let opponentConnected = !online || (botsB && isHost);
   let timers = [];
@@ -307,11 +306,18 @@ export function startMatch(root, opts) {
   if (online) {
     openChannel();
     if (!isHost) {
-      input.onKeys = (k) => send('k', wrapK(k));
-      timers.push(setInterval(() => { send('ping', pingP()); send('k', wrapK(input.keys)); }, 1000));
-    } else {
-      timers.push(setInterval(() => send('ping', pingP()), 1000));
+      // Keys go out when they change, at most one message every 40 ms (the last change always gets sent).
+      // Fewer messages = less lag: every message counts toward the server's per-second limit for ALL games.
+      let kLast = 0, kTimer = null;
+      const sendKeys = () => { kTimer = null; kLast = performance.now(); send('k', wrapK(input.keys)); };
+      input.onKeys = () => {
+        if (kTimer) return;
+        const wait = 40 - (performance.now() - kLast);
+        if (wait <= 0) sendKeys(); else kTimer = setTimeout(sendKeys, wait);
+      };
+      timers.push(setInterval(() => { if (performance.now() - kLast > 900) sendKeys(); }, 1000));   // also says "still here"
     }
+    // (the host needs no ping: its game updates already say it's connected)
     const beat = beatNow;
     beat();
     timers.push(setInterval(beat, HEARTBEAT_MS));
@@ -892,10 +898,8 @@ export function startMatch(root, opts) {
       if (watchName && channel && now - specSeen < 5000 && now - lastSend > SEND_MS) { lastSend = now; send('s', snap); }
       if (online && now - lastSend > SEND_MS) {
         lastSend = now;
-        // When the guest is on defense, don't even send where the QB is aiming
-        const out = snap.o === 'A' && snap.ph === 'live'
-          ? { ...snap, aim: null, b: snap.b.st === 'air' ? { ...snap.b, tx: snap.b.x, ty: snap.b.y } : snap.b }
-          : snap;
+        // When the guest is on defense, don't send where the QB is aiming (once thrown, everyone sees the landing circle)
+        const out = snap.o === 'A' && snap.ph === 'live' ? { ...snap, aim: null } : snap;
         send('s', out);
       }
     } else {
@@ -940,7 +944,7 @@ export function startMatch(root, opts) {
         if (!alive || !document.hidden) return;
         const now = performance.now();
         try { tick(now, false); } catch (e) { if (errors++ < 5) console.error(e); }
-        if (now - lastPing > 1000 && !ended) { lastPing = now; send('ping', pingP()); if (!isHost) send('k', wrapK(input.keys)); }
+        if (now - lastPing > 1000 && !ended && !isHost) { lastPing = now; send('k', wrapK(input.keys)); }
         if (now - lastBeat > HEARTBEAT_MS && !ended) { lastBeat = now; beatNow(); }
       };
     } catch (_) { bgWorker = null; }

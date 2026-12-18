@@ -2537,7 +2537,8 @@ export class Game {
         return [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), p.stun > 0 && !pose ? 1 : 0, pose,
           falling ? r2(Math.min(1, p.fallT / 0.4)) : 0, falling ? p.fallDir : 0];
       }),
-      b: { st: b.st, x: r2(b.x), y: r2(b.y), h: r2(b.h || 0), c: b.c, tx: r2(b.tx || 0), ty: r2(b.ty || 0) },
+      b: { st: b.st, x: r2(b.x), y: r2(b.y), h: r2(b.h || 0), c: b.c, tx: r2(b.tx || 0), ty: r2(b.ty || 0),
+        v: b.st === 'air' || b.st === 'loose' ? [r2(b.vx || 0), r2(b.vy || 0), r2(b.vz || 0)] : null },   // so screens can keep it moving between updates
       rt: this.phase === 'presnap' ? [1, 2, 3].map((i) => this.players[i].route) : null,
       rr: this.phase === 'presnap' ? this.rerolls : 0,
       m: this.msgT > 0 ? this.msg : '',

@@ -498,6 +498,7 @@ async function menuScreen() {
       <div class="lobby-tags"></div>
       <div class="lobby-bottom">
         <p class="lobby-status" aria-live="polite">&nbsp;</p>
+        <button type="button" class="btn leave-party hidden" title="Leave your party and play on your own">🚪 LEAVE PARTY</button>
         <button class="btn big play-btn" data-go="play">${pxIcon('ball')}<span class="play-txt">PLAY</span></button>
         <div class="lobby-modes" role="group" aria-label="Game modes">
           ${['full', 'ot', 'chaos'].map((m) => `<button class="mode-sq m-${m}" data-mode="${m}" aria-pressed="false" title="${MODE_INFO[m]}">${pxIcon(m === 'full' ? 'ball' : m === 'ot' ? 'clock' : 'bolt')}<span>${MODE_NAMES[m]}</span></button>`).join('')}
@@ -860,7 +861,24 @@ async function menuScreen() {
     }
     refresh();
   }
+  // the big LEAVE PARTY button over PLAY (only while you're in a party)
+  const leaveBtn = menu.querySelector('.leave-party');
+  const syncLeave = () => {
+    const hide = !inParty();
+    if (leaveBtn.classList.contains('hidden') === hide) return;
+    leaveBtn.classList.toggle('hidden', hide);
+    chars.relayout();   // PLAY moved up or down: the players stand just above it
+  };
+  leaveBtn.onclick = async () => {
+    leaveBtn.disabled = true;
+    stopLobbySearch();
+    const err = await partyCall('party_leave');
+    leaveBtn.disabled = false;
+    if (err) say(err); else { say('YOU LEFT THE PARTY'); syncLeave(); }
+  };
+  syncLeave();
   const offParty = onParty((p) => {
+    syncLeave();
     if (!app.contains(menu)) return;
     // the party changed under a running search (someone left / unreadied): the leader's next search call sorts it out
     if (lobbySearch && inParty() && p.leader !== profile.id) stopLobbySearch(false);

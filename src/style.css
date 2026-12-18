@@ -1364,6 +1364,9 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .lobby-status { margin: 0; text-align: center; font-size: 8px; line-height: 1.6; color: #e0e0e0; text-shadow: 2px 2px 0 #000; min-height: 13px; }
 .lobby-status.err { color: var(--err); }
+.lobby .leave-party { align-self: center; padding: 10px 22px; font-size: clamp(10px, 1.4vw, 13px); color: #fff; background: #c62828; border-color: #ff8a80;
+  box-shadow: 3px 3px 0 #000, 0 0 12px rgba(255,82,82,0.55); }
+.lobby .leave-party:hover, .lobby .leave-party:focus-visible { background: #e53935; border-color: #fff; }
 .lobby .play-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px 12px; font-size: clamp(14px, 2.4vw, 22px); }
 .lobby .play-btn .px-ic { width: 22px; height: 22px; }
 .lobby .play-btn.searching { background: #2e7d32; border-color: #69f0ae; color: #fff; }

@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'less-lag-landing-circle',
+    title: 'LESS LAG + LANDING CIRCLE',
+    items: [
+      'ONLINE GAMES LAG LESS: THE GAME SENDS FEWER (BUT SMARTER) MESSAGES, AND YOUR SCREEN KEEPS EVERY PLAYER AND THE BALL MOVING SMOOTHLY BETWEEN UPDATES INSTEAD OF JUMPING.',
+      'AFTER A PASS IS THROWN, A YELLOW CIRCLE SHOWS WHERE THE BALL WILL LAND. BOTH TEAMS SEE IT, SO DEFENDERS CAN GO FOR THE PICK.',
+      'IN A PARTY, A BIG RED LEAVE PARTY BUTTON SITS RIGHT ABOVE PLAY.',
+    ],
+  },
+  {
     id: 'grave-troopers-appear-offline',
     title: 'GRAVE TROOPERS + APPEAR OFFLINE',
     items: [
