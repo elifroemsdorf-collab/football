@@ -115,7 +115,7 @@ function startMenuTour() {
     { sel: '.menu .lt-me', title: 'THIS IS YOU', text: 'YOUR PLAYER, WEARING WHAT YOU HAVE ON. ABOVE YOUR HEAD: YOUR RANK, THEN YOUR NAME.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
     { sel: '.menu .lplus', title: 'MAKE A PARTY', text: 'PRESS + TO INVITE SOMEONE WHO IS ONLINE. A PARTY IS UP TO 3 PLAYERS ON THE SAME TEAM: THE LEADER (WITH THE CROWN) IS QB AND PICKS THE MODE, EVERYONE ELSE PLAYS A RECEIVER AND THEIR OWN DEFENDER.\nIN GAMES THE LEADER\'S CIRCLE IS RED, THE 2ND PLAYER\'S BLUE, THE 3RD\'S GREEN.' },
     { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED GAME IN THE MODE YOU PICKED. IN A PARTY EVERYONE HAS TO READY UP FIRST. NOBODY FOUND IN 5 SECONDS = YOU (OR YOUR LEADER) PICK THE BOTS: EASY, MEDIUM, HARD OR INSANE.\nWIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS." },
-    { sel: '.menu .lobby-modes', title: 'GAME MODES', text: 'FULL GAME, OT SHOWDOWN (ONLY OVERTIME: NEXT SCORE WINS) OR WEATHER CHAOS (50+ WILD WEATHERS). PICK ONE, THEN PRESS PLAY.\nVS COMPUTER, DYNASTY AND BLOCK MINE ARE SOLO ONLY.' },
+    { sel: '.menu .lobby-modes', title: 'MORE GAME MODES', text: 'GREEN PLAY = A FULL GAME. THESE START RIGHT AWAY: OT SHOWDOWN (ONLY OVERTIME: NEXT SCORE WINS) OR WEATHER CHAOS (50+ WILD WEATHERS).\nDYNASTY AND BLOCK MINE ARE SOLO ONLY.' },
     { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. + INVITE PUTS THEM IN YOUR PARTY, ⚔ VS SENDS A RANKED DUEL (THEY HAVE 30 SECONDS TO SAY YES; UP TO 3 REWARDED WINS A DAY VS THE SAME PLAYER). 👁 WATCH SOMEONE WHO\'S IN A GAME.' },
     { sel: '.menu [data-go=shop]', title: 'SHOP', text: 'SPEND GOLD ON SKINS, BALLS, CAPES, SETS AND CRATES. CRATES GIVE A RANDOM ITEM: COMMON, RARE OR LEGENDARY.' },
     { sel: '.menu [data-go=inventory]', title: 'INVENTORY', text: 'PUT ON WHAT YOU OWN: SKINS, HELMET COLOR, BALLS, CAPES AND UPGRADES. A RED DOT MEANS SOMETHING NEW TO EQUIP OR UPGRADE.' },
@@ -436,7 +436,6 @@ function lobbyLook(p, medal) {
 }
 
 const lobbyGold = (g) => `<i class="coin"></i>${Math.max(0, Math.floor(Number(g) || 0)).toLocaleString()}<span class="gold-label">GOLD</span>`;
-const lobbyMode = () => { const p = partyNow(); return p && p.members.length > 1 ? p.mode : soloMode; };
 const inParty = () => { const p = partyNow(); return !!(p && p.members && p.members.length > 1); };
 
 // Stop looking for a game (and tell the database)
@@ -627,8 +626,7 @@ async function menuScreen() {
         <button type="button" class="btn leave-party hidden" title="Leave your party and play on your own">🚪 LEAVE PARTY</button>
         <button class="btn big play-btn" data-go="play">${pxIcon('ball')}<span class="play-txt">PLAY</span></button>
         <div class="lobby-modes" role="group" aria-label="Game modes">
-          ${['full', 'ot', 'chaos'].map((m) => `<button class="mode-sq m-${m}" data-mode="${m}" aria-pressed="false" title="${MODE_INFO[m]}">${pxIcon(m === 'full' ? 'ball' : m === 'ot' ? 'clock' : 'bolt')}<span>${MODE_NAMES[m]}</span></button>`).join('')}
-          <button class="mode-sq m-cpu" data-go="cpu" title="Play the computer: easy, medium, hard or insane">${pxIcon('shield')}<span>VS COMPUTER</span></button>
+          ${['ot', 'chaos'].map((m) => `<button class="mode-sq m-${m}" data-mode="${m}" aria-pressed="false" title="${MODE_INFO[m]}">${pxIcon(m === 'ot' ? 'clock' : 'bolt')}<span>${MODE_NAMES[m]}</span></button>`).join('')}
           <button class="mode-sq m-dyn dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">${pxIcon('trophy')}<span>DYNASTY</span></button>
           ${bmActive() ? `<button class="mode-sq m-bm" data-go="blockmine" title="Mine ores for gems, trade for skins and armor"><b class="bm-ic">⛏</b><span>BLOCK MINE</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
         </div>
@@ -699,30 +697,31 @@ async function menuScreen() {
     if (!playBtn.isConnected) return;
     const p = partyNow(), party = inParty(), lead = !party || p.leader === profile.id;
     const me = party ? p.members.find((m) => m.id === profile.id) : null;
-    const mode = lobbyMode();
+    const mode = party ? p.mode : 'full';
+    // in a party the square of the leader's mode lights up (green PLAY = full game)
     menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => {
-      const on = b.dataset.mode === mode;
+      const on = party && b.dataset.mode === mode;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
     });
     const txt = playBtn.querySelector('.play-txt');
     let status = '';
     if (party && lead && me && me.ready) {
       const n = p.members.filter((m) => m.ready).length;
-      txt.textContent = 'NOT READY';
-      playBtn.classList.add('searching');
-      status = `READY! ${n}/${p.members.length} READY · THE SEARCH STARTS WHEN EVERYONE IS READY · ${MODE_NAMES[mode]}`;
+      txt.textContent = mode === 'full' ? 'NOT READY' : 'PLAY';
+      playBtn.classList.toggle('searching', mode === 'full');
+      status = `READY FOR ${MODE_NAMES[mode]}! ${n}/${p.members.length} READY · THE SEARCH STARTS WHEN EVERYONE IS READY`;
     } else if (party && !lead) {
-      txt.textContent = me && me.ready ? 'NOT READY' : 'READY UP';
+      txt.textContent = me && me.ready ? 'NOT READY' : `READY UP · ${MODE_NAMES[mode]}`;
       playBtn.classList.toggle('searching', !!(me && me.ready));
       const leadName = (lobbyFaces.get(p.leader) || {}).display_name || 'THE LEADER';
-      status = me && me.ready ? `READY! WAITING FOR ${String(leadName).toUpperCase()} TO START · ${MODE_NAMES[mode]}` : `${String(leadName).toUpperCase()} PICKED ${MODE_NAMES[mode]} · READY UP TO PLAY`;
+      status = me && me.ready ? `READY! WAITING FOR THE OTHERS · ${MODE_NAMES[mode]}` : `${String(leadName).toUpperCase()} PICKED ${MODE_NAMES[mode]} · READY UP TO PLAY`;
     } else {
-      txt.textContent = `PLAY · ${MODE_NAMES[mode]}`;
+      txt.textContent = 'PLAY';
       playBtn.classList.remove('searching');
       if (party) {
         const n = p.members.filter((m) => m.ready).length;
-        status = `PARTY OF ${p.members.length} · ${n}/${p.members.length} READY · YOU'RE THE LEADER: PICK A MODE, THEN PRESS PLAY TO READY UP`;
-      } else status = configured ? 'PRESS + OR ☰ TO MAKE A PARTY (UP TO 3) · NOBODY FOUND IN 5 SECONDS = YOU PICK THE BOTS' : 'OFFLINE: PLAY THE COMPUTER';
+        status = `PARTY OF ${p.members.length} · ${n}/${p.members.length} READY · YOU'RE THE LEADER: PLAY (FULL GAME) OR A MODE BELOW READIES YOU UP`;
+      } else status = configured ? 'PLAY = FULL GAME · OR PICK A MODE BELOW · PRESS + OR ☰ TO MAKE A PARTY (UP TO 3)' : 'OFFLINE: PLAY THE COMPUTER';
     }
     statusEl.textContent = flash || status;
     statusEl.classList.toggle('err', !!flash);
@@ -731,15 +730,39 @@ async function menuScreen() {
 
   // ---- PLAY: solo = the black search screen. In a party PLAY / READY UP toggles your ready; once everyone
   // (the leader too) is ready, the whole party goes to the search screen (see onParty below).
-  playBtn.onclick = async () => {
-    if (!configured) return aiPickScreen(lobbyMode());
+  // Start a mode right away: solo = the search screen; party leader = switch the party to it and ready up;
+  // party member = READY UP for whatever the leader picked. Offline = play the computer.
+  let starting = false;
+  async function startMode(m) {
+    if (starting) return;
+    if (!configured) return aiPickScreen(m);
     const p = partyNow(), party = inParty();
-    if (!party) return searchScreen(lobbyMode());
-    const me = p.members.find((m) => m.id === profile.id);
-    playBtn.disabled = true;
-    const e = await partyCall('party_ready', { r: !(me && me.ready) });
-    playBtn.disabled = false;
-    if (e) say(e);
+    if (!party) { soloMode = m; return searchScreen(m); }
+    const me = p.members.find((x) => x.id === profile.id);
+    starting = true;
+    try {
+      if (p.leader !== profile.id) {
+        if (m !== 'full' && m !== p.mode) return say('ONLY THE PARTY LEADER PICKS THE GAME MODE');
+        const e = await partyCall('party_ready', { r: !(me && me.ready) });
+        if (e) say(e);
+        return;
+      }
+      if (p.mode !== m) {
+        const e = await partyCall('party_set_mode', { m });   // (this un-readies everyone)
+        if (e) return say(e);
+        const e2 = await partyCall('party_ready', { r: true });
+        if (e2) say(e2);
+        return;
+      }
+      const e = await partyCall('party_ready', { r: !(me && me.ready) });
+      if (e) say(e);
+    } finally { starting = false; }
+  }
+  playBtn.onclick = () => {
+    const p = partyNow();
+    // a member's big button readies up for the leader's mode
+    if (inParty() && p.leader !== profile.id) return startMode(p.mode);
+    return startMode('full');
   };
   // everyone ready: the leader starts the search; members follow when the party is searching
   function maybeSearch(p) {
@@ -749,21 +772,8 @@ async function menuScreen() {
     } else if (p.state === 'queue' && (p.members.find((m) => m.id === profile.id) || {}).ready) searchScreen(p.mode, { member: true });
   }
 
-  // ---- modes: the leader (or you, solo) picks; DYNASTY / BLOCK MINE / VS COMPUTER are solo only
-  menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => b.addEventListener('click', async () => {
-    const m = b.dataset.mode;
-    if (inParty()) {
-      if (partyNow().leader !== profile.id) return say('ONLY THE PARTY LEADER PICKS THE GAME MODE');
-      if (lobbySearch) stopLobbySearch();
-      const e = await partyCall('party_set_mode', { m });
-      if (e) say(e);
-      return;
-    }
-    if (lobbySearch && lobbySearch.mode !== m) stopLobbySearch();
-    soloMode = m;
-    localStorage.setItem('lobby-mode', m);
-    refresh();
-  }));
+  // ---- mode squares: OT SHOWDOWN / WEATHER CHAOS start right away; DYNASTY / BLOCK MINE are solo only
+  menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => b.addEventListener('click', () => startMode(b.dataset.mode)));
   const soloOnly = (what, go) => {
     if (!inParty()) { stopLobbySearch(); return go(); }
     lobbyConfirm(`${what} IS SOLO ONLY`, 'LEAVE YOUR PARTY FIRST TO PLAY IT.', 'LEAVE PARTY + PLAY', async () => {
@@ -773,7 +783,7 @@ async function menuScreen() {
       go();
     });
   };
-  menu.querySelector('[data-go=cpu]').onclick = () => soloOnly('VS COMPUTER', () => aiPickScreen(lobbyMode()));
+
   menu.querySelector('[data-go=dynasty]').onclick = () => soloOnly('DYNASTY', openDynasty);
   const bmBtn = menu.querySelector('[data-go=blockmine]');
   if (bmBtn) bmBtn.onclick = () => soloOnly('BLOCK MINE', blockMineScreen);

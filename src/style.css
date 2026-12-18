@@ -1384,7 +1384,11 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .lobby .leave-party:hover, .lobby .leave-party:focus-visible { background: #e53935; border-color: #fff; }
 .lobby .play-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px 12px; font-size: clamp(14px, 2.4vw, 22px); }
 .lobby .play-btn .px-ic { width: 22px; height: 22px; }
-.lobby .play-btn.searching { background: #2e7d32; border-color: #69f0ae; color: #fff; }
+/* the big green PLAY (= full game) */
+.lobby .play-btn { color: #fff; background: linear-gradient(180deg, #2fc05a 0%, #1b8a3a 55%, #136b2c 100%); border-color: #69f0ae; text-shadow: 2px 2px 0 #0b3d18; }
+.lobby .play-btn:hover, .lobby .play-btn:focus-visible { background: linear-gradient(180deg, #45d86e 0%, #22a046 55%, #178035 100%); border-color: #fff; color: #fff; }
+.lobby .play-btn.searching { background: #0f4d22; border-color: #69f0ae; color: #b9f6ca; }
+.lobby-modes .mode-sq { max-width: 150px; }
 .lobby-modes { display: flex; gap: 6px; justify-content: center; }
 .mode-sq { position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 1 / 0.82; max-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   padding: 6px 3px; font: inherit; font-size: 7px; line-height: 1.4; color: #fff; cursor: pointer; text-align: center;
