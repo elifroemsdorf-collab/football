@@ -116,33 +116,93 @@ label.inline input.n { width: 170px; }
 .stadium-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; z-index: 0; }
 .menu .rank-num { text-shadow: 0 0 24px rgba(0,0,0,0.9), 6px 6px 0 #000; }
 
-/* ---------- rank number tiers ---------- */
+/* ---------- rank number tiers (.rk = a rank number in a tier style: the big menu number and the online list) ---------- */
 .rank-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .tier-label { font-size: 9px; letter-spacing: 1px; color: #ddd; background: rgba(0,0,0,0.6); padding: 6px 10px; text-align: center; }
-.menu .rank-num.t-white { color: #fff; }
-.menu .rank-num.t-green { color: #4ade80; }
-.menu .rank-num.t-sky { color: #38bdf8; }
-.menu .rank-num.t-purple { color: #a78bfa; }
+.rk.t-white { color: #fff; }
+.rk.t-green { color: #4ade80; }
+.rk.t-sky { color: #38bdf8; }
+.rk.t-purple { color: #a78bfa; }
 /* Neon: bright core with a colored glow */
-.menu .rank-num.t-neon-lime { color: #eaffd0; text-shadow: 0 0 6px #b6ff3b, 0 0 18px #7cff00, 0 0 42px #7cff00, 0 0 80px #4dcc00, 6px 6px 0 #000; }
-.menu .rank-num.t-neon-pink { color: #ffe0f4; text-shadow: 0 0 6px #ff4fd8, 0 0 18px #ff1fbf, 0 0 42px #ff1fbf, 0 0 80px #c00090, 6px 6px 0 #000; }
-.menu .rank-num.t-neon-cyan { color: #e0fdff; text-shadow: 0 0 6px #5ff6ff, 0 0 18px #00e5ff, 0 0 42px #00e5ff, 0 0 80px #0098b3, 6px 6px 0 #000; }
-.menu .rank-num.t-neon-lime, .menu .rank-num.t-neon-pink, .menu .rank-num.t-neon-cyan { animation: neon-flicker 4s infinite; }
+.rk.t-neon-lime { color: #eaffd0; text-shadow: 0 0 6px #b6ff3b, 0 0 18px #7cff00, 0 0 42px #7cff00, 0 0 80px #4dcc00, 6px 6px 0 #000; }
+.rk.t-neon-pink { color: #ffe0f4; text-shadow: 0 0 6px #ff4fd8, 0 0 18px #ff1fbf, 0 0 42px #ff1fbf, 0 0 80px #c00090, 6px 6px 0 #000; }
+.rk.t-neon-cyan { color: #e0fdff; text-shadow: 0 0 6px #5ff6ff, 0 0 18px #00e5ff, 0 0 42px #00e5ff, 0 0 80px #0098b3, 6px 6px 0 #000; }
+.rk.t-neon-lime, .rk.t-neon-pink, .rk.t-neon-cyan { animation: neon-flicker 4s infinite; }
 @keyframes neon-flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: 0.75; } 95% { opacity: 1; } 96% { opacity: 0.85; } }
-/* Gradients: color clipped to the digits */
-.menu .rank-num[class*='t-grad-'], .menu .rank-num.t-fire, .menu .rank-num.t-rainbow {
+/* Gradients: color clipped to the digits (.g = any clipped-gradient tier) */
+.rk[class*='t-grad-'], .rk.t-fire, .rk.t-rainbow, .rk.g {
   -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
   text-shadow: none; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 18px rgba(0,0,0,0.8));
 }
-.menu .rank-num.t-grad-sunset { background-image: linear-gradient(180deg, #ffd166 0%, #ff7b54 50%, #e83f6f 100%); }
-.menu .rank-num.t-grad-ocean { background-image: linear-gradient(180deg, #7df9ff 0%, #2f80ed 55%, #6a00f4 100%); }
-.menu .rank-num.t-grad-gold { background-image: linear-gradient(180deg, #fff6c2 0%, #ffd700 35%, #b8860b 70%, #ffe680 100%); }
+.rk.t-grad-sunset { background-image: linear-gradient(180deg, #ffd166 0%, #ff7b54 50%, #e83f6f 100%); }
+.rk.t-grad-ocean { background-image: linear-gradient(180deg, #7df9ff 0%, #2f80ed 55%, #6a00f4 100%); }
+.rk.t-grad-gold { background-image: linear-gradient(180deg, #fff6c2 0%, #ffd700 35%, #b8860b 70%, #ffe680 100%); }
 /* Animated */
-.menu .rank-num.t-fire { background-image: linear-gradient(0deg, #ff1e00, #ff8a00, #ffd000, #ff8a00, #ff1e00); background-size: 100% 300%; animation: fire-rise 1.6s linear infinite; }
+.rk.t-fire { background-image: linear-gradient(0deg, #ff1e00, #ff8a00, #ffd000, #ff8a00, #ff1e00); background-size: 100% 300%; animation: fire-rise 1.6s linear infinite; }
 @keyframes fire-rise { from { background-position: 0 0%; } to { background-position: 0 300%; } }
-.menu .rank-num.t-rainbow { background-image: linear-gradient(90deg, #ff004c, #ff8a00, #ffe600, #2bff00, #00e5ff, #3d5afe, #d500f9, #ff004c); background-size: 300% 100%; animation: rainbow-slide 3s linear infinite; }
+.rk.t-rainbow { background-image: linear-gradient(90deg, #ff004c, #ff8a00, #ffe600, #2bff00, #00e5ff, #3d5afe, #d500f9, #ff004c); background-size: 300% 100%; animation: rainbow-slide 3s linear infinite; }
 @keyframes rainbow-slide { from { background-position: 0% 0; } to { background-position: 300% 0; } }
-@media (prefers-reduced-motion: reduce) { .menu .rank-num { animation: none !important; } }
+
+/* 600+: metals and gems. .shine = a white streak sweeps across the digits (first background layer) */
+.rk.shine { --shine: linear-gradient(110deg, transparent 38%, rgba(255,255,255,0.95) 50%, transparent 62%); background-size: 250% 100%, 100% 100%; background-repeat: no-repeat; animation: rk-shine 2.8s ease-in-out infinite; }
+@keyframes rk-shine { 0% { background-position: 160% 0, 0 0; } 60%, 100% { background-position: -60% 0, 0 0; } }
+.rk.t-platinum { background-image: var(--shine), linear-gradient(180deg, #ffffff 0%, #d7dde6 35%, #8c98a8 65%, #eef2f7 100%); }
+.rk.t-ruby { background-image: var(--shine), linear-gradient(180deg, #ff9ab0 0%, #e0115f 40%, #7a0026 75%, #ff4f7d 100%); }
+.rk.t-emerald { background-image: var(--shine), linear-gradient(180deg, #b9ffd9 0%, #18c46a 40%, #04542b 75%, #4ff09a 100%); }
+.rk.t-sapphire { background-image: var(--shine), linear-gradient(180deg, #b8d4ff 0%, #2a6bff 40%, #0b1e7a 75%, #5f9bff 100%); }
+.rk.t-diamond { background-image: var(--shine), linear-gradient(135deg, #ffffff 0%, #c9f6ff 25%, #8ee6ff 45%, #ffffff 55%, #b5c8ff 75%, #f0fbff 100%); }
+.rk.t-diamond { filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 14px rgba(160, 235, 255, 0.8)); }
+.rk.t-obsidian { background-image: var(--shine), linear-gradient(180deg, #5a4a7a 0%, #1a1424 40%, #050308 70%, #3b2b5c 100%); filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 16px rgba(150, 90, 255, 0.85)); }
+
+/* 1300+: elements */
+.rk.t-ice { background-image: linear-gradient(180deg, #ffffff 0%, #c8f4ff 35%, #6fd3ff 65%, #e8fbff 100%); background-size: 100% 200%; animation: rk-drift-y 4s ease-in-out infinite alternate; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 16px #8fe8ff); }
+@keyframes rk-drift-y { from { background-position: 0 0%; } to { background-position: 0 100%; } }
+.rk.t-lightning { background-image: linear-gradient(160deg, #fffbe0 0%, #ffe600 30%, #fff 45%, #ffb800 60%, #fff59d 100%); background-size: 200% 200%; animation: rk-zap 2.2s steps(1) infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 14px #ffe600); }
+@keyframes rk-zap { 0%, 100% { background-position: 0 0; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 14px #ffe600); } 8% { background-position: 100% 100%; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 34px #fffde0) brightness(1.6); } 12% { background-position: 0 0; } 16% { filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 30px #fff) brightness(1.4); } 20% { filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 14px #ffe600); } }
+.rk.t-toxic { background-image: linear-gradient(0deg, #2bff00, #b6ff3b, #0f8f00, #d9ff6b, #2bff00); background-size: 100% 300%; animation: fire-rise 3s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 18px #4dff00); }
+.rk.t-lava { background-image: linear-gradient(0deg, #3a0000, #ff3d00, #ffb300, #ff3d00, #3a0000); background-size: 100% 300%; animation: fire-rise 4s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 20px #ff3d00); }
+/* 2100+: holo and glitch */
+.rk.t-holo { background-image: linear-gradient(120deg, #ff9de2, #9df3ff, #c9ff9d, #fff59d, #d0a8ff, #ff9de2); background-size: 300% 300%; animation: rk-holo 3.5s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 12px rgba(255,255,255,0.7)); }
+@keyframes rk-holo { 0% { background-position: 0% 50%; filter: drop-shadow(6px 6px 0 #000) hue-rotate(0deg); } 100% { background-position: 300% 50%; filter: drop-shadow(6px 6px 0 #000) hue-rotate(360deg); } }
+.rk.t-glitch { color: #f2f2f2; text-shadow: -3px 0 #ff1f4f, 3px 0 #00f0ff, 6px 6px 0 #000; animation: rk-glitch 2.4s steps(1) infinite; }
+@keyframes rk-glitch {
+  0%, 100% { transform: none; text-shadow: -3px 0 #ff1f4f, 3px 0 #00f0ff, 6px 6px 0 #000; }
+  6% { transform: translate(4px, -2px) skewX(-12deg); text-shadow: -8px 0 #ff1f4f, 8px 0 #00f0ff, 6px 6px 0 #000; }
+  8% { transform: translate(-5px, 1px); clip-path: inset(10% 0 45% 0); }
+  10% { transform: none; clip-path: none; }
+  52% { transform: translate(-3px, 0) skewX(10deg); text-shadow: 6px 0 #ff1f4f, -6px 0 #00f0ff, 6px 6px 0 #000; }
+  54% { transform: none; text-shadow: -3px 0 #ff1f4f, 3px 0 #00f0ff, 6px 6px 0 #000; }
+}
+/* 2500+: space */
+.rk.t-galaxy { background-image: radial-gradient(circle, #fff 0 1px, transparent 1.6px), radial-gradient(circle, #ffe9ff 0 1px, transparent 1.6px), linear-gradient(135deg, #1a0a3d, #5b1fa6, #c04fd1, #2a3bb8, #0a0a2a); background-size: 18px 18px, 27px 27px, 300% 300%; animation: rk-galaxy 8s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 16px #8a4dff); }
+@keyframes rk-galaxy { from { background-position: 0 0, 0 0, 0% 50%; } to { background-position: 36px 18px, -27px 54px, 300% 50%; } }
+.rk.t-aurora { background-image: linear-gradient(90deg, #00ffa3, #00d4ff, #7a5cff, #ff5cd1, #00ffa3); background-size: 300% 100%; animation: rainbow-slide 6s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 18px #00ffc8); }
+
+/* 3000+: LEGENDARY. ::before = a pulsing aura behind the number, ::after = twinkling sparkles */
+.rk.t-legend { position: relative; isolation: isolate; }
+.rk.t-legend::before { content: ''; position: absolute; inset: -25% -20%; z-index: -1; background: radial-gradient(closest-side, var(--aura, #fff) 0%, transparent 100%); opacity: 0.55; animation: rk-aura 2.2s ease-in-out infinite; pointer-events: none; }
+@keyframes rk-aura { 0%, 100% { transform: scale(0.85); opacity: 0.35; } 50% { transform: scale(1.1); opacity: 0.7; } }
+.rk.t-legend::after { content: '✦  ✧   ✦'; position: absolute; left: -15%; right: -15%; top: -20%; text-align: center; font-size: 0.28em; letter-spacing: 0.5em; color: var(--spark, #fff); -webkit-text-fill-color: var(--spark, #fff); background: none; animation: rk-twinkle 1.8s ease-in-out infinite; pointer-events: none; }
+@keyframes rk-twinkle { 0%, 100% { opacity: 0.2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+.rk.t-void { --aura: #7a2cff; --spark: #c9a6ff; background-image: linear-gradient(180deg, #6b3bd1 0%, #12002e 40%, #000 60%, #4a1a9e 100%); filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 22px #9b4dff); }
+.rk.t-phoenix { --aura: #ff6a00; --spark: #ffd54a; background-image: linear-gradient(0deg, #b30000, #ff3d00, #ffb300, #fff3b0, #ffb300, #ff3d00, #b30000); background-size: 100% 300%; animation: fire-rise 1.8s linear infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 22px #ff6a00); }
+.rk.t-celestial { --aura: #ffe27a; --spark: #fffbe6; background-image: var(--shine), linear-gradient(180deg, #ffffff 0%, #fff1b8 30%, #9fd8ff 65%, #fffbe6 100%); filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 22px #ffe27a); }
+.rk.t-supernova { --aura: #ffffff; --spark: #ffe0f7; background-image: radial-gradient(circle at 50% 50%, #ffffff 0%, #fff4b0 25%, #ff7ad9 50%, #7a5cff 75%, #1a0a3d 100%); background-size: 200% 200%; background-position: center; animation: rk-nova 2.6s ease-in-out infinite; filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 26px #fff); }
+@keyframes rk-nova { 0%, 100% { background-size: 200% 200%; } 50% { background-size: 120% 120%; } }
+.rk.t-prismatic { --aura: #ff5cd1; --spark: #fff; background-image: var(--shine), linear-gradient(90deg, #ff004c, #ff8a00, #ffe600, #2bff00, #00e5ff, #3d5afe, #d500f9); filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 22px #ffffff); }
+.rk.t-prismatic::before { background: conic-gradient(#ff004c, #ffe600, #2bff00, #00e5ff, #d500f9, #ff004c); filter: blur(18px); border-radius: 50%; }
+.rk.t-eternal { --aura: #ffd700; --spark: #fff6c2; background-image: var(--shine), linear-gradient(180deg, #ffffff 0%, #ffe680 20%, #ffd700 40%, #ff9de2 60%, #9df3ff 80%, #ffffff 100%); filter: drop-shadow(6px 6px 0 #000) drop-shadow(0 0 26px #ffd700); }
+.rk.t-eternal::before { background: conic-gradient(#ffd700, #ff9de2, #9df3ff, #fff6c2, #ffd700); filter: blur(20px); border-radius: 50%; animation: rk-aura 2.2s ease-in-out infinite, rk-spin 6s linear infinite; }
+@keyframes rk-spin { to { rotate: 360deg; } }
+.rank-crown { font-size: 28px; line-height: 1; color: #ffd700; text-shadow: 0 0 12px #ffd700, 3px 3px 0 #000; animation: rk-twinkle 2.4s ease-in-out infinite; }
+
+/* Small rank numbers in the online players list: same colors, no big glows, aura or sparkles */
+.op-rank.rk { font-size: 8px; margin-left: 6px; filter: none; text-shadow: none; animation-duration: 4s; }
+.op-rank.rk.g, .op-rank.rk[class*='t-grad-'], .op-rank.rk.t-fire, .op-rank.rk.t-rainbow { filter: drop-shadow(1px 1px 0 #000); }
+.op-rank.rk.t-glitch { text-shadow: -1px 0 #ff1f4f, 1px 0 #00f0ff; }
+.op-rank.rk.t-neon-lime { color: #9dff3b; } .op-rank.rk.t-neon-pink { color: #ff5ed8; } .op-rank.rk.t-neon-cyan { color: #5ff6ff; }
+.op-rank.rk::before, .op-rank.rk::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .rk, .rk::before, .rk::after, .rank-crown { animation: none !important; } }
 .menu .topline { background: rgba(0,0,0,0.55); padding: 8px 10px; }
 .game-title { font-size: clamp(14px, 3vw, 24px); letter-spacing: 2px; color: var(--hi); text-shadow: 3px 3px 0 #000; text-align: center; }
 .menu .leaderboard { background: rgba(0,0,0,0.82); }
@@ -752,7 +812,10 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .player-card .tier-label { background: none; padding: 0; text-align: left; font-size: 7px; line-height: 1.7; color: #b0bec5; }
 .player-card .rank-wrap { grid-column: 2; grid-row: 1 / span 3; gap: 2px; }
 .pc-rank-label { font-size: 7px; color: #90a4ae; letter-spacing: 2px; }
-.menu .player-card .rank-num { font-size: clamp(44px, 7vw, 76px); padding: 0; text-shadow: 0 0 18px rgba(0,0,0,0.9), 4px 4px 0 #000; }
+.menu .player-card .rank-num { font-size: clamp(44px, 7vw, 76px); padding: 0; white-space: nowrap; }
+.menu .player-card .rank-num.long { font-size: clamp(30px, 5.2vw, 62px); }   /* 4-digit ranks (1000+) */
+/* plain-color tiers get a dark shadow; neon, gradient and animated tiers keep their own glow */
+.menu .player-card .rank-num.t-white, .menu .player-card .rank-num.t-green, .menu .player-card .rank-num.t-sky, .menu .player-card .rank-num.t-purple { text-shadow: 0 0 18px rgba(0,0,0,0.9), 4px 4px 0 #000; }
 .menu-panel .boost-banner, .menu-panel .boost-next { margin: 0; }
 .menu-buttons { width: 100%; gap: 10px; padding: 0; }
 .menu-buttons .play-btn { width: 100%; font-size: 26px; padding: 18px 0; background: #1b8a3a; border-color: #69f0ae; color: #fff;
@@ -779,6 +842,7 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .game-title { font-size: 18px; margin: 0; }
   .menu-panel { padding: 10px; gap: 8px; }
   .menu .player-card .rank-num { font-size: 40px; }
+  .menu .player-card .rank-num.long { font-size: 26px; }
   .menu-buttons .play-btn { font-size: 18px; padding: 10px 0; }
   .menu-tile { min-height: 32px; }
 }

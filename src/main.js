@@ -19,7 +19,7 @@ import { sound, soundButton, songChip } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
-import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS, setHidden, isHidden, onHiddenChange } from './social.js';
+import { startSocial, stopSocial, setMyStatus, setMyRank, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS, setHidden, isHidden, onHiddenChange } from './social.js';
 
 document.title = GAME_TITLE;
 const isAdmin = () => !!(profile && profile.is_admin && String(profile.username || '').toLowerCase() === ADMIN_USERNAME);
@@ -409,6 +409,7 @@ async function menuScreen() {
   }
   if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
   const tier = rankTier(profile.rank);
+  if (configured) setMyRank(profile.rank);   // others see your rank (in its color) in the online list
   setScreen(`
     <div class="screen menu ${menuFxOn() ? 'fx' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
       <div class="topline">
@@ -424,7 +425,7 @@ async function menuScreen() {
           <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
           <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
           <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
-          <div class="rank-wrap"><span class="pc-rank-label">RANK</span><div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div></div>
+          <div class="rank-wrap"><span class="pc-rank-label">RANK</span>${tier.crown ? '<span class="rank-crown" aria-hidden="true">♛</span>' : ''}<div class="rank-num rk ${tier.cls} ${formatRank(profile.rank).length >= 4 ? 'long' : ''}" title="Your rank">${formatRank(profile.rank)}</div></div>
         </div>
         ${configured ? (doubleWeekend()
           ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT</span></div>'
@@ -585,7 +586,7 @@ function onlineRows(list, { compact = false } = {}) {
     return `<button type="button" class="op ${me ? 'me' : ''} ${watch ? 'can-watch' : ''}" data-u="${esc(p.username)}" data-id="${esc(p.id)}" ${me || (busy && !watch) ? 'disabled' : ''}
         title="${me ? 'You' : busy ? `${watch ? 'Watch' : 'In'} a game${gm ? ` (${gm.toLowerCase()}${p.bot ? ' vs a bot' : ''})` : ''}` : 'Challenge ' + esc(p.username)}">
       <i class="online-dot ${busy ? 'busy' : ''}"></i>
-      <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}${potpTags(p.id)}</span>
+      <span class="op-name">${esc(p.username)}${showName && !compact ? ` <span class="dim">(${esc(p.name)})</span>` : ''}${p.rank != null ? `<span class="op-rank rk ${rankTier(p.rank).cls}" title="Rank ${formatRank(p.rank)} · ${rankTier(p.rank).name}">${formatRank(p.rank)}</span>` : ''}${potpTags(p.id)}</span>
       <span class="op-tag">${me ? 'YOU' : busy ? `${watch ? '👁 WATCH' : 'IN GAME'}${gm ? `<span class="op-mode m-${statusMode(p)}">${gm}</span>` : ''}` : '⚔ CHALLENGE'}</span>
     </button>`;
   }).join('');

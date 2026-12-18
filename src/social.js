@@ -44,7 +44,7 @@ function readPresence() {
 export function startSocial(sb, me, opts) {
   if (presence && myInfo && myInfo.id === me.id) return;
   stopSocial(sb);
-  myInfo = { id: me.id, username: me.username, name: me.display_name, status: 'menu' };
+  myInfo = { id: me.id, username: me.username, name: me.display_name, rank: Math.round(Number(me.rank) || 1), status: 'menu' };
   hidden = !!me.appear_offline;
   presence = sb.channel('online-players', { config: { presence: { key: me.id } } });
   presence.on('presence', { event: 'sync' }, readPresence);
@@ -64,9 +64,18 @@ export function stopSocial(sb) {
 // the computer ({ level, ot, ch, started, s }), which the admin sees in the live games list.
 export function setMyStatus(status, extra = {}) {
   if (!presence || !myInfo) return;
-  const next = { id: myInfo.id, username: myInfo.username, name: myInfo.name, status, ...extra };
+  const next = { id: myInfo.id, username: myInfo.username, name: myInfo.name, rank: myInfo.rank, status, ...extra };
   if (JSON.stringify(next) === JSON.stringify(myInfo)) return;
   myInfo = next;
+  if (!hidden) presence.track(myInfo);
+}
+
+// Your rank in the online list. Only sends an update when it changed (after a game).
+export function setMyRank(rank) {
+  if (!presence || !myInfo) return;
+  const r = Math.round(Number(rank) || 1);
+  if (r === myInfo.rank) return;
+  myInfo = { ...myInfo, rank: r };
   if (!hidden) presence.track(myInfo);
 }
 

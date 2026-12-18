@@ -485,6 +485,27 @@ export const RANK_TIERS = [
   { min: 150, name: 'GOLD', cls: 't-grad-gold' },
   { min: 250, name: 'INFERNO', cls: 't-fire' },
   { min: 500, name: 'RAINBOW', cls: 't-rainbow' },
+  // 500 to 5,000: metals + gems (moving shine), elements, holo/glitch, then LEGENDARY (3,000+: glowing aura + sparkles)
+  { min: 600, name: 'PLATINUM', cls: 't-platinum g shine' },
+  { min: 700, name: 'RUBY', cls: 't-ruby g shine' },
+  { min: 800, name: 'EMERALD', cls: 't-emerald g shine' },
+  { min: 900, name: 'SAPPHIRE', cls: 't-sapphire g shine' },
+  { min: 1000, name: 'DIAMOND', cls: 't-diamond g shine' },
+  { min: 1150, name: 'OBSIDIAN', cls: 't-obsidian g shine' },
+  { min: 1300, name: 'FROSTBITE', cls: 't-ice g' },
+  { min: 1500, name: 'LIGHTNING', cls: 't-lightning g' },
+  { min: 1700, name: 'TOXIC', cls: 't-toxic g' },
+  { min: 1900, name: 'LAVA', cls: 't-lava g' },
+  { min: 2100, name: 'HOLOGRAM', cls: 't-holo g' },
+  { min: 2300, name: 'GLITCH', cls: 't-glitch' },
+  { min: 2500, name: 'GALAXY', cls: 't-galaxy g' },
+  { min: 2750, name: 'AURORA', cls: 't-aurora g' },
+  { min: 3000, name: 'LEGENDARY VOID', cls: 't-void g t-legend' },
+  { min: 3300, name: 'LEGENDARY PHOENIX', cls: 't-phoenix g t-legend' },
+  { min: 3600, name: 'LEGENDARY CELESTIAL', cls: 't-celestial g shine t-legend' },
+  { min: 4000, name: 'LEGENDARY SUPERNOVA', cls: 't-supernova g t-legend' },
+  { min: 4500, name: 'LEGENDARY PRISMATIC', cls: 't-prismatic g shine t-legend' },
+  { min: 5000, name: 'ETERNAL', cls: 't-eternal g shine t-legend', crown: true },
 ];
 export function rankTier(rank) {
   const r = Math.round(Number(rank) || 1);
