@@ -39,14 +39,8 @@ const LEVEL_TAG = { easy: 'VS AI · EASY · PRACTICE, NO REWARDS', medium: 'VS A
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function startMatch(root, opts) {
-  const { mode, sb, onExit } = opts;
-  // Party game: { mid, a: [ids], b: [ids] (empty = the computer), kind }. Slot 1 of each team is its leader.
-  const team = opts.team || null;
-  const matchId = team ? team.mid : opts.matchId;
-  const online = mode === 'pvp' || !!team;
-  const botsB = !!team && !team.b.length;
-  const botLevel = (team && team.level) || 'hard';   // party vs bots: the level the leader picked
-  const BOT_PAY = { easy: 'PRACTICE', medium: 'HALF REWARDS', hard: 'RANKED REWARDS', insane: '1.5X REWARDS' };
+  const { mode, sb, matchId, onExit } = opts;
+  const online = mode === 'pvp';
   const level = opts.aiLevel || 'easy';
   const aiGid = !online && opts.aiGid ? opts.aiGid : null; // medium / hard game recorded by the database
   const aiRanked = !!aiGid && level === 'hard' && !opts.dynasty;           // quitting a hard game = a loss
@@ -56,14 +50,10 @@ export function startMatch(root, opts) {
   const gameMode = opts.gameMode || (online ? (opts.kind === 'showdown' ? 'ot' : 'full') : opts.showdown ? 'ot' : 'full');
   const showdown = gameMode === 'ot';
   const chaos = gameMode === 'chaos';
-  const me = opts.me;
-  const isHost = !online || (team ? team.a[0] === me.id : opts.isHost);
-  const mySide = team ? (team.a.includes(me.id) ? 'A' : 'B') : isHost ? 'A' : 'B';
-  const mySlot = team ? Math.max(0, (mySide === 'A' ? team.a : team.b).indexOf(me.id)) : 0;  // 0 = leader
-  const leaderMe = mySlot === 0;
-  const hostP = team ? opts.hostP : isHost ? me : opts.opp, guestP = team ? opts.guestP : isHost ? opts.opp : me;
-  const opp = team ? (mySide === 'A' ? guestP : hostP) : opts.opp;
-  const hostLabel = team && !isHost ? 'GAME HOST' : 'OPPONENT';
+  const isHost = !online || opts.isHost;
+  const me = opts.me, opp = opts.opp;
+  const mySide = isHost ? 'A' : 'B';
+  const hostP = isHost ? me : opp, guestP = isHost ? opp : me;
   const [ca, cb] = resolveColors(hostP.color, guestP.color);
   const teams = {
     A: { name: hostP.name, color: ca, helmet: hostP.helmet || null, medal: hostP.medal || 0, ball: hostP.ball || null, cape: hostP.cape || 0, armor: hostP.armor || 0, crown: hostP.crown ? 1 : 0, em: emotesOf({ emotes: hostP.emotes }) },
@@ -85,10 +75,10 @@ export function startMatch(root, opts) {
         <div class="draw-offer hidden"></div>
       </div>
       <div class="game-bar">
-        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${team ? (botsB ? `PARTY VS ${String(botLevel).toUpperCase()} BOTS · ${BOT_PAY[botLevel] || ''}` : 'PARTY MATCH · RANKED') : !online ? opts.tag || LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
+        <span class="mode-tag">${MODE_TAG[gameMode] || ''}${!online ? opts.tag || LEVEL_TAG[level] || LEVEL_TAG.easy : opts.kind === 'challenge' ? 'CHALLENGE · RANKED REWARDS' : 'RANKED MATCH'}</span>
         <div class="row">
           <button class="btn small timeout" disabled>TIMEOUT (T)</button>
-          ${online && !team ? '<button class="btn small draw-btn" title="Offer a draw: if they accept, nobody loses rank">DRAW</button>' : ''}
+          ${online ? '<button class="btn small draw-btn" title="Offer a draw: if they accept, nobody loses rank">DRAW</button>' : ''}
           <button class="btn small quit">QUIT</button>
         </div>
       </div>
@@ -116,8 +106,6 @@ export function startMatch(root, opts) {
   renderer.touch = touch;
   let snap = null;
   const input = new Input(canvas, renderer, () => snap, () => mySide);
-  input.helper = mySlot > 0;   // party teammates play their own guy; the leader makes the team's choices
-  if (!leaderMe) toBtn.classList.add('hidden');
   toBtn.addEventListener('click', () => { input.push({ type: 'timeout' }); toBtn.blur(); });
 
   // NEW PLAY (top right): the offense gets different routes before the snap
@@ -126,7 +114,7 @@ export function startMatch(root, opts) {
   npBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   let npLabel = '';
   function updateNewPlayBtn(s) {
-    const show = leaderMe && !!s && !ended && s.ph === 'presnap' && s.o === mySide && s.rr != null;
+    const show = !!s && !ended && s.ph === 'presnap' && s.o === mySide && s.rr != null;
     const left = show ? s.rr : 0;
     const label = `${show}|${left}`;
     if (label === npLabel) return;
@@ -142,7 +130,7 @@ export function startMatch(root, opts) {
   let knLabel = '';
   function updateKneelBtn(s) {
     let mode = '';
-    if (s && !ended && leaderMe) {
+    if (s && !ended) {
       if (s.ph === 'presnap' && s.o === mySide && !s.cv) mode = 'kneel';
       else if (s.ph === 'live' && s.ret && s.o !== mySide && s.b.st === 'held' && s.b.c >= 7 && !s.ro && s.p[s.b.c] && s.p[s.b.c][0] >= 110) mode = 'tb';
     }
@@ -158,7 +146,7 @@ export function startMatch(root, opts) {
   fgBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   let fgLabel = '';
   function updateFgBtn(s) {
-    const show = leaderMe && !!s && !ended && s.ph === 'presnap' && s.o === mySide && !!s.fg && !s.cv;
+    const show = !!s && !ended && s.ph === 'presnap' && s.o === mySide && !!s.fg && !s.cv;
     const label = show ? `${Math.round(100 - s.los + 17)}` : '';
     if (label !== fgLabel) {
       fgLabel = label;
@@ -183,8 +171,7 @@ export function startMatch(root, opts) {
 
   let game = null;
   if (isHost) {
-    game = new Game({ teams, aiSide: online && !botsB ? null : 'B', aiLevel: botsB ? botLevel : level, showdown, chaos, ratings: opts.ratings || null,
-      humans: team ? { A: team.a.length, B: team.b.length || 1 } : null });
+    game = new Game({ teams, aiSide: online ? null : 'B', aiLevel: level, showdown, chaos, ratings: opts.ratings || null });
     snap = game.snapshot();
   }
   // Replay for the admin: the host records every game (not the tutorial) and uploads it at the end,
@@ -200,9 +187,8 @@ export function startMatch(root, opts) {
     if (secs < 20) return;
     const sA = snap.s.A, sB = snap.s.B;
     recorder.pack()
-      .then((d) => sb.rpc('save_replay', { mid: online && !team ? matchId : null,
-        opp_name: team ? (botsB ? `${String(botLevel).toUpperCase()} BOTS` : guestP.name) : online ? null : opp.name,
-        k: team ? 'party' : online ? null : opts.dynasty ? 'dynasty' : 'ai_' + level, md: gameMode, sa: sA, sb: sB, fin, secs, d }))
+      .then((d) => sb.rpc('save_replay', { mid: online ? matchId : null, opp_name: online ? null : opp.name,
+        k: online ? null : opts.dynasty ? 'dynasty' : 'ai_' + level, md: gameMode, sa: sA, sb: sB, fin, secs, d }))
       .then(() => {}, () => {});
   }
 
@@ -210,13 +196,8 @@ export function startMatch(root, opts) {
   let ended = false;
   let channel = null;
   const guestIn = { keys: {}, intents: [] };
-  // Party games: what each person sent the host (uid -> keys, intents, when last heard)
-  const tin = new Map();
-  const tget = (u) => { let r = tin.get(u); if (!r) { r = { keys: {}, intents: [], t: -1e9 }; tin.set(u, r); } return r; };
-  const wrapK = (k) => (team ? { u: me.id, k } : k);
-  const wrapI = (i) => (team ? { u: me.id, i } : i);
   let lastHeard = performance.now();
-  let opponentConnected = !online || (botsB && isHost);
+  let opponentConnected = !online;
   let timers = [];
   let specSeen = -1e9; // when a watcher last said they are watching
   const watchEl = root.querySelector('.watching');
@@ -248,35 +229,7 @@ export function startMatch(root, opts) {
     const ch = sb.channel(`match-${matchId}`, { config: { broadcast: { self: false } } });
     channel = ch;
     const heard = () => { lastHeard = performance.now(); opponentConnected = true; };
-    if (team) {
-      // Everyone hears everyone on this channel: only the right person counts as "connected"
-      const party = (p) => p && typeof p.u === 'string' && (team.a.includes(p.u) || team.b.includes(p.u));
-      const seen = (p) => {
-        if (!party(p)) return null;
-        const r = tget(p.u); r.t = performance.now();
-        if (p.u === (isHost ? team.b[0] : team.a[0])) heard();
-        return r;
-      };
-      if (isHost) {
-        channel.on('broadcast', { event: 'k' }, ({ payload }) => { const r = seen(payload); if (r) r.keys = payload.k || {}; });
-        channel.on('broadcast', { event: 'i' }, ({ payload }) => {
-          const r = seen(payload);
-          if (r && Array.isArray(payload.i) && r.intents.length < 60) r.intents.push(...payload.i.slice(0, 20));
-        });
-      } else {
-        channel.on('broadcast', { event: 's' }, ({ payload }) => { heard(); snap = payload; });
-        channel.on('broadcast', { event: 'result' }, ({ payload }) => { heard(); showResult(payload); });
-      }
-      channel.on('broadcast', { event: 'ping' }, ({ payload }) => { seen(payload); });
-      channel.on('broadcast', { event: 'quit' }, ({ payload }) => {
-        if (!party(payload)) return;
-        if (payload.u === team.a[0] || payload.u === team.b[0]) {
-          // a leader quit: the game is over (their team lost)
-          const mine = (mySide === 'A' ? team.a[0] : team.b[0]) === payload.u;
-          opponentQuit(mine ? 'YOUR PARTY LEADER QUIT' : 'THE OTHER TEAM QUIT');
-        } else if (isHost) tget(payload.u).t = -1e9;   // a teammate left: the computer runs his player
-      });
-    } else if (isHost) {
+    if (isHost) {
       channel.on('broadcast', { event: 'k' }, ({ payload }) => { heard(); guestIn.keys = payload || {}; });
       channel.on('broadcast', { event: 'i' }, ({ payload }) => { heard(); if (Array.isArray(payload)) guestIn.intents.push(...payload.slice(0, 20)); });
       channel.on('broadcast', { event: 'ping' }, heard);
@@ -284,7 +237,7 @@ export function startMatch(root, opts) {
       channel.on('broadcast', { event: 's' }, ({ payload }) => { heard(); snap = payload; });
       channel.on('broadcast', { event: 'result' }, ({ payload }) => { heard(); showResult(payload); });
     }
-    if (!team) channel.on('broadcast', { event: 'quit' }, () => { heard(); opponentQuit(); });
+    channel.on('broadcast', { event: 'quit' }, () => { heard(); opponentQuit(); });
     channel.on('broadcast', { event: 'draw' }, () => { heard(); drawOffered(); });
     channel.on('broadcast', { event: 'drawn' }, ({ payload }) => { heard(); if (payload) showResult(payload); });
     channel.on('broadcast', { event: 'drawno' }, () => { heard(); drawAnswer('DRAW DECLINED'); });
@@ -311,7 +264,7 @@ export function startMatch(root, opts) {
       // Keys go out when they change, at most one message every 40 ms (the last change always gets sent).
       // Fewer messages = less lag: every message counts toward the server's per-second limit for ALL games.
       let kLast = 0, kTimer = null;
-      const sendKeys = () => { kTimer = null; kLast = performance.now(); send('k', wrapK(input.keys)); };
+      const sendKeys = () => { kTimer = null; kLast = performance.now(); send('k', input.keys); };
       input.onKeys = () => {
         if (kTimer) return;
         const wait = 40 - (performance.now() - kLast);
@@ -339,13 +292,6 @@ export function startMatch(root, opts) {
   }
 
   function beatNow() {
-    if (team) {
-      if (!leaderMe) return;   // only the two leaders keep the game alive in the database
-      const a = { mid: matchId };
-      if (isHost && game) { a.sa = game.score.A; a.sb = game.score.B; }
-      sb.rpc('team_heartbeat', a).then(() => {}, () => {});
-      return;
-    }
     const args = { mid: matchId };
     if (isHost && game) { args.s1 = game.score.A; args.s2 = game.score.B; }
     sb.rpc('match_heartbeat', args).then(() => {}, () => {});
@@ -356,62 +302,37 @@ export function startMatch(root, opts) {
   function checkConnection() {
     updateWatch();
     if (ended) return;
-    if (team && isHost && botsB) return;   // vs bots: the host has nobody to wait for
     const silent = (performance.now() - lastHeard) / 1000;
-    // Party teammates can't claim a win: they wait for the database to settle a dead game
-    const canClaim = !team || leaderMe;
     if (!opponentConnected) {
-      netEl.textContent = `WAITING FOR ${hostLabel} TO CONNECT...`;
+      netEl.textContent = 'WAITING FOR OPPONENT TO CONNECT...';
       netEl.classList.remove('hidden');
     } else if (silent > 4) {
-      netEl.textContent = canClaim ? `${hostLabel} CONNECTION LOST... ${silent > FORFEIT_S ? 'CLAIMING WIN' : Math.ceil(FORFEIT_S - silent) + 's'}`
-        : `${hostLabel} CONNECTION LOST... WAITING`;
+      netEl.textContent = `OPPONENT CONNECTION LOST... ${silent > FORFEIT_S ? 'CLAIMING WIN' : Math.ceil(FORFEIT_S - silent) + 's'}`;
       netEl.classList.remove('hidden');
     } else netEl.classList.add('hidden');
 
     // If they closed the tab, the game is already settled: show the result right away
-    if ((opponentConnected || team) && silent > 3 && performance.now() - statusCheck > 3000) {
+    if (opponentConnected && silent > 3 && performance.now() - statusCheck > 3000) {
       statusCheck = performance.now();
-      sb.from(team ? 'team_matches' : 'matches').select('status').eq('id', matchId).single().then(({ data }) => {
+      sb.from('matches').select('status').eq('id', matchId).single().then(({ data }) => {
         if (data && data.status === 'finished') opponentQuit();
       }, () => {});
     }
-    if (canClaim && silent > FORFEIT_S && performance.now() - forfeitTry > 5000) {
+    if (silent > FORFEIT_S && performance.now() - forfeitTry > 5000) {
       forfeitTry = performance.now();
-      sb.rpc(team ? 'claim_team_forfeit' : 'claim_forfeit', { mid: matchId }).then(({ data, error }) => {
+      sb.rpc('claim_forfeit', { mid: matchId }).then(({ data, error }) => {
         if (!error && data) showResult(data, 'OPPONENT LEFT THE GAME');
       });
     }
   }
 
-  async function opponentQuit(note) {
+  async function opponentQuit() {
     if (ended) return;
-    if (team) {
-      // The quitter tells us first, then the database settles it: wait for "finished"
-      if (opponentQuit.busy) return;
-      opponentQuit.busy = true;
-      setTimeout(() => { opponentQuit.busy = false; }, 10000);
-      for (let i = 0; i < 6 && alive && !ended; i++) {
-        await new Promise((r) => setTimeout(r, i ? 1500 : 600));
-        const res = await fetchResult();
-        if (ended) return;
-        if (res && res.status === 'finished') return showResult(res, note || '');
-      }
-      return;
-    }
     const res = await fetchResult();
     showResult(res, res && res.drawn ? '' : 'OPPONENT QUIT');
   }
 
   async function fetchResult() {
-    if (team) {
-      const { data } = await sb.from('team_matches').select('*').eq('id', matchId).single();
-      if (!data) return null;
-      const { data: profs } = await sb.from('profiles').select('id, rank').in('id', [...data.a_ids, ...data.b_ids]);
-      const ranks = {};
-      (profs || []).forEach((p) => { ranks[p.id] = p.rank; });
-      return { ...data, ranks };
-    }
     const { data } = await sb.from('matches').select('*').eq('id', matchId).single();
     if (!data) return null;
     const ids = [data.p1, data.p2];
@@ -480,8 +401,8 @@ export function startMatch(root, opts) {
       return exit();
     }
     ended = true;
-    send('quit', team ? { u: me.id } : 1);
-    await sb.rpc(team ? 'concede_team_match' : 'concede_match', { mid: matchId }).then(() => {}, () => {});
+    send('quit', 1);
+    await sb.rpc('concede_match', { mid: matchId }).then(() => {}, () => {});
     exit();
   });
 
@@ -492,8 +413,8 @@ export function startMatch(root, opts) {
   function abandon() {
     if ((!online && !aiGid) || ended) return;
     ended = true;
-    if (online) send('quit', team ? { u: me.id } : 1);
-    const fn = team ? 'concede_team_match' : online ? 'concede_match' : 'concede_ai_game';
+    if (online) send('quit', 1);
+    const fn = online ? 'concede_match' : 'concede_ai_game';
     const args = online ? { mid: matchId } : { gid: aiGid };
     // keepalive lets the request finish even while the page is closing
     if (token && supabaseUrl && supabaseKey) {
@@ -534,11 +455,6 @@ export function startMatch(root, opts) {
     if (ended) return;
     if (!s) return setOverlay('none', '');
     const name = (side) => esc(s.t[side].name);
-    // Party teammates: the leader makes every team choice
-    const mine = (side) => side === mySide && leaderMe;
-    if (!leaderMe && (s.ph === 'wx_vote' || s.ph === 'fum_vote')) {
-      return setOverlay('lead-' + s.ph, '<div class="panel"><h2>' + (s.ph === 'wx_vote' ? 'WEATHER VOTE' : 'FUMBLES') + '</h2><p>YOUR PARTY LEADER IS VOTING...</p></div>');
-    }
     switch (s.ph) {
       case 'weather': {
         if (s.ch) {
@@ -628,7 +544,7 @@ export function startMatch(root, opts) {
         // Touchdown! The scorer picks an emote from their wheel within 5 seconds; everyone watches
         const c = s.cel;
         if (!c || c.em) return setOverlay(null, '');
-        if (!mine(c.s)) {
+        if (c.s !== mySide) {
           return setOverlay('cel-wait', `<div class="cel-tag">${esc(s.t[c.s].name.toUpperCase())} IS CELEBRATING...</div>`);
         }
         const list = (s.t[mySide].em && s.t[mySide].em.length ? s.t[mySide].em : ['spike', 'flex']).slice(0, 4);
@@ -647,7 +563,7 @@ export function startMatch(root, opts) {
           <p class="dim small">2-MINUTE PERIODS · 2 TIMEOUTS EACH · NO TIES: IT KEEPS GOING UNTIL SOMEONE WINS</p>
           <p class="dim small">NEW COIN TOSS COMING UP...</p></div>`);
       case 'toss_call':
-        if (mine(s.toss.caller)) {
+        if (s.toss.caller === mySide) {
           return setOverlay('call-me', `<div class="panel"><h2>${s.h >= 3 ? 'OVERTIME ' : ''}COIN TOSS</h2><p>CALL IT!</p>
             <div class="row"><button class="btn" data-v="heads">HEADS</button><button class="btn" data-v="tails">TAILS</button></div></div>`,
           (el) => intentBtn(el, 'button', { type: 'call' }));
@@ -670,14 +586,14 @@ export function startMatch(root, opts) {
         return;
       }
       case 'toss_choose':
-        if (mine(s.toss.winner)) {
+        if (s.toss.winner === mySide) {
           return setOverlay('choose-me', `<div class="panel"><h2>YOU WON THE TOSS</h2><p>CHOOSE YOUR SIDE</p>
             <div class="row"><button class="btn" data-v="offense">OFFENSE</button><button class="btn" data-v="defense">DEFENSE</button></div></div>`,
           (el) => intentBtn(el, 'button', { type: 'choose' }));
         }
         return setOverlay('choose-wait', `<div class="panel"><h2>${name(s.toss.winner)} WON THE TOSS</h2><p>WAITING FOR THEIR CHOICE...</p></div>`);
       case 'fourth':
-        if (mine(s.o)) {
+        if (s.o === mySide) {
           return setOverlay('4th-me', `<div class="panel"><h2>4TH DOWN</h2><p>WHAT'S THE CALL?</p>
             <div class="row"><button class="btn" data-v="go">GO FOR IT</button><button class="btn" data-v="punt">PUNT</button>
             <button class="btn" data-v="fg" ${s.fg ? '' : 'disabled'}>FIELD GOAL</button></div>
@@ -686,7 +602,7 @@ export function startMatch(root, opts) {
         }
         return setOverlay('4th-wait', `<div class="panel"><h2>4TH DOWN</h2><p>${name(s.o)} IS DECIDING...</p></div>`);
       case 'convert':
-        if (mine(s.ct)) {
+        if (s.ct === mySide) {
           return setOverlay('conv-me', `<div class="panel"><h2>TOUCHDOWN!</h2><p>EXTRA POINT OR GO FOR 2?</p>
             <div class="row"><button class="btn" data-v="kick">KICK (+1)</button><button class="btn alt" data-v="two">GO FOR 2</button></div>
             <p class="dim">GO FOR 2 = ONE PLAY FROM THE 3-YARD LINE. SCORE AND IT'S +2.</p></div>`,
@@ -694,7 +610,7 @@ export function startMatch(root, opts) {
         }
         return setOverlay('conv-wait', `<div class="panel"><h2>TOUCHDOWN ${name(s.ct)}</h2><p>KICK OR GO FOR 2? THEY'RE DECIDING...</p></div>`);
       case 'kickoff':
-        if (mine(s.ct)) {
+        if (s.ct === mySide) {
           return setOverlay('ko-me', `<div class="panel"><h2>KICKOFF</h2><p>KICK IT DEEP OR TRY AN ONSIDE KICK?</p>
             <div class="row"><button class="btn" data-v="kick">KICK OFF</button><button class="btn alt" data-v="onside">ONSIDE KICK</button></div>
             <p class="dim">ONSIDE KICKS ALMOST NEVER WORK (ABOUT 1 IN 20). A POWER BAR SETS HOW FAR IT GOES: IT MUST GO 10 YARDS. IF YOU DON'T GET IT BACK, THEY GET THE BALL WHERE IT STOPS.</p></div>`,
@@ -731,23 +647,6 @@ export function startMatch(root, opts) {
       return;
     }
     setOverlay('final-wait', `<div class="panel"><h2>FINAL</h2><p>${s.s.A} - ${s.s.B}</p><p class="dim">UPDATING RANKS...</p></div>`);
-    if (team) {
-      if (isHost) {
-        const { data, error } = await sb.rpc('finish_team_match', { mid: matchId, sa: s.s.A, sb: s.s.B });
-        const res = error ? await fetchResult() : data;
-        showResult(res);
-        [0, 600, 1500, 3000].forEach((ms) => setTimeout(() => send('result', res), ms));
-      } else {
-        // the host sends the result; if it never comes, read it from the database
-        for (let i = 0; i < 8 && alive && !ended; i++) {
-          await new Promise((r) => setTimeout(r, i ? 3000 : 7000));
-          if (ended) return;
-          const res = await fetchResult();
-          if (res && res.status === 'finished') return showResult(res);
-        }
-      }
-      return;
-    }
     if (isHost) {
       const { data, error } = await sb.rpc('finish_match', { mid: matchId, s1: s.s.A, s2: s.s.B });
       const res = error ? await fetchResult() : data;
@@ -790,24 +689,6 @@ export function startMatch(root, opts) {
       }
       if (a && a.boost === 2 && (a.result === 'win' || (a.level === 'hard' && a.result === 'loss'))) lines.push('2X RANK WEEKEND!');
       if (opts.onReward && a && !a.error) opts.onReward(a);
-    } else if (res && res.a_ids) {
-      // Party game
-      const r = (res.results || {})[me.id];
-      const mine = mySide === 'A' ? res.a_score : res.b_score, theirs = mySide === 'A' ? res.b_score : res.a_score;
-      title = r ? ({ win: 'YOU WIN!', loss: 'YOU LOSE', quit: 'YOU QUIT', tie: 'TIE GAME' }[r.r] || 'GAME OVER')
-        : res.win_side ? (res.win_side === mySide ? 'YOU WIN!' : 'YOU LOSE') : 'TIE GAME';
-      if (note) lines.push(note);
-      lines.push(`${mine} - ${theirs}`);
-      const d = r ? Number(r.d || 0) : 0;
-      if (r && r.r === 'win' && res.rewarded === false) lines.push('NO REWARDS: 3 PARTY VS WINS AGAINST THIS LEADER TODAY ALREADY');
-      else if (d > 0) lines.push(`+${formatRank(d)} RANK`);
-      else if (d < 0) lines.push(`-${formatRank(-d)} RANK`);
-      else if (r && (r.r === 'loss' || r.r === 'quit')) lines.push('RANK STAYS AT 1 (IT CAN\'T GO LOWER)');
-      else lines.push('NO RANK CHANGE');
-      if (r && r.g) lines.push(`+${r.g} GOLD`);
-      if (res.boost === 2 && d) lines.push('2X RANK WEEKEND!');
-      const myRank = res.ranks ? res.ranks[me.id] : null;
-      if (myRank != null) { lines.push(`YOUR RANK: ${formatRank(myRank)}`); me.rank = myRank; }
     } else if (res) {
       const myId = me.id;
       const myScore = myId === res.p1 ? res.p1_score : res.p2_score;
@@ -834,7 +715,7 @@ export function startMatch(root, opts) {
     }
     overlayKey = 'result';
     overlay.innerHTML = `<div class="panel"><h2>${title}</h2>${lines.map((l, i) => `<p class="${i === lines.length - 1 && !res?.local ? 'hi' : ''}">${esc(l)}</p>`).join('')}
-      <div class="row"><button class="btn to-menu">${opts.dynasty ? "BACK TO DYNASTY" : team ? "BACK TO THE LOBBY" : "MAIN MENU"}</button></div></div>`;
+      <div class="row"><button class="btn to-menu">${opts.dynasty ? "BACK TO DYNASTY" : "MAIN MENU"}</button></div></div>`;
     overlay.classList.remove('hidden');
     netEl.classList.add('hidden');
     overlay.querySelector('.to-menu').addEventListener('click', exit);
@@ -860,30 +741,15 @@ export function startMatch(root, opts) {
     last = now;
 
     if (isHost) {
-      const paused = (online && !botsB && (!opponentConnected || (now - lastHeard) > 4000)) || (!!opts.tutorial && opts.tutorial.paused());
+      const paused = (online && (!opponentConnected || (now - lastHeard) > 4000)) || (!!opts.tutorial && opts.tutorial.paused());
       if (!paused && !ended) {
         acc += dt;
         let first = true;
         while (acc >= STEP) {
           const myIntents = first ? input.drain() : [];
           if (first && opts.tutorial) opts.tutorial.see(myIntents, input.keys, snap);
-          let inp;
-          if (team) {
-            // Party game: each teammate's keys go to their own player (null = gone 6s+, the computer runs him)
-            const hIn = (ids, k) => {
-              const u = ids[k + 1], r = u ? tin.get(u) : null;
-              if (!r || now - r.t > 6000) return null;
-              return { keys: r.keys, intents: first ? r.intents.splice(0) : [] };
-            };
-            const bl = team.b[0] ? tget(team.b[0]) : null;
-            inp = {
-              A: { keys: input.keys, intents: myIntents, h: [hIn(team.a, 0), hIn(team.a, 1)] },
-              B: bl ? { keys: bl.keys, intents: first ? bl.intents.splice(0) : [], h: [hIn(team.b, 0), hIn(team.b, 1)] } : { keys: {}, intents: [] },
-            };
-          } else {
-            const theirIntents = first ? guestIn.intents.splice(0) : [];
-            inp = { A: { keys: input.keys, intents: myIntents }, B: { keys: online ? guestIn.keys : {}, intents: theirIntents } };
-          }
+          const theirIntents = first ? guestIn.intents.splice(0) : [];
+          const inp = { A: { keys: input.keys, intents: myIntents }, B: { keys: online ? guestIn.keys : {}, intents: theirIntents } };
           try { game.step(STEP, inp); } catch (e) { if (errors++ < 5) console.error(e); }
           first = false;
           acc -= STEP;
@@ -892,7 +758,6 @@ export function startMatch(root, opts) {
         // Keep menu choices (coin toss etc.) until play resumes; drop gameplay input
         input.intents = input.intents.filter((i) => ['call', 'choose', 'fourth', 'kick', 'convert', 'kickoff', 'wxvote', 'fumvote', 'emote', 'kpow'].includes(i.type));
         guestIn.intents.length = 0;
-        for (const r of tin.values()) r.intents.length = 0;
       }
       snap = game.snapshot();
       if (recorder) recorder.add(snap, now);
@@ -914,14 +779,14 @@ export function startMatch(root, opts) {
         if (lastAim) {
           if (now - (frame.lastAim || 0) > 60) { out.push(lastAim); frame.lastAim = now; } else frame.pendingAim = lastAim;
         }
-        if (out.length) send('i', wrapI(out));
+        if (out.length) send('i', out);
       } else if (frame.pendingAim && now - (frame.lastAim || 0) > 60) {
-        send('i', wrapI([frame.pendingAim])); frame.lastAim = now; frame.pendingAim = null;
+        send('i', [frame.pendingAim]); frame.lastAim = now; frame.pendingAim = null;
       }
     }
 
     if (draw) {
-      try { renderer.render(snap, { me: mySide, slot: mySlot, localAim: input.localAim }, dt); } catch (e) { if (errors++ < 5) console.error(e); }
+      try { renderer.render(snap, { me: mySide, localAim: input.localAim }, dt); } catch (e) { if (errors++ < 5) console.error(e); }
       try { sounds.update(snap, mySide); } catch (e) { if (errors++ < 5) console.error(e); }
       updateOverlay(snap);
       updateTimeoutBtn(snap);
@@ -946,7 +811,7 @@ export function startMatch(root, opts) {
         if (!alive || !document.hidden) return;
         const now = performance.now();
         try { tick(now, false); } catch (e) { if (errors++ < 5) console.error(e); }
-        if (now - lastPing > 1000 && !ended && !isHost) { lastPing = now; send('k', wrapK(input.keys)); }
+        if (now - lastPing > 1000 && !ended && !isHost) { lastPing = now; send('k', input.keys); }
         if (now - lastBeat > HEARTBEAT_MS && !ended) { lastBeat = now; beatNow(); }
       };
     } catch (_) { bgWorker = null; }

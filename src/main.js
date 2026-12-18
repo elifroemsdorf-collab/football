@@ -19,8 +19,6 @@ import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tut
 import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
 import { startSocial, stopSocial, setMyStatus, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS, setHidden, isHidden, onHiddenChange } from './social.js';
-import { startParty, stopParty, partyNow, onParty, refreshParty, partyCall, showInvitePopup, INVITE_SECONDS, PARTY_MAX } from './party.js';
-import { mountLobbyChars } from './lobby-art.js';
 
 document.title = GAME_TITLE;
 const isAdmin = () => !!(profile && profile.is_admin && String(profile.username || '').toLowerCase() === ADMIN_USERNAME);
@@ -83,9 +81,9 @@ async function loadProfile(id) {
 }
 
 function route() {
-  if (configured && !profile) { stopSocial(sb); stopParty(); return authScreen(); }
-  if (configured && bannedNow(profile)) { stopSocial(sb); stopParty(); return bannedScreen(); }
-  if (configured) { startSocial(sb, profile, { onChallenge }); startParty(sb, profile.id, { onInvite }); }
+  if (configured && !profile) { stopSocial(sb); return authScreen(); }
+  if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
+  if (configured) startSocial(sb, profile, { onChallenge });
   if (location.pathname === '/admin') return adminScreen();
   menuScreen();
 }
@@ -112,11 +110,11 @@ function startMenuTour() {
   if (!app.querySelector('.menu') || document.querySelector('.tour')) return;
   runMenuTour([
     { title: 'WELCOME TO THE MENU!', text: "THIS IS WHERE EVERYTHING STARTS. LET'S GO THROUGH WHAT EVERY BUTTON DOES." },
-    { sel: '.menu .lt-me', title: 'THIS IS YOU', text: 'YOUR PLAYER, WEARING WHAT YOU HAVE ON. ABOVE YOUR HEAD: YOUR RANK, THEN YOUR NAME.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
-    { sel: '.menu .lplus', title: 'MAKE A PARTY', text: 'PRESS + TO INVITE SOMEONE WHO IS ONLINE. A PARTY IS UP TO 3 PLAYERS ON THE SAME TEAM: THE LEADER (WITH THE CROWN) IS QB AND PICKS THE MODE, EVERYONE ELSE PLAYS A RECEIVER AND THEIR OWN DEFENDER.\nIN GAMES THE LEADER\'S CIRCLE IS RED, THE 2ND PLAYER\'S BLUE, THE 3RD\'S GREEN.' },
-    { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED GAME IN THE MODE YOU PICKED. IN A PARTY EVERYONE HAS TO READY UP FIRST. NOBODY FOUND IN 5 SECONDS = YOU (OR YOUR LEADER) PICK THE BOTS: EASY, MEDIUM, HARD OR INSANE.\nWIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS." },
-    { sel: '.menu .lobby-modes', title: 'MORE GAME MODES', text: 'GREEN PLAY = A FULL GAME. THESE START RIGHT AWAY: OT SHOWDOWN (ONLY OVERTIME: NEXT SCORE WINS) OR WEATHER CHAOS (50+ WILD WEATHERS).\nDYNASTY AND BLOCK MINE ARE SOLO ONLY.' },
-    { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. + INVITE PUTS THEM IN YOUR PARTY, ⚔ VS SENDS A RANKED DUEL (THEY HAVE 30 SECONDS TO SAY YES; UP TO 3 REWARDED WINS A DAY VS THE SAME PLAYER). 👁 WATCH SOMEONE WHO\'S IN A GAME.' },
+    { sel: '.menu .player-card', title: 'YOUR PLAYER CARD', text: 'YOUR NAME, TEAM COLOR, GOLD AND RANK.\nGOLD: +10 FOR EVERY ONLINE WIN. SPEND IT IN THE SHOP.\nRANK: EVERYONE STARTS AT 1. BEAT PLAYERS TO TAKE RANK FROM THEM; LOSE AND THEY TAKE YOURS. YOUR RANK COLOR CHANGES AS YOU CLIMB.' },
+    { sel: '.menu .play-btn', title: 'PLAY', text: "FINDS A RANKED ONLINE GAME VS ANOTHER PLAYER. WIN = RANK + 10 GOLD + A CHRISTMAS PASS TIER. LOSE OR QUIT = YOUR RANK DROPS.\nNOBODY AROUND? YOU CAN PLAY THE COMPUTER: EASY IS PRACTICE, MEDIUM GIVES 5 GOLD + A PASS WIN, HARD COUNTS LIKE A RANKED GAME." },
+    { sel: '.menu .ot-btn', title: 'OT SHOWDOWN', text: 'A QUICK GAME THAT IS ONLY OVERTIME: BOTH TEAMS GET THE BALL CLOSE TO THE END ZONE, THEN THE NEXT SCORE WINS. SAME REWARDS AS PLAY.' },
+    { sel: '.menu .challenge-btn', title: 'PLAY A FRIEND', text: "TYPE YOUR FRIEND'S USERNAME (OR CLICK THEIR NAME IN THE ONLINE LIST) TO SEND A DUEL. THEY GET A POPUP AND HAVE 30 SECONDS TO SAY YES.\nDUELS GIVE RANKED REWARDS, UP TO 3 WINS A DAY AGAINST THE SAME PLAYER. PLAYERS WHO ARE IN A GAME CAN'T BE CHALLENGED, BUT YOU CAN CLICK 👁 WATCH TO WATCH THEIR GAME (10 SECONDS LATE)" },
+    { sel: '.menu .online-wrap', title: "WHO'S ONLINE", text: 'EVERYONE ON THE GAME RIGHT NOW. CLICK A NAME TO CHALLENGE THEM. "IN GAME" MEANS THEY\'RE BUSY PLAYING (ONLINE OR VS A BOT).' },
     { sel: '.menu [data-go=shop]', title: 'SHOP', text: 'SPEND GOLD ON SKINS, BALLS, CAPES, SETS AND CRATES. CRATES GIVE A RANDOM ITEM: COMMON, RARE OR LEGENDARY.' },
     { sel: '.menu [data-go=inventory]', title: 'INVENTORY', text: 'PUT ON WHAT YOU OWN: SKINS, HELMET COLOR, BALLS, CAPES AND UPGRADES. A RED DOT MEANS SOMETHING NEW TO EQUIP OR UPGRADE.' },
     { sel: '.menu [data-go=updates]', title: 'UPDATES', text: "WHAT'S NEW IN THE GAME. IT POPS UP BY ITSELF AFTER EVERY UPDATE." },
@@ -125,12 +123,12 @@ function startMenuTour() {
     { sel: '.menu [data-go=badges]', title: 'BADGES', text: 'CHALLENGES LIKE SCORING A 99-YARD TOUCHDOWN OR WINNING 10 GAMES. EACH ONE GIVES GOLD OR A SPECIAL ITEM YOU CAN ONLY GET THERE. FINISH THIS TOUR FOR YOUR FIRST ONE!' },
     { sel: '.menu [data-go=vote]', title: 'VOTING', text: 'VOTE YES OR NO ON WHAT COMES TO THE GAME NEXT, LIKE NEW SKINS. NEW VOTES ALSO POP UP WHEN YOU OPEN THE GAME.' },
     { sel: '.menu .boost-banner, .menu .boost-next', title: '2X RANK WEEKENDS', text: 'FROM FRIDAY 4 PM TO SUNDAY MIDNIGHT, WINS GIVE DOUBLE RANK AND DOUBLE GOLD.' },
-    { sel: '.menu .xpass, .menu [data-go=pass]', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
-    { sel: '.menu [data-go=leaderboard]', title: 'LEADERBOARD', text: 'THE TOP 10 RANKS AND THE PLAYERS OF THE DAY, WEEK AND MONTH. #1 GETS A GOLD CROWN, #2 AN ALL-SILVER SKIN AND #3 AN ALL-BRONZE SKIN, FOR AS LONG AS THEY HOLD THE SPOT.' },
-    { sel: '.menu .chat', title: 'CHAT', text: "TALK TO EVERYONE. IN A PARTY YOU ALSO GET A PARTY TAB. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU.\nGAMES ARE RECORDED SO ADMINS CAN CHECK FOR CHEATING." },
+    { sel: '.menu .xpass', title: 'CHRISTMAS PASS', text: 'EVERY ONLINE WIN THAT GIVES REWARDS UNLOCKS THE NEXT OF 20 TIERS, UNTIL JAN 10.\nMOST TIERS GIVE EXTRA GOLD. TIER 5: A NEON BALL. TIER 10: THE CHRISTMAS CAPE. TIER 15: THE WOODEN SWORD BALL, WHICH UPGRADES WITH EVERY WIN AFTER (UP TO NETHERITE). TIER 20: THE GRINCH SKIN.\nWHAT YOU UNLOCK POPS UP AFTER A WIN; EQUIP IT IN YOUR INVENTORY.' },
+    { sel: '.menu .leaderboard', title: 'GLOBAL TOP 10', text: 'THE HIGHEST RANKS IN THE GAME. #1 GETS A GOLD CROWN, #2 AN ALL-SILVER SKIN AND #3 AN ALL-BRONZE SKIN, FOR AS LONG AS THEY HOLD THE SPOT.' },
+    { sel: '.menu .chat', title: 'GLOBAL CHAT', text: "TALK TO EVERYONE. IN ONLINE GAMES YOU ALSO GET A GAME CHAT WITH YOUR OPPONENT.\nRULES: NO SPAMMING, BAD WORDS, BEGGING, BEING MEAN OR CHEATING. BREAK THEM AND THE ADMIN CAN WARN YOU (YOU CAN'T CHAT FOR A WHILE) OR BAN YOU.\nGAMES ARE RECORDED SO ADMINS CAN CHECK FOR CHEATING." },
     { sel: '.menu .fs-menu', title: 'FULLSCREEN', text: 'HIDES THE BROWSER BARS SO THE GAME FILLS YOUR SCREEN.' },
     { sel: '.menu .logout-btn', title: 'LOG OUT', text: 'SIGNS YOU OUT. YOUR RANK, GOLD AND ITEMS ARE SAVED TO YOUR ACCOUNT.' },
-    { title: "YOU'RE ALL SET!", text: "THAT'S EVERYTHING. PRESS PLAY TO FIND A GAME, OR MAKE A PARTY WITH FRIENDS. GOOD LUCK CLIMBING THE LEADERBOARD!" },
+    { title: "YOU'RE ALL SET!", text: "THAT'S EVERYTHING. PRESS PLAY TO FIND A GAME, OR CHALLENGE A FRIEND. GOOD LUCK CLIMBING THE LEADERBOARD!" },
   ], { onDone: () => { setTutorialStage(profile.id, null); claimBadges(['tutorial']); } });
 }
 
@@ -306,7 +304,7 @@ function bannedScreen() {
 
 // ------------------------------------------------------------------ duel popup
 let inOnlineMatch = false;
-// APPEAR OFFLINE: hidden from the online list, no party invites or VS duels (the server blocks them too)
+// APPEAR OFFLINE: hidden from the online list, no VS duels (the server blocks them too)
 async function setAppearOffline(v) {
   const { error } = await sb.rpc('set_appear_offline', { v: !!v });
   if (error) return (error.message || 'COULD NOT CHANGE THAT').toUpperCase();
@@ -321,31 +319,15 @@ function onChallenge(c, seconds) {
     onYes: async () => {
       const { data, error } = await sb.rpc('respond_challenge', { cid: c.id, accept: true });
       if (error) return (error.message || 'COULD NOT JOIN').toUpperCase();
-      await joinAny(data);
+      await joinMatch(data);
       return null;
     },
     onNo: () => { sb.rpc('respond_challenge', { cid: c.id, accept: false }).then(() => {}, () => {}); },
   });
 }
 
-// ------------------------------------------------------------------ party invite popup
-function onInvite(v, seconds) {
-  if (inOnlineMatch || isHidden()) return; // it expires on its own
-  showInvitePopup(v, seconds, {
-    onYes: async () => {
-      const err = await partyCall('party_respond', { iid: v.id, accept: true });
-      if (err) return err;
-      // join the lobby to stand next to your new party
-      if (!app.querySelector('.game-root') && !app.querySelector('.menu')) menuScreen();
-      return null;
-    },
-    onNo: () => { sb.rpc('party_respond', { iid: v.id, accept: false }).then(() => {}, () => {}); },
-  });
-}
-
 async function logOut() {
   stopSocial(sb);
-  stopParty();
   await sb.auth.signOut();
   profile = null;
   go('/');
@@ -416,171 +398,7 @@ function authScreen() {
   });
 }
 
-// ------------------------------------------------------------------ menu: the field lobby
-// You stand on the field with your party (up to 3). Left: shop, inventory and the rest. Top right: gold, music
-// and ☰ (who's online: invite to your party, VS, watch). Bottom: PLAY and the game modes.
-let soloMode = localStorage.getItem('lobby-mode') || 'full';
-const leftMids = new Set();       // party games I already played / left: don't get pulled back in
-let lobbySearch = null;           // { mode, t0, sAt, busy } while looking for a game
-const lobbyFaces = new Map();     // member id -> profile (looks, names, ranks)
-let lobbyMedal = () => 0;
-
-// A party member's look for the lobby canvas
-function lobbyLook(p, medal) {
-  const look = lookOf(p, medal);
-  return {
-    color: JERSEY_COLORS[look.color] || JERSEY_COLORS.blue,
-    helmet: isHero(look.color) || look.color === 'grinch' || !JERSEY_COLORS[look.color] ? null : helmetHex({ color: look.color, helmet: look.helmet }),
-    cape: capeOf(p) || false, crown: !!look.crown, armor: armorOf(p),
-  };
-}
-
-const lobbyGold = (g) => `<i class="coin"></i>${Math.max(0, Math.floor(Number(g) || 0)).toLocaleString()}<span class="gold-label">GOLD</span>`;
-const inParty = () => { const p = partyNow(); return !!(p && p.members && p.members.length > 1); };
-
-// Stop looking for a game (and tell the database)
-function stopLobbySearch(tell = true) {
-  if (!lobbySearch) return;
-  clearInterval(lobbySearch.timer); clearInterval(lobbySearch.tick);
-  if (lobbySearch.off) lobbySearch.off();
-  lobbySearch = null;
-  if (tell && configured) sb.rpc('lobby_cancel').then(() => {}, () => {});
-}
-let lobbyNotice = '';   // a message the main menu shows when you land back on it
-
-// ------------------------------------------------------------------ searching (the black screen)
-// Solo or the whole party (once everyone is ready). The timer counts up; after 5 seconds with nobody,
-// the leader (or you, solo) picks which computer to play, while the search keeps going.
-// Party members just watch: "YOUR LEADER IS PICKING THE BOTS...".
-const BOT_LEVELS = ['easy', 'medium', 'hard', 'insane'];
-function botReward(lv, party, mode) {
-  if (lv === 'easy') return 'PRACTICE · NO REWARDS';
-  if (party) return { medium: 'WIN: HALF RANK + 5 GOLD · LOSE: HALF', hard: 'RANKED: WIN = RANK + 10 GOLD · LOSE = RANK DROPS', insane: 'WIN: 1.5X RANK + 15 GOLD · LOSE: LIKE RANKED' }[lv];
-  if (lv === 'insane' && mode !== 'full') return 'ONLY IN FULL GAMES';
-  return { medium: 'WIN: +5 GOLD + 1 PASS WIN', hard: 'RANKED: WIN = RANK + 10 GOLD · LOSE = RANK DROPS', insane: 'WIN: THE HACKER SKIN' }[lv];
-}
-function searchScreen(mode, { member = false } = {}) {
-  stopLobbySearch(false);
-  const p0 = partyNow(), party = inParty(), n = party ? p0.members.length : 1;
-  const tag = mode === 'ot' ? '<div class="ot-badge">OT SHOWDOWN</div>' : mode === 'chaos' ? '<div class="ot-badge chaos-badge">WEATHER CHAOS</div>' : '';
-  setScreen(`
-    <div class="screen center black">
-      <div class="queue search-q">
-        ${tag}
-        <div class="dots">${party ? `FINDING A PARTY OF ${n}` : 'FINDING A PLAYER'}</div>
-        <div class="elapsed">0:00</div>
-        <p class="dim small">${party ? `YOUR PARTY OF ${n} · ${MODE_NAMES[mode]} · ONLY PARTIES OF ${n} CAN BE MATCHED WITH YOU` : `${MODE_NAMES[mode]} · WAITING FOR ANOTHER SOLO PLAYER`}</p>
-        ${member ? '<p class="small q-wait hidden">NOBODY YET. YOUR LEADER IS PICKING THE BOTS...</p>' : `
-        <div class="bot-pick hidden">
-          <p class="small">NOBODY YET. PICK THE COMPUTER TO PLAY${party ? ' (YOUR WHOLE PARTY VS THE BOTS)' : ''}:</p>
-          <div class="bot-levels">
-            ${BOT_LEVELS.map((lv) => `<button class="bot-lv lv-${lv}" data-lv="${lv}" ${!party && lv === 'insane' && mode !== 'full' ? 'disabled' : ''}>
-              <b>${lv.toUpperCase()}</b><span class="ai-stars">${{ easy: '★☆☆', medium: '★★☆', hard: '★★★', insane: '★★★★' }[lv]}</span>
-              <span class="bot-pay">${botReward(lv, party, mode)}</span></button>`).join('')}
-          </div>
-          <p class="dim tiny">STILL SEARCHING FOR PLAYERS WHILE YOU PICK.</p>
-        </div>`}
-        <button class="btn ghost cancel">${member ? 'NOT READY · BACK TO THE MENU' : 'CANCEL'}</button>
-        <p class="err"></p>
-      </div>
-    </div>`, 'black');
-  const root = app.querySelector('.search-q');
-  const errEl = root.querySelector('.err');
-  const s = { mode, t0: Date.now(), sAt: member ? Date.now() : 0, busy: false, timer: null, tick: null, off: null, done: false, member };
-  lobbySearch = s;
-  // back to the menu. The leader's search is cancelled first (that un-readies everyone), so the menu
-  // doesn't see "everyone ready" and start searching again right away.
-  const back = async (msg = '', tell = !member) => {
-    if (lobbySearch !== s) return;
-    s.done = true;
-    stopLobbySearch(false);
-    if (tell && configured) { try { await sb.rpc('lobby_cancel'); } catch (_) { /* ignore */ } }
-    if (party) { try { await refreshParty(); } catch (_) { /* ignore */ } }
-    lobbyNotice = msg;
-    menuScreen();
-  };
-  current = () => { if (lobbySearch === s) stopLobbySearch(!s.done && !member); };
-
-  s.tick = setInterval(() => {
-    const sec = Math.floor((Date.now() - s.t0) / 1000);
-    root.querySelector('.elapsed').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-    if (s.sAt && Date.now() - s.sAt >= 5000) root.querySelector(member ? '.q-wait' : '.bot-pick')?.classList.remove('hidden');
-  }, 250);
-
-  // party changes: members follow the leader into the game (or back to the menu if the search stops)
-  if (party) {
-    s.off = onParty((p) => {
-      if (lobbySearch !== s) return;
-      if (p && p.state === 'game' && p.match_id) { s.done = true; return partyAutoJoin(p); }
-      if (!inParty()) return back('YOUR PARTY BROKE UP');
-      if (member && p.state === 'lobby') return back('THE SEARCH STOPPED', false);
-    });
-  }
-
-  root.querySelector('.cancel').onclick = async () => {
-    if (member) {
-      s.done = true;
-      stopLobbySearch(false);
-      await partyCall('party_ready', { r: false });   // the leader's search stops too
-      lobbyNotice = 'YOU\'RE NOT READY ANYMORE';
-      return menuScreen();
-    }
-    back();
-  };
-  if (member) return;
-
-  const found = (data) => { s.done = true; stopLobbySearch(false); return data.team ? joinTeam(data.mid) : joinMatch(data.mid); };
-  async function step() {
-    if (lobbySearch !== s || s.busy || s.picking) return;
-    s.busy = true;
-    try {
-      const { data, error } = await sb.rpc('lobby_find', { qmode: mode });
-      if (lobbySearch !== s || s.picking) return;
-      if (error) return back(/lobby_find|function/i.test(error.message) && /exist|function/i.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON THE NEW LOBBY' : error.message.toUpperCase());
-      if (data && data.mid) return found(data);
-      if (data && data.wait) return back('SOMEONE IN YOUR PARTY ISN\'T READY');
-      if (!s.sAt) s.sAt = Date.now();
-    } finally { s.busy = false; }
-  }
-  root.querySelectorAll('.bot-lv').forEach((b) => b.addEventListener('click', async () => {
-    if (lobbySearch !== s || s.picking) return;
-    const lv = b.dataset.lv;
-    s.picking = true;
-    root.querySelectorAll('.bot-lv').forEach((x) => { x.disabled = true; });
-    errEl.textContent = '';
-    const fail = (msg) => {
-      s.picking = false;
-      root.querySelectorAll('.bot-lv').forEach((x) => { x.disabled = !party && x.dataset.lv === 'insane' && mode !== 'full'; });
-      errEl.textContent = msg;
-    };
-    const { data, error } = await sb.rpc('lobby_bots', { qmode: mode, lvl: lv });
-    if (lobbySearch !== s) return;
-    if (error) return fail(/lobby_bots|lvl|function/i.test(error.message) ? 'RE-RUN supabase/schema.sql TO PICK THE BOTS' : error.message.toUpperCase());
-    if (data && data.mid) return found(data);
-    if (data && data.wait) return back('SOMEONE IN YOUR PARTY ISN\'T READY');
-    if (data && data.solo) {
-      s.done = true;
-      stopLobbySearch(false);
-      if (lv === 'easy') return playAI('easy', null, mode);
-      const { data: gid, error: e3 } = await sb.rpc('start_ai_game', { level: lv, mode });
-      if (e3) { lobbyNotice = e3.message.toUpperCase(); return menuScreen(); }   // (solo: no auto-search loop)
-      return playAI(lv, gid, mode);
-    }
-    fail('TRY AGAIN');
-  }));
-  s.timer = setInterval(step, 1500);
-  step();
-}
-
-// Party teammates: when the leader's search finds a game, everyone in the lobby joins it
-let joiningTeam = false;
-function partyAutoJoin(p) {
-  if (!p || p.state !== 'game' || !p.match_id || leftMids.has(p.match_id) || joiningTeam) return;
-  if (inOnlineMatch || app.querySelector('.game-root')) return;
-  stopLobbySearch(false);
-  joinTeam(p.match_id);
-}
-
+// ------------------------------------------------------------------ menu
 async function menuScreen() {
   if (configured && profile) {
     // Settle any game someone walked out of (counts as a loss for them), then refresh rank
@@ -589,394 +407,65 @@ async function menuScreen() {
     if (data) profile = data;
   }
   if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
-  if (configured) lobbyMedal = await medalLookup();
-  lobbyFaces.set(profile.id, profile);
+  const tier = rankTier(profile.rank);
   setScreen(`
-    <div class="screen menu lobby ${menuFxOn() ? 'fx' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
-      <div class="topline lobby-top">
-        <h1 class="game-title lobby-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
-        ${configured ? (doubleWeekend()
-          ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT</span></div>'
-          : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRI 4 PM - SUN MIDNIGHT</div>')
-          : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
-        <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop.">${lobbyGold(profile.gold)}</span>
-        <span class="lobby-tools"></span>
+    <div class="screen menu ${menuFxOn() ? 'fx' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
+      <div class="topline">
         ${configured ? `<div class="online-wrap">
-          <button type="button" class="online-btn burger" aria-expanded="false" title="Players online: invite them to your party, VS them or watch"><span class="burger-ic" aria-hidden="true"><i></i><i></i><i></i></span><i class="online-dot"></i><span class="online-n">1</span></button>
+          <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
           <div class="online-list hidden" role="dialog" aria-label="Players online"></div>
         </div>` : ''}
+        ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <nav class="lobby-side" aria-label="Menu">
-        <button class="side-btn t-shop" data-go="shop" title="Shop"><i class="coin"></i><span>SHOP</span></button>
-        <button class="side-btn t-inv" data-go="inventory" title="Inventory">${pxIcon('inv')}<span>INVENTORY</span></button>
-        ${configured ? `<button class="side-btn t-lb" data-go="leaderboard" title="Leaderboard + players of the day">${pxIcon('trophy')}<span>LEADERBOARD</span></button>` : ''}
-        <button class="side-btn t-quest" data-go="quests" title="Quests">${pxIcon('flag')}<span>QUESTS</span></button>
-        <button class="side-btn t-badge" data-go="badges" title="Badges">${pxIcon('star')}<span>BADGES</span></button>
-        <button class="side-btn t-upd" data-go="updates" title="Updates">${pxIcon('upd')}<span>UPDATES</span>${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
-        <button class="side-btn t-vote" data-go="vote" title="Voting">${pxIcon('vote')}<span>VOTING</span></button>
-        <button class="side-btn" data-go="suggest" title="Suggestions">${pxIcon('idea')}<span>IDEAS</span></button>
-        <button class="side-btn" data-go="settings" title="Settings">${pxIcon('set')}<span>SETTINGS</span></button>
-        ${configured ? `<button class="side-btn t-pass" data-go="pass" title="Christmas pass">${pxIcon('star')}<span>XMAS PASS</span></button>` : ''}
-        ${isAdmin() ? `<button class="side-btn alt" data-go="admin" title="Admin">${pxIcon('shield')}<span>ADMIN</span></button>` : ''}
-        ${configured ? '<button class="side-btn ghost logout-btn" data-go="logout" title="Log out"><span class="lo-x">⏻</span><span>LOG OUT</span></button>' : ''}
-      </nav>
-      <div class="lobby-tags"></div>
-      <div class="lobby-bottom">
-        <p class="lobby-status" aria-live="polite">&nbsp;</p>
-        <button type="button" class="btn leave-party hidden" title="Leave your party and play on your own">🚪 LEAVE PARTY</button>
-        <button class="btn big play-btn" data-go="play">${pxIcon('ball')}<span class="play-txt">PLAY</span></button>
-        <div class="lobby-modes" role="group" aria-label="Game modes">
-          ${['ot', 'chaos'].map((m) => `<button class="mode-sq m-${m}" data-mode="${m}" aria-pressed="false" title="${MODE_INFO[m]}">${pxIcon(m === 'ot' ? 'clock' : 'bolt')}<span>${MODE_NAMES[m]}</span></button>`).join('')}
-          <button class="mode-sq m-dyn dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">${pxIcon('trophy')}<span>DYNASTY</span></button>
-          ${bmActive() ? `<button class="mode-sq m-bm" data-go="blockmine" title="Mine ores for gems, trade for skins and armor"><b class="bm-ic">⛏</b><span>BLOCK MINE</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
+      <h1 class="game-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
+      <div class="menu-panel">
+        <div class="player-card">
+          <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
+          <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
+          <div class="tier-label">${tier.name}${tier.next ? ` · NEXT COLOR AT RANK ${tier.next.min}` : ' · TOP TIER'}</div>
+          <div class="rank-wrap"><span class="pc-rank-label">RANK</span><div class="rank-num ${tier.cls}" title="Your rank">${formatRank(profile.rank)}</div></div>
         </div>
+        ${configured ? (doubleWeekend()
+          ? '<div class="boost-banner" title="Friday 4 PM to Sunday midnight">2X RANK WEEKEND! <span>DOUBLE RANK + DOUBLE GOLD · ENDS SUNDAY MIDNIGHT</span></div>'
+          : '<div class="boost-next dim tiny">2X RANK WEEKENDS: FRIDAY 4 PM TO SUNDAY MIDNIGHT</div>') : ''}
+        <nav class="menu-buttons" aria-label="Main menu">
+          <button class="btn big play-btn" data-go="play">${pxIcon('ball')}PLAY</button>
+          <div class="play-row">
+            <button class="btn alt ot-btn" data-go="showdown" title="Overtime only: both teams get the ball, then next score wins">${pxIcon('clock')}OT SHOWDOWN</button>
+            <button class="btn alt chaos-btn" data-go="chaos" title="A normal game with a giant wheel of 50+ wild weathers">${pxIcon('bolt')}WEATHER CHAOS</button>
+            <button class="btn alt dynasty-btn" data-go="dynasty" title="Run your own franchise through seasons vs computer teams">${pxIcon('trophy')}DYNASTY</button>
+            ${configured ? `<button class="btn alt challenge-btn" data-go="challenge">${pxIcon('swords')}CHALLENGE A FRIEND</button>` : ''}
+          </div>
+          ${bmActive() ? `<button class="btn bm-event-btn" data-go="blockmine" title="Mine ores for gems, trade for skins and armor">⛏ BLOCK MINE EVENT<span>MINE GEMS · NEW SKINS · UNTIL JAN 31</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
+          <div class="menu-grid">
+            <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
+            <button class="btn small menu-tile t-inv" data-go="inventory">${pxIcon('inv')}INVENTORY</button>
+            <button class="btn small menu-tile t-upd" data-go="updates">${pxIcon('upd')}UPDATES${hasNewUpdates() ? '<i class="new-dot" title="New updates"></i>' : ''}</button>
+            <button class="btn small menu-tile" data-go="settings">${pxIcon('set')}SETTINGS</button>
+            <button class="btn small menu-tile" data-go="suggest">${pxIcon('idea')}SUGGESTIONS</button>
+            <button class="btn small menu-tile t-vote" data-go="vote">${pxIcon('vote')}VOTING</button>
+            <button class="btn small menu-tile t-badge" data-go="badges">${pxIcon('star')}BADGES</button>
+            <button class="btn small menu-tile t-quest" data-go="quests">${pxIcon('flag')}QUESTS</button>
+            ${isAdmin() ? `<button class="btn small menu-tile alt" data-go="admin">${pxIcon('shield')}ADMIN</button>` : ''}
+          </div>
+          ${configured ? '<button class="btn small ghost logout-btn" data-go="logout">LOG OUT</button>' : ''}
+        </nav>
       </div>
       ${configured ? passPanelHtml(profile) : ''}
-      ${configured ? '<div class="lobby-chatbox"><div class="chat-tabs hidden" role="tablist"><button class="ctab on" data-tab="global" role="tab">GLOBAL</button><button class="ctab" data-tab="party" role="tab">PARTY</button></div></div>' : ''}
+      ${configured ? '<section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>' : ''}
+      ${configured ? '<section class="leaderboard potp"><h3>★ PLAYERS OF THE DAY · WEEK · MONTH</h3><div class="potp-grid"><p class="dim small">LOADING...</p></div></section>' : ''}
     </div>`, 'black');
-  const menu = app.querySelector('.menu');
-  const look0 = lookOf(profile, myMedal);
-  const stopStadium = mountStadium(menu, look0.color, look0.helmet, { noTeam: true, ground: true, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
-  const tools = menu.querySelector('.lobby-tools');
-  tools.appendChild(songChip());
-  tools.appendChild(soundButton('btn small ghost fs-menu'));
-  tools.appendChild(fullscreenButton('btn small ghost fs-menu'));
-  const tagsEl = menu.querySelector('.lobby-tags');
-  const statusEl = menu.querySelector('.lobby-status');
-  const playBtn = menu.querySelector('.play-btn');
-  let flash = '', flashT = null;
-  const say = (msg) => { flash = msg; clearTimeout(flashT); flashT = setTimeout(() => { flash = ''; refresh(); }, 4000); refresh(); };
-
-  // ---- who stands where: [left, you, right]
-  const people = () => {
-    const p = partyNow();
-    const mine = p && p.members ? p.members.find((m) => m.id === profile.id) : null;
-    const others = p && p.members ? p.members.filter((m) => m.id !== profile.id) : [];
-    return [others[0] || null, mine || { id: profile.id, slot: 1, ready: false }, others[1] || null];
+  // The sideline wears your look, including leaderboard skins (re-drawn if your spot changed)
+  let stopStadium = () => {}, shownMedal = -1;
+  const mountMine = () => {
+    if (shownMedal === myMedal) return;
+    shownMedal = myMedal;
+    stopStadium();
+    const look = lookOf(profile, myMedal);
+    stopStadium = mountStadium(app.querySelector('.menu'), look.color, look.helmet, { cape: capeOf(profile), crown: look.crown, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
   };
-  const slotLook = (m) => {
-    if (!m) return null;
-    const pr = lobbyFaces.get(m.id);
-    if (!pr) return null;
-    const p = partyNow();
-    const party = inParty();
-    return { ...lobbyLook(pr, lobbyMedal(m.id)), leader: party && p.leader === m.id, ready: party ? !!m.ready : !!lobbySearch };
-  };
-  let spots = [], tagsHtml = '';
-  const bottomEl = menu.querySelector('.lobby-bottom');
-  // (the camera: the whole stadium in view, players sized so the stands start just over their heads; see lobby-art.js)
-  const chars = mountLobbyChars(menu, () => people().map(slotLook), (s) => { spots = s; renderTags(); }, () => bottomEl.getBoundingClientRect().top - 14);
-
-  // ---- name tags over heads (rank, then name), ✔ READY, and the + spots
-  function renderTags() {
-    if (!spots.length) return;
-    const ppl = people(), party = inParty(), p = partyNow();
-    const full = p && p.members && p.members.length >= PARTY_MAX;
-    const html = ppl.map((m, i) => {
-      const q = spots[i];
-      if (!m) {
-        if (!configured || full) return '';
-        return `<button type="button" class="lplus" data-i="${i}" style="left:${q.x}px;top:${q.feet - 15 * q.s}px;--s:${q.s}" title="Invite a player to your party"><b>+</b><span>INVITE</span></button>`;
-      }
-      const pr = lobbyFaces.get(m.id) || { display_name: '...', rank: 1 };
-      const t = rankTier(pr.rank);
-      const leader = party && p.leader === m.id;
-      const ready = party ? m.ready : !!lobbySearch;
-      const lift = (leader ? 48 : 34) * q.s;
-      return `<button type="button" class="ltag ${m.id === profile.id ? 'lt-me' : ''} ${i === 1 ? 'mid' : ''}" data-id="${esc(m.id)}" style="left:${q.x}px;top:${q.feet - lift}px" ${party ? '' : 'tabindex="-1"'}>
-        ${ready ? '<span class="lt-ready">✔ READY</span>' : ''}
-        <span class="rank-num ${t.cls} lt-rank" title="Rank">${formatRank(pr.rank)}</span>
-        <span class="lt-name">${esc(pr.display_name || pr.username || 'PLAYER')}${leader ? ' <i class="lt-lead" title="Party leader">♛</i>' : ''}</span>
-      </button>`;
-    }).join('');
-    if (html !== tagsHtml) { tagsHtml = html; tagsEl.innerHTML = html; }   // only when something changed (keeps clicks working)
-  }
-
-  // ---- the PLAY button, mode squares and the status line
-  function refresh() {
-    if (!playBtn.isConnected) return;
-    const p = partyNow(), party = inParty(), lead = !party || p.leader === profile.id;
-    const me = party ? p.members.find((m) => m.id === profile.id) : null;
-    const mode = party ? p.mode : 'full';
-    // in a party the square of the leader's mode lights up (green PLAY = full game)
-    menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => {
-      const on = party && b.dataset.mode === mode;
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    });
-    const txt = playBtn.querySelector('.play-txt');
-    let status = '';
-    if (party && lead && me && me.ready) {
-      const n = p.members.filter((m) => m.ready).length;
-      txt.textContent = mode === 'full' ? 'NOT READY' : 'PLAY';
-      playBtn.classList.toggle('searching', mode === 'full');
-      status = `READY FOR ${MODE_NAMES[mode]}! ${n}/${p.members.length} READY · THE SEARCH STARTS WHEN EVERYONE IS READY`;
-    } else if (party && !lead) {
-      txt.textContent = me && me.ready ? 'NOT READY' : `READY UP · ${MODE_NAMES[mode]}`;
-      playBtn.classList.toggle('searching', !!(me && me.ready));
-      const leadName = (lobbyFaces.get(p.leader) || {}).display_name || 'THE LEADER';
-      status = me && me.ready ? `READY! WAITING FOR THE OTHERS · ${MODE_NAMES[mode]}` : `${String(leadName).toUpperCase()} PICKED ${MODE_NAMES[mode]} · READY UP TO PLAY`;
-    } else {
-      txt.textContent = 'PLAY';
-      playBtn.classList.remove('searching');
-      if (party) {
-        const n = p.members.filter((m) => m.ready).length;
-        status = `PARTY OF ${p.members.length} · ${n}/${p.members.length} READY · YOU'RE THE LEADER: PLAY (FULL GAME) OR A MODE BELOW READIES YOU UP`;
-      } else status = configured ? 'PLAY = FULL GAME · OR PICK A MODE BELOW · PRESS + OR ☰ TO MAKE A PARTY (UP TO 3)' : 'OFFLINE: PLAY THE COMPUTER';
-    }
-    statusEl.textContent = flash || status;
-    statusEl.classList.toggle('err', !!flash);
-    renderTags();
-  }
-
-  // ---- PLAY: solo = the black search screen. In a party PLAY / READY UP toggles your ready; once everyone
-  // (the leader too) is ready, the whole party goes to the search screen (see onParty below).
-  // Start a mode right away: solo = the search screen; party leader = switch the party to it and ready up;
-  // party member = READY UP for whatever the leader picked. Offline = play the computer.
-  let starting = false;
-  async function startMode(m) {
-    if (starting) return;
-    if (!configured) return aiPickScreen(m);
-    const p = partyNow(), party = inParty();
-    if (!party) { soloMode = m; return searchScreen(m); }
-    const me = p.members.find((x) => x.id === profile.id);
-    starting = true;
-    try {
-      if (p.leader !== profile.id) {
-        if (m !== 'full' && m !== p.mode) return say('ONLY THE PARTY LEADER PICKS THE GAME MODE');
-        const e = await partyCall('party_ready', { r: !(me && me.ready) });
-        if (e) say(e);
-        return;
-      }
-      if (p.mode !== m) {
-        const e = await partyCall('party_set_mode', { m });   // (this un-readies everyone)
-        if (e) return say(e);
-        const e2 = await partyCall('party_ready', { r: true });
-        if (e2) say(e2);
-        return;
-      }
-      const e = await partyCall('party_ready', { r: !(me && me.ready) });
-      if (e) say(e);
-    } finally { starting = false; }
-  }
-  playBtn.onclick = () => {
-    const p = partyNow();
-    // a member's big button readies up for the leader's mode
-    if (inParty() && p.leader !== profile.id) return startMode(p.mode);
-    return startMode('full');
-  };
-  // everyone ready: the leader starts the search; members follow when the party is searching
-  function maybeSearch(p) {
-    if (!inParty() || !app.contains(menu) || joiningTeam || inOnlineMatch) return;
-    if (p.leader === profile.id) {
-      if (p.state === 'lobby' && p.members.every((m) => m.ready)) searchScreen(p.mode);
-    } else if (p.state === 'queue' && (p.members.find((m) => m.id === profile.id) || {}).ready) searchScreen(p.mode, { member: true });
-  }
-
-  // ---- mode squares: OT SHOWDOWN / WEATHER CHAOS start right away; DYNASTY / BLOCK MINE are solo only
-  menu.querySelectorAll('.mode-sq[data-mode]').forEach((b) => b.addEventListener('click', () => startMode(b.dataset.mode)));
-  const soloOnly = (what, go) => {
-    if (!inParty()) { stopLobbySearch(); return go(); }
-    lobbyConfirm(`${what} IS SOLO ONLY`, 'LEAVE YOUR PARTY FIRST TO PLAY IT.', 'LEAVE PARTY + PLAY', async () => {
-      stopLobbySearch();
-      const e = await partyCall('party_leave');
-      if (e) return say(e);
-      go();
-    });
-  };
-
-  menu.querySelector('[data-go=dynasty]').onclick = () => soloOnly('DYNASTY', openDynasty);
-  const bmBtn = menu.querySelector('[data-go=blockmine]');
-  if (bmBtn) bmBtn.onclick = () => soloOnly('BLOCK MINE', blockMineScreen);
-
-  // ---- click a player in your party: kick / make leader / leave
-  tagsEl.addEventListener('click', (e) => {
-    const plus = e.target.closest('.lplus');
-    if (plus) { e.stopPropagation(); openList(true); return; }
-    const tag = e.target.closest('.ltag');
-    if (!tag || !inParty()) return;
-    e.stopPropagation();
-    memberMenu(tag, tag.dataset.id);
-  });
-  function memberMenu(anchor, id) {
-    document.querySelector('.lmenu')?.remove();
-    const p = partyNow(), lead = p.leader === profile.id, mine = id === profile.id;
-    const pr = lobbyFaces.get(id) || {};
-    const box = document.createElement('div');
-    box.className = 'lmenu';
-    box.innerHTML = `<b>${esc(pr.display_name || pr.username || 'PLAYER')}</b>
-      ${mine ? '<button class="btn small alt" data-a="leave">LEAVE PARTY</button>' : ''}
-      ${!mine && lead ? '<button class="btn small" data-a="promote">MAKE LEADER ♛</button><button class="btn small alt" data-a="kick">KICK</button>' : ''}
-      ${!mine && !lead ? '<p class="dim tiny">ONLY THE LEADER CAN KICK</p>' : ''}
-      <button class="btn small ghost" data-a="x">CLOSE</button>`;
-    const r = anchor.getBoundingClientRect();
-    box.style.left = `${r.left + r.width / 2}px`; box.style.top = `${r.top - 8}px`;
-    document.body.appendChild(box);
-    box.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      const a = ev.target.closest('[data-a]')?.dataset.a;
-      if (!a) return;
-      box.remove();
-      if (a === 'x') return;
-      stopLobbySearch();
-      const err = a === 'leave' ? await partyCall('party_leave') : await partyCall(a === 'kick' ? 'party_kick' : 'party_promote', { uid: id });
-      if (err) say(err);
-    });
-  }
-  const closeMenus = () => document.querySelector('.lmenu')?.remove();
-  document.addEventListener('click', closeMenus);
-
-  // ---- ☰ who's online: INVITE (party) / VS / WATCH
-  const wrap = menu.querySelector('.online-wrap');
-  let listOpen = false, inviting = false;
-  const listBox = wrap ? wrap.querySelector('.online-list') : null;
-  const renderList = (list) => {
-    if (!wrap) return;
-    const ghost = isHidden();
-    wrap.classList.toggle('ghosted', ghost);
-    wrap.querySelector('.online-n').textContent = String(Math.max(1, list.length + (ghost ? 1 : 0)));
-    if (!listOpen) return;
-    const p = partyNow(), mates = new Set(p && p.members ? p.members.map((m) => m.id) : []);
-    const full = mates.size >= PARTY_MAX;
-    listBox.innerHTML = `<div class="online-head">${inviting ? 'INVITE TO YOUR PARTY' : 'PLAYERS ONLINE'} · ${Math.max(1, list.length)}</div>
-      <button type="button" class="btn small ${ghost ? '' : 'ghost'} appear-off" title="Hide from this list. Nobody can send you party invites or VS requests. You can still invite and VS others.">👻 APPEAR OFFLINE: ${ghost ? 'ON' : 'OFF'}</button>
-      ${ghost ? '<p class="dim tiny">YOU\'RE HIDDEN. NO INVITES OR VS REQUESTS CAN REACH YOU.</p>' : ''}
-      ${list.length ? list.map((o) => {
-        const me = o.id === profile.id, busy = o.status === 'game', mate = mates.has(o.id);
-        const watch = busy && !me && canWatch(o);
-        const gm = busy ? MODE_NAMES[statusMode(o)] : '';
-        return `<div class="op lop ${me ? 'me' : ''}" data-u="${esc(o.username)}" data-id="${esc(o.id)}">
-          <i class="online-dot ${busy ? 'busy' : ''}"></i>
-          <span class="op-name">${esc(o.username)}${potpTags(o.id)}${busy ? `<span class="op-mode m-${statusMode(o)}">IN GAME${gm ? ' · ' + gm : ''}</span>` : ''}</span>
-          ${me ? '<span class="op-tag">YOU</span>' : mate ? '<span class="op-tag in-party">IN PARTY</span>'
-            : busy ? (watch ? '<button class="btn small ghost op-act" data-a="watch">👁 WATCH</button>' : '')
-            : `${full ? '' : '<button class="btn small op-act" data-a="invite">+ INVITE</button>'}<button class="btn small alt op-act" data-a="vs">⚔ VS</button>`}
-        </div>`;
-      }).join('') : '<p class="dim small">CONNECTING...</p>'}
-      <p class="dim tiny">+ INVITE = SAME TEAM (UP TO 3). ⚔ VS = A RANKED GAME AGAINST THEM${inParty() ? ' (YOUR PARTY VS THEIRS)' : ''}.</p>`;
-  };
-  function openList(invite = false) {
-    if (!wrap) return;
-    listOpen = true; inviting = invite;
-    listBox.classList.remove('hidden');
-    wrap.querySelector('.online-btn').setAttribute('aria-expanded', 'true');
-    renderList(onlinePlayers());
-  }
-  const closeList = () => {
-    if (!wrap || !listOpen) return;
-    listOpen = false;
-    listBox.classList.add('hidden');
-    wrap.querySelector('.online-btn').setAttribute('aria-expanded', 'false');
-  };
-  let offOnline = () => {};
-  if (wrap) {
-    wrap.querySelector('.online-btn').onclick = (e) => { e.stopPropagation(); if (listOpen) closeList(); else openList(false); };
-    listBox.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const ao = e.target.closest('.appear-off');
-      if (ao) {
-        ao.disabled = true;
-        const err = await setAppearOffline(!isHidden());
-        if (err) { ao.disabled = false; say(err); return; }
-        say(isHidden() ? 'YOU APPEAR OFFLINE · NO INVITES OR VS REQUESTS' : 'YOU\'RE ONLINE AGAIN');
-        renderList(onlinePlayers());
-        return;
-      }
-      const btn = e.target.closest('.op-act');
-      if (!btn) return;
-      const row = btn.closest('.op');
-      if (btn.dataset.a === 'watch') { stopLobbySearch(); return watchPlayer(row.dataset.id); }
-      if (btn.dataset.a === 'vs') {
-        if (inParty() && partyNow().leader !== profile.id) return say('ONLY YOUR PARTY LEADER CAN VS');
-        stopLobbySearch();
-        return challengeScreen(row.dataset.u, true);
-      }
-      btn.disabled = true;
-      const err = await partyCall('party_invite', { target: row.dataset.id });
-      if (err) { btn.disabled = false; say(err); return; }
-      btn.textContent = 'INVITED ✔';
-      say(`INVITE SENT TO ${String(row.dataset.u).toUpperCase()} · THEY HAVE ${INVITE_SECONDS} SECONDS TO JOIN`);
-    });
-    document.addEventListener('click', closeList);
-    offOnline = onOnlineChange(renderList);
-    const offHide = onHiddenChange(() => renderList(onlinePlayers()));
-    const off0 = offOnline; offOnline = () => { off0(); offHide(); };
-  }
-
-  // ---- chat: GLOBAL, plus a PARTY tab while you're in a party
-  let chat = null, pchat = null, pchatId = null, tab = 'global';
-  const chatBox = menu.querySelector('.lobby-chatbox');
-  const showTab = (t) => {
-    tab = t;
-    chatBox.querySelectorAll('.ctab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-    if (chat) chat.el.classList.toggle('hidden', t !== 'global');
-    if (pchat) pchat.el.classList.toggle('hidden', t !== 'party');
-  };
-  if (chatBox) {
-    chat = mountChat(chatBox, { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m) => onChatNotice(m, chat) });
-    chat.el = chatBox.lastElementChild;
-    chatBox.querySelectorAll('.ctab').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
-  }
-  function syncPartyChat(p) {
-    if (!chatBox) return;
-    const id = p && p.members && p.members.length > 1 ? p.id : null;
-    if (id === pchatId) return;
-    if (pchat) { pchat.destroy(); pchat = null; }
-    pchatId = id;
-    chatBox.querySelector('.chat-tabs').classList.toggle('hidden', !id);
-    if (id) {
-      pchat = mountChat(chatBox, { sb, channel: `party-${id}`, title: 'PARTY CHAT', me: () => profile, onNotice: (m) => onChatNotice(m, pchat) });
-      pchat.el = chatBox.lastElementChild;
-    }
-    showTab(id ? tab : 'global');
-  }
-
-  // ---- party changes: faces, tags, chat tab, auto-join
-  let lastIds = '';
-  async function loadFaces(p) {
-    const ids = p && p.members ? p.members.map((m) => m.id) : [profile.id];
-    const key = ids.join();
-    if (key === lastIds) return;
-    lastIds = key;
-    const need = ids.filter((id) => id !== profile.id);
-    if (need.length) {
-      const { data } = await sb.from('profiles').select('*').in('id', need);
-      (data || []).forEach((pr) => lobbyFaces.set(pr.id, pr));
-    }
-    refresh();
-  }
-  // the big LEAVE PARTY button over PLAY (only while you're in a party)
-  const leaveBtn = menu.querySelector('.leave-party');
-  const syncLeave = () => {
-    const hide = !inParty();
-    if (leaveBtn.classList.contains('hidden') === hide) return;
-    leaveBtn.classList.toggle('hidden', hide);
-    chars.relayout();   // PLAY moved up or down: the players stand just above it
-  };
-  leaveBtn.onclick = async () => {
-    leaveBtn.disabled = true;
-    stopLobbySearch();
-    const err = await partyCall('party_leave');
-    leaveBtn.disabled = false;
-    if (err) say(err); else { say('YOU LEFT THE PARTY'); syncLeave(); }
-  };
-  syncLeave();
-  const offParty = onParty((p) => {
-    syncLeave();
-    if (!app.contains(menu)) return;
-    if (configured) loadFaces(p);
-    syncPartyChat(p);
-    refresh();
-    partyAutoJoin(p);
-    if (configured && p) maybeSearch(p);
-  });
-  if (lobbyNotice) { say(lobbyNotice); lobbyNotice = ''; }
-  // ranks and looks of the party, now and then
-  const faceTimer = setInterval(() => { lastIds = ''; loadFaces(partyNow()); }, 30000);
-  const tick = setInterval(refresh, 1000);
-  if (configured) refreshParty();
-
-  // ---- side buttons
-  const stopPass = mountPassPanel(menu, configured ? {
+  mountMine();
+  const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {
     load: async () => {
       const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('yr', presentsYear());
       return error ? null : data || [];
@@ -990,57 +479,55 @@ async function menuScreen() {
       if (r.total != null) {
         profile = { ...profile, gold: r.total };
         const g = app.querySelector('.menu .pc-gold');
-        if (g) g.innerHTML = lobbyGold(r.total);
+        if (g) g.innerHTML = `<i class="coin"></i>${Math.max(0, Math.floor(Number(r.total) || 0)).toLocaleString()}<span class="gold-label">GOLD</span>`;
       }
       if (r.prize === 'santa' || r.prize === 'ball_xmas') toast(`<div><b>${ITEM_INFO[r.prize].name}!</b><br>IT'S IN YOUR INVENTORY.</div>`);
     },
   } : null);
-  const leave = (fn) => () => { stopLobbySearch(); fn(); };
-  menu.querySelector('[data-go=settings]').onclick = leave(settingsScreen);
-  menu.querySelector('[data-go=shop]').onclick = leave(shopScreen);
-  menu.querySelector('[data-go=inventory]').onclick = leave(inventoryScreen);
-  const upBtn = menu.querySelector('[data-go=updates]');
-  const openUpdates = (onClose) => { showUpdates(onClose); upBtn.querySelector('.new-dot')?.remove(); };
-  upBtn.onclick = () => openUpdates();
-  menu.querySelector('[data-go=suggest]').onclick = leave(suggestScreen);
-  menu.querySelector('[data-go=vote]').onclick = leave(votingScreen);
-  menu.querySelector('[data-go=badges]').onclick = leave(badgesScreen);
-  menu.querySelector('[data-go=quests]').onclick = leave(questsScreen);
-  const lbBtn = menu.querySelector('[data-go=leaderboard]');
-  if (lbBtn) lbBtn.onclick = leave(leaderboardScreen);
-  const passBtn = menu.querySelector('[data-go=pass]');
-  if (passBtn) passBtn.onclick = () => menu.classList.toggle('show-pass');
-  const admin = menu.querySelector('[data-go=admin]');
-  if (admin) admin.onclick = leave(() => go('/admin'));
-  const lo = menu.querySelector('[data-go=logout]');
-  if (lo) lo.onclick = async () => { stopLobbySearch(); if (inParty()) await partyCall('party_leave'); logOut(); };
-
-  current = () => {
-    stopLobbySearch();
-    stopStadium(); chars.stop(); stopPass(); offOnline(); offParty();
-    clearInterval(faceTimer); clearInterval(tick); clearTimeout(flashT);
-    document.removeEventListener('click', closeList); document.removeEventListener('click', closeMenus);
-    closeMenus();
-    if (chat) chat.destroy();
-    if (pchat) pchat.destroy();
-  };
-  refresh();
-
+  let chat = null;
+  if (configured) {
+    chat = mountChat(app.querySelector('.menu'), {
+      sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile,
+      onNotice: (m) => onChatNotice(m, chat),
+    });
+  }
+  app.querySelector('.menu .topline').appendChild(songChip());
+  app.querySelector('.menu .topline').appendChild(soundButton('btn small ghost fs-menu'));
+  app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
+  const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
+  current = () => { stopStadium(); stopPass(); stopOnline(); if (chat) chat.destroy(); };
   if (configured) {
     // Christmas pass: pop up what the last wins unlocked; red dot on INVENTORY when there's something to do there
     announceRewards(profile);
     loadOwned().then((owned) => {
-      const inv = menu.querySelector('[data-go=inventory]');
+      const inv = app.querySelector('[data-go=inventory]');
       if (inv && inventoryAlert(profile, owned) && !inv.querySelector('.new-dot')) inv.insertAdjacentHTML('beforeend', '<i class="new-dot" title="Something new to equip or upgrade"></i>');
     });
-    claimWinBadges().then(syncBadgeRewards);
-    // a dot on QUESTS when there's something to claim or a crate to open
-    sb.rpc('my_quests').then(({ data }) => {
-      const b = menu.querySelector('[data-go=quests]');
-      if (b && data && questsReady(data)) b.insertAdjacentHTML('beforeend', '<i class="new-dot" title="Rewards ready"></i>');
-    }, () => {});
-    loadPotp();
   }
+  const chBtn = app.querySelector('[data-go=challenge]');
+  if (chBtn) chBtn.onclick = () => challengeScreen();
+  app.querySelector('[data-go=play]').onclick = () => (configured ? queueScreen() : aiPickScreen());
+  app.querySelector('[data-go=showdown]').onclick = () => (configured ? queueScreen('ot') : aiPickScreen('ot'));
+  app.querySelector('[data-go=chaos]').onclick = () => (configured ? queueScreen('chaos') : aiPickScreen('chaos'));
+  app.querySelector('[data-go=dynasty]').onclick = openDynasty;
+  app.querySelector('[data-go=settings]').onclick = settingsScreen;
+  app.querySelector('[data-go=shop]').onclick = shopScreen;
+  app.querySelector('[data-go=inventory]').onclick = inventoryScreen;
+  const upBtn = app.querySelector('[data-go=updates]');
+  const openUpdates = (onClose) => { showUpdates(onClose); upBtn.querySelector('.new-dot')?.remove(); };
+  upBtn.onclick = () => openUpdates();
+  app.querySelector('[data-go=suggest]').onclick = suggestScreen;
+  app.querySelector('[data-go=vote]').onclick = votingScreen;
+  app.querySelector('[data-go=badges]').onclick = badgesScreen;
+  app.querySelector('[data-go=quests]').onclick = questsScreen;
+  const bmBtn = app.querySelector('[data-go=blockmine]');
+  if (bmBtn) bmBtn.onclick = blockMineScreen;
+  if (configured) claimWinBadges().then(syncBadgeRewards);
+  // a dot on QUESTS when there's something to claim or a crate to open
+  if (configured) sb.rpc('my_quests').then(({ data }) => {
+    const b = app.querySelector('[data-go=quests]');
+    if (b && data && questsReady(data)) b.insertAdjacentHTML('beforeend', '<i class="new-dot" title="Rewards ready"></i>');
+  }, () => {});
   // New players get the tutorial first (it covers everything the popups would). Otherwise popups,
   // one after another: what's new (once per update), votes you haven't answered (each time you
   // open the game), messages from the admin, then why you were warned
@@ -1065,81 +552,12 @@ async function menuScreen() {
     const prev = current;
     current = () => { prev && prev(); sb.removeChannel(inbox); };
   }
-  if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.insertAdjacentHTML('beforeend', `<i class="flag-count">${data}</i>`); }, () => {});
-}
-
-// A small yes / cancel box over the lobby
-function lobbyConfirm(title, text, yesLabel, onYes) {
-  const pop = document.createElement('div');
-  pop.className = 'duel-pop';
-  pop.innerHTML = `<div class="duel-card" role="dialog" aria-modal="true"><h2 class="duel-title">${esc(title)}</h2>
-    <p class="duel-text">${esc(text)}</p>
-    <div class="row"><button class="btn yes">${esc(yesLabel)}</button><button class="btn ghost no">CANCEL</button></div></div>`;
-  document.body.appendChild(pop);
-  pop.querySelector('.yes').onclick = () => { pop.remove(); onYes(); };
-  pop.querySelector('.no').onclick = () => pop.remove();
-  pop.querySelector('.no').focus();
-}
-
-// LEADERBOARD (left side of the lobby): the global top 10 + players of the day / week / month
-function leaderboardScreen() {
-  setScreen(`
-    <div class="screen center lb-screen">
-      <div class="card lb-card">
-        <h2>${pxIcon('trophy')} LEADERBOARD</h2>
-        <section class="leaderboard"><h3>GLOBAL TOP 10</h3><ol class="lb-list"><li class="dim">LOADING...</li></ol></section>
-        <section class="leaderboard potp"><h3>★ PLAYERS OF THE DAY · WEEK · MONTH</h3><div class="potp-grid"><p class="dim small">LOADING...</p></div></section>
-        <div class="row"><button class="btn ghost back">BACK</button></div>
-      </div>
-    </div>`);
-  app.querySelector('.back').onclick = () => menuScreen();
-  loadPotp().then(() => { renderPotp(app.querySelector('.potp-grid')); renderLeaderboard(app.querySelector('.lb-list')); });
-}
-
-// ------------------------------------------------------------------ party games
-// Everyone in a party game: the host (team A's leader) runs it, everyone else sends their keys
-async function joinTeam(mid) {
-  if (joiningTeam) return;
-  joiningTeam = true;
-  try {
-    const { data: m, error } = await sb.from('team_matches').select('*').eq('id', mid).single();
-    if (error || !m) { leftMids.add(mid); alertScreen('COULD NOT JOIN THE PARTY GAME'); return; }
-    if (m.status !== 'active') { leftMids.add(mid); return; }
-    leftMids.add(mid);
-    stopLobbySearch(false);
-    const ids = [...m.a_ids, ...m.b_ids];
-    const { data: profs } = await sb.from('profiles').select('*').in('id', ids);
-    const byId = new Map((profs || []).map((p) => [p.id, p]));
-    byId.set(profile.id, byId.get(profile.id) || profile);
-    const medalOf = await medalLookup();
-    const look = (id) => (byId.get(id) ? teamOf(byId.get(id), medalOf(id)) : { id, name: 'PLAYER', color: 'red' });
-    const hostP = look(m.a_ids[0]);
-    const guestP = m.b_ids.length ? look(m.b_ids[0])
-      : { id: 'cpu', name: `${String(m.level || 'hard').toUpperCase()} BOTS`, color: cpuColorFor(hostP.color), emotes: ['spike', 'flex', 'griddy', 'reindeer'] };
-    // team names: the leader's name, + how many teammates
-    const tag = (t, n) => ({ ...t, name: n > 1 ? `${t.name} +${n - 1}` : t.name });
-    const gameMode = MODE_NAMES[m.mode] ? m.mode : 'full';
-    setScreen('<div class="game-root"></div>', 'black');
-    const root = app.querySelector('.game-root');
-    const h = startMatch(root, {
-      mode: 'team', sb, team: { mid, a: m.a_ids, b: m.b_ids, kind: m.kind, level: m.level || 'hard' },
-      me: teamOf(profile, medalOf(profile.id)), hostP: tag(hostP, m.a_ids.length), guestP: m.b_ids.length ? tag(guestP, m.b_ids.length) : guestP, gameMode,
-      onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: true })); reportQuestGame(r, false); },
-      chat: { sb, channel: mid, title: 'GAME CHAT', me: () => profile, onNotice: (x, c) => onChatNotice(x, c, false) },
-      onExit: () => { current = null; leftMatch(); menuScreen(); },
-    });
-    inOnlineMatch = true;
-    setMyStatus('game', { mode: gameMode, party: true, vs: [hostP.name, guestP.name] });
-    const leftMatch = () => { inOnlineMatch = false; setMyStatus('menu'); refreshParty(); };
-    current = () => { h.cleanup(); leftMatch(); };
-    window.__match = h;
-  } finally { joiningTeam = false; }
-}
-
-// A match id that could be a party game or a 1v1
-async function joinAny(mid) {
-  const { data } = await sb.from('team_matches').select('id').eq('id', mid).maybeSingle();
-  return data ? joinTeam(mid) : joinMatch(mid);
+  const admin = app.querySelector('[data-go=admin]');
+  if (admin) admin.onclick = () => go('/admin');
+  const lo = app.querySelector('[data-go=logout]');
+  if (lo) lo.onclick = logOut;
+  if (configured) loadPotp().then(() => { renderPotp(app.querySelector('.potp-grid')); renderLeaderboard(app.querySelector('.lb-list')).then(() => { if (app.querySelector('.menu .lb-list')) mountMine(); }); });
+  if (admin) sb.rpc('admin_new_flags').then(({ data }) => { if (data > 0 && admin.isConnected) admin.innerHTML = `ADMIN <i class="flag-count">${data}</i>`; }, () => {});
 }
 
 // ------------------------------------------------------------------ game modes
@@ -1182,6 +600,48 @@ function watchPlayer(id) {
   setScreen('<div class="game-root"></div>', 'black');
   const h = watchMatch(app.querySelector('.game-root'), { sb, match, admin: isAdmin(), me: profile, backLabel: 'BACK TO MENU', onExit: () => { current = null; menuScreen(); } });
   current = h.cleanup;
+}
+
+function mountOnlineList(wrap) {
+  if (!wrap) return () => {};
+  const btn = wrap.querySelector('.online-btn');
+  const n = wrap.querySelector('.online-n');
+  const box = wrap.querySelector('.online-list');
+  let open = false;
+  const render = (list) => {
+    const ghost = isHidden();
+    wrap.classList.toggle('ghosted', ghost);
+    n.textContent = String(Math.max(1, list.length + (ghost ? 1 : 0)));
+    if (open) box.innerHTML = `<div class="online-head">PLAYERS ONLINE · ${Math.max(1, list.length)}</div>
+      <button type="button" class="btn small ${ghost ? '' : 'ghost'} appear-off" title="Hide from this list. Nobody can send you VS requests. You can still VS others.">👻 APPEAR OFFLINE: ${ghost ? 'ON' : 'OFF'}</button>
+      ${ghost ? '<p class="dim tiny">YOU\'RE HIDDEN. NO VS REQUESTS CAN REACH YOU.</p>' : ''}
+      ${onlineRows(list)}<p class="dim tiny">CLICK A NAME TO CHALLENGE THEM, OR 👁 WATCH SOMEONE WHO'S IN A GAME</p>`;
+  };
+  const toggle = (v) => {
+    open = v;
+    box.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    render(onlinePlayers());
+  };
+  btn.onclick = (e) => { e.stopPropagation(); toggle(!open); };
+  box.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const ao = e.target.closest('.appear-off');
+    if (ao) {
+      ao.disabled = true;
+      const err = await setAppearOffline(!isHidden());
+      if (err) { ao.disabled = false; ao.textContent = err; return; }
+      render(onlinePlayers());
+      return;
+    }
+    const row = e.target.closest('.op');
+    if (row && !row.disabled) { if (row.classList.contains('can-watch')) watchPlayer(row.dataset.id); else challengeScreen(row.dataset.u); }
+  });
+  const outside = () => { if (open) toggle(false); };
+  document.addEventListener('click', outside);
+  const off = onOnlineChange(render);
+  const offHide = onHiddenChange(() => render(onlinePlayers()));
+  return () => { off(); offHide(); document.removeEventListener('click', outside); };
 }
 
 // ------------------------------------------------------------------ challenge a friend
@@ -1244,10 +704,10 @@ function challengeScreen(prefill = '', sendNow = false) {
   };
   const handle = async (c) => {
     if (!c || done || c.id !== cid) return;
-    if (c.status === 'accepted' && (c.match_id || c.team_mid)) {
+    if (c.status === 'accepted' && c.match_id) {
       done = true; stopWaiting();
       status.textContent = `${c.to_name.toUpperCase()} SAID YES! STARTING...`;
-      if (c.team_mid) await joinTeam(c.team_mid); else await joinMatch(c.match_id);
+      await joinMatch(c.match_id);
     } else if (c.status === 'declined') backToForm(`${c.to_name.toUpperCase()} SAID NO.`);
     else if (c.status === 'cancelled') backToForm('CHALLENGE CANCELLED.');
   };
@@ -1696,7 +1156,7 @@ function settingsScreen() {
         </div>
         ${configured ? `<div class="snd-set">
           <p class="small">ONLINE</p>
-          <label class="snd-row"><input type="checkbox" name="appear-off" ${isHidden() ? 'checked' : ''}> 👻 APPEAR OFFLINE (NO INVITES OR VS REQUESTS)</label>
+          <label class="snd-row"><input type="checkbox" name="appear-off" ${isHidden() ? 'checked' : ''}> 👻 APPEAR OFFLINE (NO VS REQUESTS)</label>
         </div>` : ''}
         <button class="btn small alt replay-tut">REPLAY THE TUTORIAL</button>
       </div>
@@ -3139,6 +2599,61 @@ async function adminSuggestions(list) {
 }
 
 // ------------------------------------------------------------------ queue + games
+function queueScreen(mode = 'full') {
+  const ot = mode === 'ot', chaos = mode === 'chaos';
+  const started = Date.now();
+  let stopped = false;
+  let poll = null, tick = null, declined = false;
+  setScreen(`
+    <div class="screen center black">
+      <div class="queue">
+        ${ot ? '<div class="ot-badge">OT SHOWDOWN</div>' : chaos ? '<div class="ot-badge chaos-badge">WEATHER CHAOS</div>' : ''}
+        <div class="dots">FINDING OPPONENT</div>
+        <div class="elapsed">0:00</div>
+        <p class="dim small">WAITING FOR ANOTHER PLAYER TO PRESS ${ot ? 'OT SHOWDOWN' : chaos ? 'WEATHER CHAOS' : 'PLAY'}</p>
+        <div class="ai-offer hidden">
+          <p class="small">NO ONE YET. DO YOU WANT TO PLAY THE COMPUTER?</p>
+          <div class="row"><button class="btn ai">YES</button><button class="btn ghost keep">KEEP WAITING</button></div>
+        </div>
+        <button class="btn ghost cancel">CANCEL</button>
+        <p class="err"></p>
+      </div>
+    </div>`, 'black');
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(poll); clearInterval(tick);
+    window.removeEventListener('beforeunload', leave);
+  };
+  const leave = () => { sb.rpc('leave_queue').then(() => {}, () => {}); };
+  window.addEventListener('beforeunload', leave);
+  current = () => { if (!stopped) { stop(); leave(); } };
+
+  tick = setInterval(() => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    const el = app.querySelector('.elapsed');
+    if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (s >= 5 && !declined) app.querySelector('.ai-offer')?.classList.remove('hidden');
+  }, 250);
+
+  const check = async () => {
+    if (stopped) return;
+    const { data, error } = await sb.rpc('find_match', { qmode: mode });
+    if (stopped) return;
+    if (error) {
+      app.querySelector('.err').textContent = /find_match|BAD MODE/.test(error.message) ? 'RE-RUN supabase/schema.sql TO TURN ON THIS GAME MODE.' : error.message.toUpperCase();
+      return;
+    }
+    if (data) { stop(); await joinMatch(data); }
+  };
+  check();
+  poll = setInterval(check, 1500);
+
+  app.querySelector('.cancel').onclick = () => { stop(); leave(); menuScreen(); };
+  app.querySelector('.ai').onclick = () => { stop(); leave(); aiPickScreen(mode); };
+  app.querySelector('.keep').onclick = () => { declined = true; app.querySelector('.ai-offer').classList.add('hidden'); };
+}
+
 async function joinMatch(matchId) {
   const { data: m, error } = await sb.from('matches').select('*').eq('id', matchId).single();
   if (error || !m) { alertScreen('COULD NOT JOIN THE MATCH'); return; }
@@ -3222,18 +2737,10 @@ function aiPickScreen(mode = 'full') {
 async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = false } = {}) {
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
-  const cpuColor = cpuColorFor(meTeam.color);
-  setScreen('<div class="game-root"></div>', 'black');
-  playAIGame(level, gid, mode, tutorial, meTeam, cpuColor);
-}
-
-// The computer's jersey: any color that doesn't look like yours
-function cpuColorFor(mine) {
+  const mine = meTeam.color;
   const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc' || mine === 'santa') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')) && !((mine === 'xs_candy' || mine === 'xs_snowman') && c === 'white') && !(mine === 'xs_elf' && c === 'green') && !(mine === 'xs_nutcracker' && c === 'red') && !((mine === 'xs_ginger' || mine === 'xs_reindeer') && c === 'orange') && !(mine === 'sk_lava' && (c === 'black' || c === 'orange')) && !(mine === 'sk_ice' && (c === 'white' || c === 'blue')) && !(mine === 'sk_galaxy' && (c === 'indigo' || c === 'violet' || c === 'black')) && !(mine === 'sk_camo' && c === 'green') && !(mine === 'sk_chrome' && (c === 'yellow' || c === 'orange')) && !(mine === 'sk_zebra' && (c === 'white' || c === 'black')));
-  return options[Math.floor(Math.random() * options.length)];
-}
-
-function playAIGame(level, gid, mode, tutorial, meTeam, cpuColor) {
+  const cpuColor = options[Math.floor(Math.random() * options.length)];
+  setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   // Others see you as "IN GAME" while you play the computer, and the admin can find and watch the game
   const bot = configured ? { level, mode, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;

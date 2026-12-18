@@ -103,9 +103,9 @@ export function mountTouchControls(host, input, getSnap, getMe) {
     const key = `${offense}|${s.ph}|${inAir}|${carrying}|${chasing}`;
     if (key === last) return;
     last = key;
-    sw.classList.toggle('hidden', (offense && !chasing) || (input.helper && offense));
+    sw.classList.toggle('hidden', offense && !chasing);
     el.querySelector('.t-sprint').classList.remove('hidden');
-    sn.classList.toggle('hidden', !(offense && s.ph === 'presnap') || input.helper);
+    sn.classList.toggle('hidden', !(offense && s.ph === 'presnap'));
     dv.textContent = inAir ? 'JUMP' : 'DIVE';
     jk.classList.toggle('hidden', !carrying);
   }

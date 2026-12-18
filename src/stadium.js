@@ -144,7 +144,7 @@ function drawGift(ctx, x, y, [box, ribbon]) {
   ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillRect(x + 3, y - 1, 1, 1);
 }
 
-export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '', noTeam = false, ground = false } = {}) {
+export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '' } = {}) {
   const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
@@ -173,7 +173,6 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   // Horizon layout (virtual pixels)
   const SKY_END = 46, UPPER_TOP = 34, UPPER_END = 60, BAND_END = 65, LOWER_END = 92, WALL_END = 98;
   const NEAR_LINE = 160;
-  const FLAME_Y = ground ? WALL_END + 2 : NEAR_LINE;   // flame cannons: near sideline, or (ground camera) the far one
 
   function buildCrowd() {
     const r = rng(1234 + W);
@@ -238,7 +237,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     }
     // Drifts along the near sideline
     ctx.fillStyle = 'rgba(236,243,255,0.85)';
-    for (let x = 0; x < W; x += 9) ctx.fillRect(x, FLAME_Y + 2, 5 + ((x * 7) % 5), 1 + ((x * 3) % 2));
+    for (let x = 0; x < W; x += 9) ctx.fillRect(x, NEAR_LINE + 2, 5 + ((x * 7) % 5), 1 + ((x * 3) % 2));
   }
   function drawFlakes() {
     for (const f of flakes) {
@@ -329,13 +328,11 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     ledTicker('TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  ', LOWER_END + 1, 0.6, show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : '#ffd54f');
     drawBoards();
 
-    // Field: mowing stripes and yard lines converge toward a point far above.
-    // ground = the camera stands ON the field (the main menu): the lines meet just over the horizon, so they fan out
-    // fast toward us, everything far away is squashed flat, and there's no near sideline in front of us.
-    const vy = ground ? WALL_END - 34 : -260, cx = W / 2;
+    // Field: mowing stripes and yard lines converge toward a point far above
+    const vy = -260, cx = W / 2;
     const top = WALL_END, bot = H;
     const sTop = (top - vy) / (bot - vy);
-    const spacing = ground ? 70 : 34; // pixels between 5-yard lines at the bottom
+    const spacing = 34; // pixels between 5-yard lines at the bottom
     const n = Math.ceil(W / spacing) + 6;
     for (let k = -n; k < n; k++) {
       const xb0 = cx + k * spacing, xb1 = xb0 + spacing;
@@ -351,29 +348,17 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     // Far sideline, hash marks, and a midfield logo ring
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, top, W, 1);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    for (const hy of ground ? [top + 5, top + 13] : [118, 134]) {
+    for (const hy of [118, 134]) {
       const s = (hy - vy) / (bot - vy);
-      for (let k = -n * 5; k < n * 5; k++) { const x = cx + k * (spacing / 5) * s; ctx.fillRect(Math.round(x), hy, 1, ground ? 1 : 2); }
+      for (let k = -n * 5; k < n * 5; k++) { const x = cx + k * (spacing / 5) * s; ctx.fillRect(Math.round(x), hy, 1, 2); }
     }
-    if (!ground) {   // (from the ground it would sit right behind the players' heads)
-      ctx.strokeStyle = shade(team, 0.9); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(cx, 126, 22, 6, 0, 0, Math.PI * 2); ctx.stroke();
-    }
+    ctx.strokeStyle = shade(team, 0.9); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, 126, 22, 6, 0, 0, Math.PI * 2); ctx.stroke();
 
-    if (ground) {
-      // standing on the grass: darker in the near ground, with blades of grass up close
-      const gr = ctx.createLinearGradient(0, top, 0, bot);
-      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,20,0,0.28)');
-      ctx.fillStyle = gr; ctx.fillRect(0, top, W, bot - top);
-      ctx.fillStyle = 'rgba(20,60,22,0.55)';
-      for (let x = 0; x < W; x += 3) { const hgt = 2 + ((x * 7) % 4); ctx.fillRect(x, bot - hgt, 1, hgt); }
-      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, top + 1, W, 3);   // stadium lights shining on the far grass
-    } else {
-      // Near sideline and the bench area in front of us
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, NEAR_LINE, W, 2);
-      ctx.fillStyle = '#245a28'; ctx.fillRect(0, NEAR_LINE + 2, W, H - NEAR_LINE - 2);
-      ctx.fillStyle = '#1c4720'; for (let x = 0; x < W; x += 6) ctx.fillRect(x, NEAR_LINE + 6 + (x % 12 ? 0 : 4), 3, 1);
-    }
+    // Near sideline and the bench area in front of us
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, NEAR_LINE, W, 2);
+    ctx.fillStyle = '#245a28'; ctx.fillRect(0, NEAR_LINE + 2, W, H - NEAR_LINE - 2);
+    ctx.fillStyle = '#1c4720'; for (let x = 0; x < W; x += 6) ctx.fillRect(x, NEAR_LINE + 6 + (x % 12 ? 0 : 4), 3, 1);
     if (snowy) drawSnowCover(top);
     drawPyro();
     // Teammates on the sideline, backs to us, wearing your jersey color
@@ -384,7 +369,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
     const now = performance.now() / 1000;
     const heads = []; // top of each helmet, for the crown
-    for (let x = 8; !noTeam && x < W - 8; x += 22 + Math.floor(tr() * 26)) {
+    for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
       if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
       const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
       heads.push([x, y - hgt - 6]);
@@ -604,16 +589,16 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   const cannonXs = () => [0.04, 0.2, 0.8, 0.96].map((f) => Math.round(W * f));
   function drawPyro() {
     const xs = cannonXs();
-    for (const x of xs) { ctx.fillStyle = '#23262f'; ctx.fillRect(x - 3, FLAME_Y - 2, 6, 4); ctx.fillStyle = '#4a4f5c'; ctx.fillRect(x - 2, FLAME_Y - 3, 4, 1); }
+    for (const x of xs) { ctx.fillStyle = '#23262f'; ctx.fillRect(x - 3, NEAR_LINE - 2, 6, 4); ctx.fillStyle = '#4a4f5c'; ctx.fillRect(x - 2, NEAR_LINE - 3, 4, 1); }
     if (!flames.length) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = `rgba(255,110,30,${Math.min(0.2, flames.length * 0.04)})`; ctx.fillRect(0, WALL_END, W, H - WALL_END); // the field lights up orange
     for (const f of flames) {
       const h = flameH(f);
-      const g = ctx.createRadialGradient(f.x, FLAME_Y - h * 0.4, 1, f.x, FLAME_Y - h * 0.4, h * 0.9 + 4);
+      const g = ctx.createRadialGradient(f.x, NEAR_LINE - h * 0.4, 1, f.x, NEAR_LINE - h * 0.4, h * 0.9 + 4);
       g.addColorStop(0, 'rgba(255,140,40,0.5)'); g.addColorStop(1, 'rgba(255,80,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(f.x - h - 6, FLAME_Y - h * 1.4 - 6, 2 * h + 12, h * 1.4 + 12);
+      ctx.fillStyle = g; ctx.fillRect(f.x - h - 6, NEAR_LINE - h * 1.4 - 6, 2 * h + 12, h * 1.4 + 12);
     }
     ctx.restore();
     for (const f of flames) {
@@ -624,12 +609,12 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
         const w = Math.max(1, Math.round((1 - q) * 8 + bulge + Math.random() * 3 - 1));
         const jx = Math.round((Math.random() - 0.5) * 5 * q);
         ctx.fillStyle = q < 0.2 ? '#fff6c8' : q < 0.45 ? '#ffd23f' : q < 0.75 ? '#ff7a1a' : '#d6301a';
-        ctx.fillRect(Math.round(f.x - w / 2) + jx, FLAME_Y - 2 - y, w, 2);
+        ctx.fillRect(Math.round(f.x - w / 2) + jx, NEAR_LINE - 2 - y, w, 2);
       }
       // embers flying off the top
       for (let k = 0; k < 4; k++) {
         ctx.fillStyle = k % 2 ? '#ffd23f' : '#ff7a1a';
-        ctx.fillRect(Math.round(f.x + (Math.random() - 0.5) * 14), Math.round(FLAME_Y - h - Math.random() * 10), 1, 1);
+        ctx.fillRect(Math.round(f.x + (Math.random() - 0.5) * 14), Math.round(NEAR_LINE - h - Math.random() * 10), 1, 1);
       }
     }
   }
@@ -689,7 +674,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     flames = flames.filter((f) => {
       f.t++;
       const h = flameH(f);
-      if (h > 20 && f.t % 2 === 0) smoke.push({ x: f.x + (Math.random() - 0.5) * 4, y: FLAME_Y - h, r: 2, a: 0.32, vx: (Math.random() - 0.5) * 0.4, vy: -0.35 });
+      if (h > 20 && f.t % 2 === 0) smoke.push({ x: f.x + (Math.random() - 0.5) * 4, y: NEAR_LINE - h, r: 2, a: 0.32, vx: (Math.random() - 0.5) * 0.4, vy: -0.35 });
       return f.t < f.len;
     });
     smoke = smoke.filter((s) => { s.x += s.vx; s.y += s.vy; s.vy *= 0.98; s.r += 0.28; s.a -= 0.006; return s.a > 0; });

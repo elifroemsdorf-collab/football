@@ -19,7 +19,6 @@ export class Input {
     this.drag = null;
     this.localAim = null;
     this.onKeys = null;
-    this.helper = false;   // party teammate (slot 2 / 3): moves, jukes, dives and picks a defender, no team choices
 
     this._kd = (e) => this.key(e, true);
     this._ku = (e) => this.key(e, false);
@@ -71,11 +70,6 @@ export class Input {
       this.push({ type: 'cycle' });
     } else if (k === 'e' && isDown && !e.repeat) {
       this.push({ type: 'e' }); // dive, or jump for a pass in the air
-    } else if (this.helper && isDown && !e.repeat && k === ' ') {
-      e.preventDefault();
-      this.push({ type: 'cycle' }); // teammates: Space = the next free defender
-    } else if (this.helper && 'trgf'.includes(k) && k.length === 1) {
-      // timeouts, new plays, field goals and kneels belong to the party leader
     } else if (k === 't' && isDown && !e.repeat) {
       this.push({ type: 'timeout' });
     } else if (k === 'r' && isDown && !e.repeat) {
@@ -115,7 +109,6 @@ export class Input {
       if (now - this.lastMash >= MASH_GAP_MS) { this.lastMash = now; this.push({ type: 'mash' }); this.r.mashFx(me); }
       return;
     }
-    if (this.helper && (s.ph === 'kick' || (s.ph === 'live' && s.ko))) return;
     if (s.ph === 'kick') {
       if (s.kk && s.kk.side === me && !s.kk.done && this.kickSent !== s.kk.id) {
         const pos = this.r.kickPos(s);
@@ -135,7 +128,7 @@ export class Input {
     const touch = e.pointerType === 'touch';
     // Click a player to control him: a defender, or a chaser after a pick / on a kickoff
     if (s.ph === 'presnap' || s.ph === 'live') {
-      const chasing = s.ret && s.o === me && !this.helper;
+      const chasing = s.ret && s.o === me;
       const defending = !s.ret && s.o !== me;
       if (chasing || defending) {
         const ids = chasing ? [0, 1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12, 13];
@@ -149,7 +142,7 @@ export class Input {
         return;
       }
     }
-    if (s.o !== me || this.helper) return;
+    if (s.o !== me) return;
     if (s.ph === 'presnap') {
       // Click the running back to run. Drag anywhere else to pass (the ball is snapped once you start dragging).
       if (this.hit(1, pos) || (touch && this.hit(1, pos, true) && !this.hit(0, pos))) { this.push({ type: 'handoff' }); return; }
