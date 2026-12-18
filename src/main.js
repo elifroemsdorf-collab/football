@@ -1210,53 +1210,91 @@ const heroSwatch = (name) =>
 const neonSwatch = (name, extra = '') =>
   `<span class="neon-sw ${extra}" style="--c:${NEON[name].hex};--g:${NEON[name].glow}"></span>`;
 
-// Admin only: how many players bought each item
+// Admin only: the SALES tab (admin_sales in schema.sql). Also opened from the SALES button in the shop.
 const players = (n) => `${n} ${n === 1 ? 'PLAYER' : 'PLAYERS'}`;
-async function loadSales(box) {
-  box.textContent = 'LOADING...';
-  const { data, error } = await sb.rpc('shop_stats');
-  if (error) {
-    box.textContent = /shop_stats/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE SALES.' : error.message.toUpperCase();
-    return;
+const SALE_GROUPS = [
+  ['DAILY SHOP', '#f6c445', (id) => DAILY_ALL.includes(id)],
+  ['ROBO BEASTS', '#7fd3ff', (id) => /^rb_/.test(id) || ROBO_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
+  ['FOOD FIGHT', '#ff8a3d', (id) => /^ff_/.test(id) || FOOD_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
+  ['STYLE', '#c77dff', (id) => /^sk_/.test(id) || STYLE_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
+  ['SUPER HEROES', '#e53935', (id) => /^hero_/.test(id) || HERO_BALL_ORDER.some((k) => id === 'ball_' + k)],
+  ['BUDDIES', '#36dccb', (id) => /^(eb|bd)_/.test(id)],
+  ['SUNSET CITY', '#ff7f45', (id) => /^sn_/.test(id)],
+  ['CELEBRATIONS', '#ffe14d', (id) => /^em_/.test(id)],
+  ['NEON', '#39ff14', (id) => !!NEON[id]],
+  ['FREE ITEMS (CRATES, BADGES, EVENTS)', '#888', () => true],
+];
+const saleGroup = (id) => SALE_GROUPS.find((g) => g[2](id));
+function saleName(id) {
+  if (HERO[id]) return HERO[id].name;
+  if (NEON[id]) return skinLabel(id);
+  if (id.startsWith('em_')) return `${EMOTES[id.slice(3)]?.name || id.slice(3).toUpperCase()} EMOTE`;
+  if (id.startsWith('cape_')) return CAPES[id.slice(5)]?.name || id.toUpperCase();
+  if (id.startsWith('ball_')) {
+    const k = id.slice(5);
+    return (HERO_BALLS[k] || STYLE_BALLS[k] || FOOD_BALLS[k] || ROBO_BALLS[k] || XMAS_BALLS[k] || BM_BALLS[k])?.name || id.toUpperCase();
   }
-  const by = Object.fromEntries((data || []).map((r) => [r.skin, r]));
-  const pack = by.pack_neon || { owners: 0 };
-  const skins = NEON_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
-  const heroes = HERO_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0 }) }));
-  const balls = HERO_BALL_ORDER.map((k) => ({ k, ...(by['ball_' + k] || { owners: 0, alone: 0 }) }));
-  const hpacks = HERO_ORDER.map((n) => ({ n, ...(by['pack_' + n] || { owners: 0 }) }));
-  const buddies = [...BUDDY_ORDER, ...WATER_BUDDY_ORDER].map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0, via_pack: 0 }) }));
-  const bpack = by.pack_buddy || { owners: 0 };
-  const suns = SUNSET_ORDER.map((n) => ({ n, ...(by[n] || { owners: 0, alone: 0 }) }));
-  const total = skins.reduce((t, s) => t + s.alone, 0) + pack.owners + heroes.reduce((t, s) => t + s.alone, 0)
-    + balls.reduce((t, s) => t + s.alone, 0) + hpacks.reduce((t, s) => t + s.owners, 0)
-    + buddies.reduce((t, s) => t + s.alone, 0) + bpack.owners + suns.reduce((t, s) => t + s.alone, 0);
-  box.classList.remove('dim');
-  box.innerHTML = `
-    ${suns.map((s) => `
-      <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
-        <span class="sale-n">${players(s.owners)} OWN IT</span></div>`).join('')}
-    <div class="sale pack-sale">${heroSwatch('eb_earth')}<span class="sale-name">EARTH BUDDY PACK</span><span class="sale-n">${players(bpack.owners)} BOUGHT IT</span></div>
-    ${buddies.map((s) => `
-      <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
-        <span class="sale-n">${players(s.owners)} OWN IT <span class="dim">(${s.alone} BOUGHT ALONE · ${s.via_pack} FROM PACK)</span></span></div>`).join('')}
-    <div class="sale pack-sale">${NEON_ORDER.slice(0, 3).map((n) => neonSwatch(n)).join('')}
-      <span class="sale-name neon-title">NEON PACK</span><span class="sale-n">${players(pack.owners)} BOUGHT IT</span></div>
-    ${skins.map((s) => `
-      <div class="sale">${neonSwatch(s.n)}<span class="sale-name">${skinLabel(s.n)}</span>
-        <span class="sale-n">${players(s.owners)} OWN IT
-          <span class="dim">(${s.alone} BOUGHT ALONE · ${s.via_pack} FROM PACK)</span></span></div>`).join('')}
-    ${heroes.map((s) => `
-      <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name}</span>
-        <span class="sale-n">${players(s.owners)} OWN IT <span class="dim">(${s.alone} BOUGHT ALONE)</span></span></div>`).join('')}
-    ${balls.map((s) => `
-      <div class="sale">${heroSwatch(HERO_BALLS[s.k].hero)}<span class="sale-name">${HERO_BALLS[s.k].name}</span>
-        <span class="sale-n">${players(s.owners)} OWN IT <span class="dim">(${s.alone} BOUGHT ALONE)</span></span></div>`).join('')}
-    ${hpacks.map((s) => `
-      <div class="sale">${heroSwatch(s.n)}<span class="sale-name">${HERO[s.n].name} PACK</span>
-        <span class="sale-n">${players(s.owners)} BOUGHT IT</span></div>`).join('')}
-    <p class="dim tiny">${total} PURCHASE${total === 1 ? '' : 'S'} IN TOTAL · <button type="button" class="link refresh">REFRESH</button></p>`;
-  box.querySelector('.refresh').onclick = () => loadSales(box);
+  return id.replace(/_/g, ' ').toUpperCase();
+}
+function saleArt(id) {
+  if (HERO[id]) return heroSwatch(id);
+  if (NEON[id]) return neonSwatch(id);
+  const k = id.replace(/^(ball|cape)_/, '');
+  if (HERO_BALLS[k]) return heroSwatch(HERO_BALLS[k].hero);
+  const skin = ['rb_', 'ff_', 'sk_'].map((p) => p + k).find((s) => HERO[s]);
+  if (skin) return heroSwatch(skin);
+  return `<span class="sale-dot">${id.startsWith('em_') ? '★' : '?'}</span>`;
+}
+
+const SALE_SRC = { single: 'BOUGHT ALONE', pack: 'PACK / SET', buddy_pack: 'BUDDY PACK', trooper_pack: 'AIRBORNE PACK' };
+
+async function adminSales(body) {
+  body.innerHTML = '<p class="dim small">LOADING...</p>';
+  const { data: s, error } = await sb.rpc('admin_sales');
+  if (!body.isConnected) return;
+  if (error) { body.innerHTML = `<p class="err">${esc(/admin_sales/.test(error.message) ? 'RE-RUN supabase/schema.sql TO SEE SALES' : error.message.toUpperCase())}</p>`; return; }
+  const n = (v) => Number(v || 0).toLocaleString();
+  const t = s.totals || {};
+  const tile = (label, value, sub = '') => `<div class="stat-tile"><span class="dim tiny">${label}</span><b>${value}</b>${sub ? `<span class="dim tiny">${sub}</span>` : ''}</div>`;
+  const items = (s.items || []).map((x) => ({ ...x, bought: x.alone + x.pack }));
+  const sortItems = (a, b) => b.bought - a.bought || b.owners - a.owners || saleName(a.item).localeCompare(saleName(b.item));
+  const top = items.filter((x) => x.bought > 0).sort(sortItems).slice(0, 5);
+  const topMax = Math.max(1, ...top.map((x) => x.bought));
+  const row = (x) => `<div class="sale">${saleArt(x.item)}<span class="sale-name">${esc(saleName(x.item))}</span>
+      <span class="sale-n"><b>${n(x.owners)}</b> OWN IT
+        <span class="sale-split">${x.alone} BOUGHT ALONE · ${x.pack} FROM A PACK${x.free ? ` · ${x.free} FREE` : ''}</span></span></div>`;
+  const groups = SALE_GROUPS.map(([name, color]) => {
+    const list = items.filter((x) => saleGroup(x.item)[0] === name).sort(sortItems);
+    return { name, color, list, bought: list.reduce((a, x) => a + x.bought, 0), owners: list.reduce((a, x) => a + x.owners, 0) };
+  }).filter((g) => g.list.length && (g.owners || g.name !== SALE_GROUPS[SALE_GROUPS.length - 1][0]));
+  const recent = s.recent || [];
+  body.innerHTML = `
+    <h3 class="stat-h">SALES</h3>
+    <div class="stat-grid">
+      ${tile('PURCHASES', n(t.buys), `BY ${players(t.buyers || 0)}`)}
+      ${tile('GOLD SPENT', n(t.gold), 'ABOUT, AT TODAY\'S PRICES')}
+      ${tile('TODAY', n(t.buys_today), `${n(t.gold_today)} GOLD`)}
+      ${tile('LAST 7 DAYS', n(t.buys_week), `${n(t.gold_week)} GOLD`)}
+    </div>
+    <h3 class="stat-h">BEST SELLERS</h3>
+    ${top.length ? `<div class="sale-top">${top.map((x, i) => `
+      <div class="sale-bar"><span class="sale-rank">${i + 1}</span>${saleArt(x.item)}<span class="sale-name">${esc(saleName(x.item))}</span>
+        <span class="sale-track"><i style="width:${Math.round((x.bought / topMax) * 100)}%"></i></span><b>${n(x.bought)}</b></div>`).join('')}</div>`
+      : '<p class="dim small">NOBODY HAS BOUGHT ANYTHING YET.</p>'}
+    <h3 class="stat-h">RECENT BUYS</h3>
+    ${recent.length ? `<div class="sale-recent">${recent.map((r) => `
+      <div class="sale-buy"><b class="sale-who">${esc(r.who)}</b>
+        <span class="sale-what">${esc(r.items.length > 1 ? `${SALE_SRC[r.src] || 'PACK'}: ${r.items.map(saleName).join(', ')}` : saleName(r.items[0]))}</span>
+        <span class="sale-gold">${r.gold ? n(r.gold) + ' G' : ''}</span><span class="dim tiny sale-when">${agoText(r.at)}</span></div>`).join('')}</div>`
+      : '<p class="dim small">NO BUYS YET.</p>'}
+    <h3 class="stat-h">EVERY ITEM <span class="dim tiny">TAP A GROUP TO OPEN IT</span></h3>
+    <div class="sale-groups">${groups.map((g) => `
+      <details class="sale-group" style="--gc:${g.color}">
+        <summary><span class="sale-gname">${g.name}</span><span class="dim tiny">${g.list.length} ${g.list.length === 1 ? 'ITEM' : 'ITEMS'} · ${n(g.bought)} BOUGHT · ${n(g.owners)} OWNED</span></summary>
+        <div class="sales-list">${g.list.map(row).join('')}</div>
+      </details>`).join('')}</div>
+    <div class="row"><button class="btn small ghost refresh">REFRESH</button></div>`;
+  body.querySelector('.refresh').onclick = () => adminSales(body);
 }
 
 // A costume's face: the player's head close up (heroes, Christmas, style, Grinch, leaderboard metals)
@@ -1552,10 +1590,7 @@ async function shopScreen() {
           art: `<canvas class="emote-pv" data-em="${k}" width="120" height="120" aria-label="${EMOTES[k].name} emote"></canvas>`, name: EMOTES[k].name, item: 'em_' + k, price: EMOTES[k].price }))))}
         ${sec('#ff7f45', 'SUNSET CITY', 'BEACH-TOWN CHARACTERS', grid(SUNSET_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: SUNSET_PRICE }))))}
         </div>
-        ${configured && isAdmin() ? `<details class="sales">
-          <summary>SALES · ONLY YOU CAN SEE THIS</summary>
-          <div class="sales-list dim small">LOADING...</div>
-        </details>` : ''}
+        ${configured && isAdmin() ? `<button type="button" class="sales-open">${pxIcon('shield')}<span>SEE SALES<small>ONLY YOU CAN SEE THIS</small></span></button>` : ''}
         <p class="err"></p>
         <p class="dim tiny shop-foot">${configured ? 'WIN ONLINE GAMES FOR GOLD · WEAR WHAT YOU BUY IN YOUR INVENTORY' : 'BUYING NEEDS ONLINE MODE.'}</p>
         <div class="row"><button class="btn ghost back">BACK</button>${owned.size ? '<button class="btn inv">INVENTORY</button>' : ''}</div>
@@ -1613,8 +1648,7 @@ async function shopScreen() {
   current = () => { clearInterval(heroTimer); clearInterval(dailyTimer); };
   app.querySelector('.back').onclick = () => menuScreen();
   app.querySelector('.inv')?.addEventListener('click', inventoryScreen);
-  const sales = app.querySelector('.sales');
-  if (sales) sales.addEventListener('toggle', () => { if (sales.open) loadSales(sales.querySelector('.sales-list')); });
+  app.querySelector('.sales-open')?.addEventListener('click', () => { history.pushState({}, '', '/admin'); adminScreen('sales'); });
   app.querySelectorAll('.open-crate').forEach((b) => b.addEventListener('click', async () => {
     if (!configured) { err.textContent = 'OPENING CRATES NEEDS ONLINE MODE'; return; }
     const kind = b.dataset.crate, cr = CRATES[kind];
@@ -2082,6 +2116,7 @@ async function adminScreen(tab = 'players') {
     <div class="tabs row">
       <button class="btn small ${tab === 'players' ? 'alt' : 'ghost'}" data-tab="players">PLAYERS</button>
       <button class="btn small ${tab === 'stats' ? 'alt' : 'ghost'}" data-tab="stats">STATS</button>
+      <button class="btn small ${tab === 'sales' ? 'alt' : 'ghost'}" data-tab="sales">SALES</button>
       <button class="btn small ${tab === 'suggestions' ? 'alt' : 'ghost'}" data-tab="suggestions">SUGGESTIONS</button>
       <button class="btn small ${tab === 'live' ? 'alt' : 'ghost'}" data-tab="live">LIVE GAMES</button>
       <button class="btn small ${tab === 'replays' ? 'alt' : 'ghost'}" data-tab="replays">REPLAYS</button>
@@ -2100,6 +2135,7 @@ async function adminScreen(tab = 'players') {
   if (tab === 'live') return adminLive(body);
   if (tab === 'replays') return adminReplays(body);
   if (tab === 'stats') return adminStats(body);
+  if (tab === 'sales') return adminSales(body);
   if (tab === 'flags') return adminFlags(body);
   if (tab === 'votes') return adminVotes(body);
   return adminSuggestions(body);

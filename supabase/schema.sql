@@ -1405,6 +1405,77 @@ end $$;
 revoke execute on function public.shop_stats() from public, anon;
 grant execute on function public.shop_stats() to authenticated;
 
+-- Admin SALES tab. What one shop item cost when bought by itself (today's prices; 0 = not a shop item).
+create or replace function public._item_gold(i text) returns int language sql immutable set search_path = public as $$
+  select case
+    when i = any (_neon_skins()) then 20
+    when i = any (_hero_skins()) then 50
+    when i = any (_hero_balls()) then 30
+    when i = any (_style_skins() || _food_skins() || _robo_skins()) then 40
+    when i = any (_style_balls() || _food_balls() || _robo_balls()) then 20
+    when i = any (_style_capes() || _food_capes() || _robo_capes()) then 30
+    when i in ('em_67', 'em_takel') then 30
+    when i = 'em_reindeer' then 50
+    when i = any (_emote_shop()) then 40
+    when i = any (_buddy_skins() || _sunset_skins() || _trooper_skins()) then 50
+    else 0 end
+$$;
+revoke execute on function public._item_gold(text) from public, anon;
+
+-- One purchase = the rows one buy_item() call added (same player, same source, same time).
+-- Returns { totals, items: [{item, owners, alone, pack, free}], recent: [{who, items, src, gold, at}] }.
+create or replace function public.admin_sales()
+returns json language plpgsql stable security definer set search_path = public as $$
+declare day0 timestamptz := (date_trunc('day', now() at time zone 'America/Chicago')) at time zone 'America/Chicago';
+        out json;
+begin
+  if not _is_admin() then raise exception 'not allowed'; end if;
+  with ev as (
+    select o.user_id, o.source, o.bought_at, array_agg(o.item order by o.item) as items, count(*)::int as n
+      from owned_items o
+     where o.source in ('single', 'pack', 'buddy_pack', 'trooper_pack')
+     group by o.user_id, o.source, o.bought_at
+  ), priced as (
+    select ev.*, case
+      when source = 'single' then _item_gold(items[1])
+      when source = 'buddy_pack' then least(280, n * 50)
+      when source = 'trooper_pack' then 85
+      when items && _neon_skins() then 100
+      when exists (select 1 from unnest(items) x where x like 'rb\_%' or x like 'ff\_%' or x like 'sk\_%') then 80
+      else 70 end as gold
+      from ev
+  ), shop as (
+    select unnest(_neon_skins() || _hero_skins() || _hero_balls() || _buddy_skins() || _sunset_skins() || _trooper_skins()
+      || _style_skins() || _style_balls() || _style_capes() || _food_skins() || _food_balls() || _food_capes()
+      || _robo_skins() || _robo_balls() || _robo_capes() || _emote_shop()) as item
+  ), items as (
+    select i.item,
+           count(o.user_id)::int as owners,
+           count(*) filter (where o.source = 'single')::int as alone,
+           count(*) filter (where o.source in ('pack', 'buddy_pack', 'trooper_pack'))::int as pack,
+           count(*) filter (where o.user_id is not null and (o.source is null or o.source not in ('single', 'pack', 'buddy_pack', 'trooper_pack')))::int as free
+      from (select item from shop union select distinct item from owned_items) i
+      left join owned_items o on o.item = i.item
+     group by i.item
+  )
+  select json_build_object(
+    'totals', (select json_build_object(
+        'buys', count(*), 'gold', coalesce(sum(gold), 0), 'buyers', count(distinct user_id),
+        'buys_today', count(*) filter (where bought_at >= day0),
+        'gold_today', coalesce(sum(gold) filter (where bought_at >= day0), 0),
+        'buys_week', count(*) filter (where bought_at >= now() - interval '7 days'),
+        'gold_week', coalesce(sum(gold) filter (where bought_at >= now() - interval '7 days'), 0)) from priced),
+    'items', (select coalesce(json_agg(json_build_object('item', item, 'owners', owners, 'alone', alone, 'pack', pack, 'free', free)), '[]'::json) from items),
+    'recent', (select coalesce(json_agg(r order by r.at desc), '[]'::json) from (
+        select p.username as who, pr.items, pr.source as src, pr.gold, pr.bought_at as at
+          from priced pr join profiles p on p.id = pr.user_id
+         order by pr.bought_at desc limit 25) r)
+  ) into out;
+  return out;
+end $$;
+revoke execute on function public.admin_sales() from public, anon;
+grant execute on function public.admin_sales() to authenticated;
+
 -- ============================================================
 -- Christmas pass: 20 tiers, 1 rewarded online win = 1 tier. Ends Jan 10 (midnight, game clock).
 --   tiers 1-4: 10 gold    tier 5: neon ball (pick one color, once)

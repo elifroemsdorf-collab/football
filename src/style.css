@@ -355,17 +355,41 @@ label.inline input.n { width: 170px; }
 .skin-name { font-size: 8px; line-height: 1.5; }
 .owned-tag { font-size: 8px; color: var(--ok); border: 2px solid var(--ok); padding: 4px 6px; }
 
-/* shop: admin-only sales counts */
-.sales { border: 2px dashed var(--hi); padding: 10px 12px; background: #0a0900; }
-.sales summary { cursor: pointer; font-size: 9px; color: var(--hi); }
-.sales-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.sale { display: flex; align-items: center; gap: 8px; font-size: 8px; line-height: 1.6; padding: 4px 0; border-bottom: 1px solid #222; }
-.sale .neon-sw { width: 12px; height: 12px; flex: none; }
-.sale-name { min-width: 110px; }
-.sale .neon-title { font-size: 9px; letter-spacing: 1px; }
-.sale-n { flex: 1; text-align: right; }
-.sale-n .dim { display: block; font-size: 7px; }
-.sales .tiny { margin: 6px 0 0; }
+/* admin SALES tab (+ the SEE SALES button at the bottom of the shop) */
+.sales-open { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; cursor: pointer; font: inherit; font-size: 12px; color: #111; background: var(--hi); border: 3px solid #fff3a0; box-shadow: 0 4px 0 #8a7300; text-align: left; }
+.sales-open:hover { filter: brightness(1.1); }
+.sales-open svg, .sales-open .px-icon { width: 22px; height: 22px; flex: none; }
+.sales-open small { display: block; font-size: 8px; margin-top: 4px; opacity: .7; }
+.sales-list { display: flex; flex-direction: column; margin-top: 6px; }
+.sale { display: flex; align-items: center; gap: 10px; font-size: 10px; line-height: 1.6; padding: 8px 0; border-bottom: 1px solid #262626; }
+.sale:last-child { border-bottom: 0; }
+.sale .neon-sw, .sale .hero-sw-mini, .sale-bar .neon-sw, .sale-bar .hero-sw-mini { width: 22px; height: 22px; flex: none; }
+.sale-dot { width: 22px; height: 22px; flex: none; display: grid; place-items: center; background: #333; color: #ffe14d; font-size: 10px; }
+.sale-name { flex: 1; min-width: 0; }
+.sale-n { text-align: right; }
+.sale-n b { font-size: 16px; color: #fff; }
+.sale-split { display: block; font-size: 8px; color: #9a9a9a; }
+.sale-top { display: flex; flex-direction: column; gap: 8px; }
+.sale-bar { display: flex; align-items: center; gap: 10px; font-size: 10px; }
+.sale-bar .sale-name { flex: 0 0 170px; }
+.sale-rank { width: 18px; color: #f6c445; font-size: 12px; }
+.sale-track { flex: 1; height: 14px; background: #1c1c1c; border: 1px solid #333; }
+.sale-track i { display: block; height: 100%; background: #f6c445; }
+.sale-bar b { min-width: 34px; text-align: right; font-size: 14px; color: #fff; }
+.sale-recent { display: flex; flex-direction: column; border: 2px solid #333; background: #111; max-height: 320px; overflow-y: auto; }
+.sale-buy { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 9px; line-height: 1.6; border-bottom: 1px solid #222; }
+.sale-who { color: #7fd3ff; flex: 0 0 120px; overflow: hidden; text-overflow: ellipsis; }
+.sale-what { flex: 1; min-width: 0; }
+.sale-gold { color: #f6c445; white-space: nowrap; }
+.sale-when { white-space: nowrap; }
+.sale-groups { display: flex; flex-direction: column; gap: 8px; }
+.sale-group { border: 2px solid #333; border-left: 6px solid var(--gc); background: #111; padding: 0 12px; }
+.sale-group summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; flex-wrap: wrap; }
+.sale-gname { font-size: 12px; color: var(--gc); }
+@media (max-width: 560px) {
+  .sale-bar .sale-name { flex-basis: 100px; }
+  .sale-who { flex-basis: 80px; }
+}
 .link { background: none; border: 0; padding: 0; color: #9ecbff; font: inherit; text-decoration: underline; cursor: pointer; }
 
 /* updates ("what's new") popup */

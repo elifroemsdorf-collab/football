@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'admin-sales-tab',
+    title: 'ADMIN: NEW SALES TAB',
+    items: [
+      'FOR THE ADMIN: SALES MOVED TO ITS OWN SALES TAB IN THE ADMIN PANEL (THE SHOP HAS A BIG SEE SALES BUTTON THAT OPENS IT).',
+      'BIG NUMBERS UP TOP (PURCHASES, GOLD SPENT, TODAY, LAST 7 DAYS), THE TOP 5 BEST SELLERS, A LIST OF RECENT BUYS, AND EVERY SHOP ITEM SORTED INTO GROUPS.',
+    ],
+  },
+  {
     id: 'fourth-down-clock',
     title: '4TH DOWN STOPS THE CLOCK',
     items: [
