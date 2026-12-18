@@ -21,9 +21,10 @@ export function mountLobbyChars(host, getSlots, onLayout, floorY = null) {
     // stand above the PLAY button, with room over the heads for the name tags (under the top bar)
     // The camera man stands on the field, just a little taller than the players: the whole stadium is in view
     // and the bottom of the stands (the horizon, 98/180 of the stadium picture) is just over their heads.
-    const horizon = H * (98 / 180);
+    // (in the lobby the stadium picture is drawn 106% tall starting 6% above the screen, see .menu.lobby .stadium-bg)
+    const horizon = H * (-0.06 + 1.06 * (98 / 180));
     const headY = horizon + H * 0.025;                              // tops of the helmets, a bit under the horizon
-    let S = Math.max(2, Math.min(10, (H * 0.17) / 32, (W * 0.2) / 18));
+    let S = Math.max(2, Math.min(10, (H * 0.2) / 32, (W * 0.2) / 18));
     let feet = headY + 31 * S;
     const floor = Math.min(H * 0.8, floorY ? floorY() - 6 : H);    // never under the PLAY button
     if (feet > floor) { feet = floor; S = Math.max(2, (feet - headY) / 31); }
@@ -58,11 +59,11 @@ export function mountLobbyChars(host, getSlots, onLayout, floorY = null) {
         ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.15 * Math.sin(t * 2 + i)})`;
         ctx.lineWidth = Math.max(2, q.s * 0.5);
         ctx.setLineDash([q.s * 2, q.s * 1.5]);
-        ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 3 * q.s, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 1.8 * q.s, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
         return;
       }
-      ellipse(q.x, q.y + q.s * 0.5, 8 * q.s, 2.2 * q.s, 'rgba(0,0,0,0.45)');
+      ellipse(q.x, q.y + q.s * 0.3, 8 * q.s, 1.3 * q.s, 'rgba(0,0,0,0.45)');
       // READY: a green glow under the feet (and a bright ring)
       if (who.ready) {
         const pulse = 0.75 + 0.25 * Math.sin(t * 4);
@@ -74,7 +75,7 @@ export function mountLobbyChars(host, getSlots, onLayout, floorY = null) {
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, 16 * q.s, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         ctx.strokeStyle = `rgba(110,255,140,${0.9 * pulse})`; ctx.lineWidth = Math.max(2, q.s * 0.6);
-        ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 3 * q.s, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 1.8 * q.s, 0, 0, Math.PI * 2); ctx.stroke();
       }
       // the player, drawn at 1x then scaled up (pixel art stays sharp)
       ctx.setTransform(dpr * q.s, 0, 0, dpr * q.s, dpr * q.x, dpr * q.y);

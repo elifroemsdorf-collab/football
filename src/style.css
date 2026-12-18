@@ -1305,6 +1305,8 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .menu .topline .song-chip + .fs-menu { margin-left: 0; }
 
 /* ---------- The field lobby (main menu): your party on the field ---------- */
+/* ground-level camera: the stadium sits a bit higher (the top of the sky is cut) so the players can be bigger */
+.menu.lobby .stadium-bg { top: -6vh; height: 106vh; bottom: auto; }
 .menu.lobby { display: block; height: 100vh; height: 100dvh; min-height: 0; padding: 0; overflow: hidden; }
 .menu.lobby > .lobby-chars { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; image-rendering: pixelated; }
 .menu.lobby > .lobby-top { position: absolute; top: 0; left: 0; right: 0; z-index: 9; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; padding: 8px 12px; background: linear-gradient(rgba(0,0,0,0.75), rgba(0,0,0,0.35)); }

@@ -638,7 +638,7 @@ async function menuScreen() {
     </div>`, 'black');
   const menu = app.querySelector('.menu');
   const look0 = lookOf(profile, myMedal);
-  const stopStadium = mountStadium(menu, look0.color, look0.helmet, { noTeam: true, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
+  const stopStadium = mountStadium(menu, look0.color, look0.helmet, { noTeam: true, ground: true, name: profile.username, rank: formatRank(profile.rank), tier: rankTier(profile.rank).name });
   const tools = menu.querySelector('.lobby-tools');
   tools.appendChild(songChip());
   tools.appendChild(soundButton('btn small ghost fs-menu'));
