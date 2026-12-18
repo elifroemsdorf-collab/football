@@ -2510,6 +2510,8 @@ alter table public.bm_players add column if not exists race_best numeric;
 alter table public.bm_players add column if not exists race_day date;
 alter table public.bm_players add column if not exists race_today int not null default 0;
 alter table public.bm_players add column if not exists race_last timestamptz;
+-- best time per course ({"bay": 52.3, "reef": 61.0, "sunset": 58.4}); race_best stays the ACACIA BAY best
+alter table public.bm_players add column if not exists race_bests jsonb not null default '{}'::jsonb;
 alter table public.bm_players enable row level security;
 drop policy if exists "players read their miner" on public.bm_players;
 create policy "players read their miner" on public.bm_players for select to authenticated using (user_id = auth.uid());
@@ -2541,6 +2543,7 @@ language sql stable security definer set search_path = public as $$
            'gems_today', case when b.gems_day = (now() at time zone _game_tz())::date then b.gems_today else 0 end,
            'cap', 300, 'pick_level', p.pick_level, 'armor_level', p.armor_level, 'armor_wins', p.armor_wins,
            'open', now() < _bm_end(), 'race_best', b.race_best,
+           'race_bests', b.race_bests || case when b.race_best is null then '{}'::jsonb else jsonb_build_object('bay', b.race_best) end,
            'races_today', case when b.race_day = (now() at time zone _game_tz())::date then b.race_today else 0 end)
     from bm_players b join profiles p on p.id = b.user_id where b.user_id = auth.uid()
 $$;
@@ -2649,7 +2652,10 @@ grant execute on function public.upgrade_armor() to authenticated;
 -- Gems: 10 at 40s or faster down to 3 at 90s+, +5 for winning a live race of 2-4 boats; the first 10 races
 -- a day pay. Finishing under 60s unlocks the free ACACIA BOAT ball. Times under 25s aren't possible, and a
 -- new race can't end sooner than the time it took (like the mining speed check).
-create or replace function public.bm_race_finish(secs numeric, place int, racers int) returns json
+-- course: 'bay' (ACACIA BAY, also every live race), 'reef' (CORAL REEF) or 'sunset' (SUNSET ISLES), all about
+-- the same length. Each course keeps its own best time and TOP 10.
+drop function if exists public.bm_race_finish(numeric, int, int);
+create or replace function public.bm_race_finish(secs numeric, place int, racers int, course text default 'bay') returns json
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); b bm_players; today date := (now() at time zone _game_tz())::date; n int; g int := 0;
         won boolean := false; unlocked boolean := false;
@@ -2659,6 +2665,9 @@ begin
   select * into b from bm_players where user_id = me for update;
   if b.user_id is null then raise exception 'PICK YOUR MINER FIRST'; end if;
   if secs is null or secs < 25 or secs > 900 then raise exception 'THAT TIME ISN''T POSSIBLE'; end if;
+  course := coalesce(course, 'bay');
+  if course not in ('bay', 'reef', 'sunset') then raise exception 'UNKNOWN COURSE'; end if;
+  if course <> 'bay' then racers := 1; end if;   -- live races are only on ACACIA BAY
   if b.race_last is not null and now() - b.race_last < make_interval(secs => (secs * 0.8)::double precision) then
     raise exception 'TOO FAST';
   end if;
@@ -2668,7 +2677,9 @@ begin
     if place = 1 and racers between 2 and 4 then g := g + 5; won := true; end if;
   end if;
   update bm_players set gems = gems + g, gems_total = gems_total + g, race_day = today, race_today = least(10, n + 1),
-         race_best = least(coalesce(race_best, secs), round(secs, 2)), race_last = now()
+         race_best = case when course = 'bay' then least(coalesce(race_best, secs), round(secs, 2)) else race_best end,
+         race_bests = race_bests || jsonb_build_object(course, least(coalesce((race_bests ->> course)::numeric, secs), round(secs, 2))),
+         race_last = now()
    where user_id = me;
   if secs < 60 and not exists (select 1 from owned_items where user_id = me and item = 'ball_boat') then
     insert into owned_items (user_id, item, source) values (me, 'ball_boat', 'bm_race') on conflict do nothing;
@@ -2677,17 +2688,21 @@ begin
   return json_build_object('gems', g, 'won', won, 'paid', n < 10, 'unlocked', unlocked, 'state', bm_state());
 end $$;
 
--- The dock's TOP 10 fastest times
-create or replace function public.bm_race_board()
+-- The dock's TOP 10 fastest times on a course
+drop function if exists public.bm_race_board();
+create or replace function public.bm_race_board(course text default 'bay')
 returns table (name text, best numeric) language sql stable security definer set search_path = public as $$
-  select p.display_name, b.race_best from bm_players b join profiles p on p.id = b.user_id
-   where b.race_best is not null and not coalesce(p.banned, false)
-   order by b.race_best, b.user_id limit 10
+  select x.display_name, x.t from (
+    select p.display_name, b.user_id,
+           case when coalesce(course, 'bay') = 'bay' then b.race_best else (b.race_bests ->> course)::numeric end as t
+      from bm_players b join profiles p on p.id = b.user_id where not coalesce(p.banned, false)) x
+   where x.t is not null
+   order by x.t, x.user_id limit 10
 $$;
-revoke execute on function public.bm_race_finish(numeric, int, int) from public, anon;
-revoke execute on function public.bm_race_board() from public, anon;
-grant execute on function public.bm_race_finish(numeric, int, int) to authenticated;
-grant execute on function public.bm_race_board() to authenticated;
+revoke execute on function public.bm_race_finish(numeric, int, int, text) from public, anon;
+revoke execute on function public.bm_race_board(text) from public, anon;
+grant execute on function public.bm_race_finish(numeric, int, int, text) to authenticated;
+grant execute on function public.bm_race_board(text) to authenticated;
 
 -- =====================================================================
 -- GAME REPLAYS (admin only): every game is recorded (online, vs the computer, Dynasty).

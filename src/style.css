@@ -1441,3 +1441,11 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .dyn-log { border-left: 3px solid #444; padding-left: 10px; }
 .dyn-log p { margin: 3px 0; }
 @media (max-width: 600px) { .dyn-uprow { grid-template-columns: 1fr 60px 26px 26px; } .dyn-uprow .btn.small { grid-column: 1 / -1; } }
+/* boat race: course picker */
+.br-courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.br-course { display: flex; flex-direction: column; align-items: center; gap: 6px; background: #2a241c; border: 2px solid #5a4a36; padding: 8px; color: #e6f4ff; font-family: inherit; font-size: 7px; line-height: 1.6; cursor: pointer; text-align: center; }
+.br-course b { font-size: 9px; color: #fff; }
+.br-course.on { border-color: #ffe14d; box-shadow: 0 0 0 2px #ffe14d55; background: #3a2f22; }
+.br-course:hover { border-color: #c2602c; }
+.br-map { width: 150px; height: 104px; image-rendering: pixelated; border: 2px solid #00000055; }
+.br-cbest { color: #ffe14d; }

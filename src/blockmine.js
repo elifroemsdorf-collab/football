@@ -6,7 +6,7 @@ import {
   HERO, JERSEY_COLORS, CAPES, BM_TRADES, BM_STARTERS, PICK_LEVELS, PICK_COSTS, PICK_SPEED, ARMOR_LEVELS, ARMOR_PRICE,
   ORES, BM_END, BM_DAILY_CAP, bmItemName, RACE_UNLOCK_SECS, RACE_DAILY, RACE_WIN_BONUS, raceGems,
 } from './constants.js';
-import { mountBoatRace, createLobby, raceTime } from './boatrace.js';
+import { mountBoatRace, createLobby, raceTime, COURSES, COURSE_IDS, drawCourseMap } from './boatrace.js';
 import { Renderer } from './game/render.js';
 import { drawPickaxeAt, drawBmBall } from './blockmine-art.js';
 import { drawCapeBack } from './xmas-art.js';
@@ -80,15 +80,15 @@ function makeApi(sb, configured, profile) {
       upgrade: () => rpc('bm_upgrade_pick'),
       buy: (item) => rpc('bm_buy', { item }),
       owned: async () => { const { data } = await sb.from('owned_items').select('item').eq('user_id', profile.id); return new Set((data || []).map((r) => r.item)); },
-      race: (secs, place, racers) => rpc('bm_race_finish', { secs, place, racers }),
-      board: () => rpc('bm_race_board'),
+      race: (secs, place, racers, course) => rpc('bm_race_finish', { secs, place, racers, course }),
+      board: (course) => rpc('bm_race_board', { course }),
     };
   }
   // Offline mode: progress lives in this browser only
   const KEY = 'bm-local';
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (_) { return null; } };
   const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
-  const view = (s) => (s ? { skin: s.skin, gems: s.gems, gems_total: s.total, gems_today: s.today, cap: BM_DAILY_CAP, pick_level: s.pick, armor_level: 0, armor_wins: 0, open: Date.now() < BM_END, race_best: s.best ?? null, races_today: s.races || 0 } : null);
+  const view = (s) => (s ? { skin: s.skin, gems: s.gems, gems_total: s.total, gems_today: s.today, cap: BM_DAILY_CAP, pick_level: s.pick, armor_level: 0, armor_wins: 0, open: Date.now() < BM_END, race_best: s.best ?? null, race_bests: { ...(s.bests || {}), ...(s.best != null ? { bay: s.best } : {}) }, races_today: s.races || 0 } : null);
   return {
     state: async () => view(load()),
     join: async (pick) => { const s = { skin: pick, gems: 0, total: 0, today: 0, pick: 0, owned: [pick, 'ball_pickaxe'] }; save(s); return view(s); },
@@ -101,16 +101,18 @@ function makeApi(sb, configured, profile) {
       s.gems -= price; s.owned.push(item); save(s); return view(s);
     },
     owned: async () => new Set((load() || { owned: [] }).owned),
-    race: async (secs, place, racers) => {
+    race: async (secs, place, racers, course = 'bay') => {
       const s = load(); const paid = (s.races || 0) < RACE_DAILY;
-      let g = paid ? raceGems(secs) : 0; const won = paid && place === 1 && racers >= 2;
+      let g = paid ? raceGems(secs) : 0; const won = paid && place === 1 && racers >= 2 && course === 'bay';
       if (won) g += RACE_WIN_BONUS;
-      s.gems += g; s.total += g; s.races = Math.min(RACE_DAILY, (s.races || 0) + 1); s.best = Math.min(s.best ?? secs, secs);
+      s.gems += g; s.total += g; s.races = Math.min(RACE_DAILY, (s.races || 0) + 1);
+      if (course === 'bay') s.best = Math.min(s.best ?? secs, secs);
+      s.bests = { ...(s.bests || {}), [course]: Math.min((s.bests || {})[course] ?? secs, secs) };
       const unlocked = secs < RACE_UNLOCK_SECS && !s.owned.includes('ball_boat');
       if (unlocked) s.owned.push('ball_boat');
       save(s); return { gems: g, won, paid, unlocked, state: view(s) };
     },
-    board: async () => { const s = load(); return s && s.best != null ? [{ name: profile.display_name || 'YOU', best: s.best }] : []; },
+    board: async (course = 'bay') => { const s = load(); const b = s && (course === 'bay' ? s.best : (s.bests || {})[course]); return b != null ? [{ name: profile.display_name || 'YOU', best: b }] : []; },
   };
 }
 
@@ -180,6 +182,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   // ---------------------------------------------------------------- overlays (pick a miner, traders, anvil, help)
   const previews = [];        // animated canvases inside the overlay
   let lobby = null, race = null, racing = false, raceListener = null, liveRace = false;
+  let raceCourse = (() => { try { const c = localStorage.getItem('br-course'); return COURSES[c] ? c : 'bay'; } catch (_) { return 'bay'; } })();
   let chan = null, dropT = null;   // realtime channel: only while in the live race lobby / a live race
   const leaveLobby = () => { if (lobby) { lobby.leave(); lobby = null; } };
   const closeOverlay = () => { leaveLobby(); dropDockSoon(); overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0; };
@@ -325,10 +328,11 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     overlay.classList.add('hidden'); overlay.innerHTML = ''; previews.length = 0;
     for (const k in keys) keys[k] = false;
     racing = true;
+    const course = live ? 'bay' : raceCourse;
     race = mountBoatRace(wrap, {
-      profile, skin: st.skin, net, live,
+      profile, skin: st.skin, net, live, course,
       finish: async (secs, place, racers) => {
-        const res = await api.race(secs, place, racers);
+        const res = await api.race(secs, place, racers, course);
         if (res.state) { st = res.state; hud(); }
         if (res.unlocked) { owned.add('ball_boat'); if (onProfile) onProfile(); }
         return res;
@@ -338,29 +342,42 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     });
   };
   const dock = async () => {
-    const best = st.race_best != null ? Number(st.race_best) : null;
+    const bests = { ...(st.race_bests || {}), ...(st.race_best != null ? { bay: st.race_best } : {}) };
+    const best = bests[raceCourse] != null ? Number(bests[raceCourse]) : null;
     const today = st.races_today || 0;
     const hasBall = owned.has('ball_boat');
+    const courseCards = COURSE_IDS.map((id) => {
+      const c = COURSES[id], b = bests[id] != null ? Number(bests[id]) : null;
+      return `<button class="br-course ${id === raceCourse ? 'on' : ''}" data-course="${id}">
+        <canvas class="br-map" data-map="${id}" width="150" height="104"></canvas>
+        <b>${c.name}</b><span>${c.tag}</span><span class="br-cbest">BEST: ${raceTime(b)}</span></button>`;
+    }).join('');
     openOverlay(`
       <h2 class="bm-h br-dock-h">ACACIA DOCK · BOAT RACE</h2>
-      <p class="bm-p">ROW AN ACACIA BOAT THROUGH THE BUOY GATES! TAP THE LEFT AND RIGHT PADDLE ONE AFTER THE OTHER IN A STEADY RHYTHM TO GO FAST. PADDLE ONE SIDE TWICE TO TURN. DODGE THE ROCKS.</p>
+      <p class="bm-p">ROW AN ACACIA BOAT THROUGH THE BUOY GATES! TAP THE LEFT AND RIGHT PADDLE ONE AFTER THE OTHER IN A STEADY RHYTHM TO GO FAST. PADDLE ONE SIDE TWICE TO TURN. DODGE THE ROCKS.
+      GOLD RINGS = BOOST · SEAWEED SLOWS YOU · STREAKS IN THE WATER = A CURRENT PUSHING YOU. SOLO RACES SHOW A GHOST OF YOUR BEST RUN.</p>
+      <h3 class="bm-h small">PICK A COURSE</h3>
+      <div class="br-courses">${courseCards}</div>
       <div class="bm-cards">
         <div class="bm-card big ${hasBall ? 'owned' : ''}">${pv('ball', 'boat', 110, 110)}<b>ACACIA BOAT BALL</b>
           <span>${hasBall ? '<span class="ok">✓ UNLOCKED · PICK IT IN YOUR INVENTORY</span>' : `FINISH UNDER ${RACE_UNLOCK_SECS} SECONDS TO GET IT FREE`}</span></div>
         <div class="bm-card big br-stats">
-          <b>YOUR BEST: ${raceTime(best)}</b>
+          <b>${COURSES[raceCourse].name}: ${raceTime(best)}</b>
           <span>PAID RACES TODAY: ${today}/${RACE_DAILY}</span>
           <span class="dim">GEMS: 10 AT 40s OR FASTER, DOWN TO 3 AT 90s. WIN A LIVE RACE: +${RACE_WIN_BONUS}.</span>
-          <button class="btn alt br-solo">SOLO TIME TRIAL</button>
+          <button class="btn alt br-solo">SOLO: ${COURSES[raceCourse].name}</button>
           <button class="btn br-live" ${net ? '' : 'disabled title="Live races need online mode"'}>JOIN LIVE RACE</button>
+          <span class="dim tiny">LIVE RACES ARE ALWAYS ON ACACIA BAY</span>
           ${net ? '' : '<span class="dim tiny">LIVE RACES NEED ONLINE MODE</span>'}
         </div>
       </div>
       <div class="br-lobby hidden"></div>
-      <h3 class="bm-h small">TOP 10 FASTEST</h3>
+      <h3 class="bm-h small">TOP 10 FASTEST · ${COURSES[raceCourse].name}</h3>
       <ol class="br-board"><li class="dim">LOADING...</li></ol>
       <p class="err bm-err"></p>`);
     overlay.querySelector('.br-solo').onclick = () => startRace(null);
+    overlay.querySelectorAll('[data-course]').forEach((b) => { b.onclick = () => { if (lobby) return; raceCourse = b.dataset.course; try { localStorage.setItem('br-course', raceCourse); } catch (_) { /* */ } dock(); }; });
+    overlay.querySelectorAll('[data-map]').forEach((cvs) => drawCourseMap(cvs, COURSES[cvs.dataset.map]));
     const lob = overlay.querySelector('.br-lobby');
     overlay.querySelector('.br-live').onclick = (e) => {
       if (!net || lobby) return;
@@ -379,7 +396,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
       });
     };
     try {
-      const rows = await api.board();
+      const rows = await api.board(raceCourse);
       const ol = overlay.querySelector('.br-board');
       if (ol) ol.innerHTML = rows.length ? rows.map((x) => `<li><span>${esc(x.name)}</span><b>${raceTime(Number(x.best))}</b></li>`).join('') : '<li class="dim">NO TIMES YET. BE THE FIRST!</li>';
     } catch (e) { const ol = overlay.querySelector('.br-board'); if (ol) ol.innerHTML = `<li class="err">${esc(e.message)}</li>`; }
