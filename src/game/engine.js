@@ -99,11 +99,13 @@ export const AI_LEVELS = {
   // dive = diving tackles per second when close, jump = chance to leap for a pass, smart = follows the go-for-2 chart
   // read = chance the computer notices you keep calling the same thing
   // bust = chance per play that one AI defender blows his coverage (bites on a fake, reacts very late)
-  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3 },
-  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2 },
-  hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15 },
+  // eat = chance the QB just takes the sack when a rusher is on him and nobody is open,
+  // early = chance he sees a rusher break free and gets the ball out early to someone open
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3, eat: 0.5, early: 0.3 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2, eat: 0.3, early: 0.5 },
+  hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15, eat: 0.2, early: 0.65 },
   // Insane (normal games only): faster than you, nearly perfect throws, reads everything, never blows a coverage
-  insane: { spd: 1.12, miss: 0.35, react: 1.55, click: [8.6, 10.2], brk: 0, kick: 0.12, dive: 2.6, jump: 0.97, smart: 1, read: 1, bust: 0 },
+  insane: { spd: 1.12, miss: 0.35, react: 1.55, click: [8.6, 10.2], brk: 0, kick: 0.12, dive: 2.6, jump: 0.97, smart: 1, read: 1, bust: 0, eat: 0.1, early: 0.8 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
@@ -1812,9 +1814,23 @@ export class Game {
     const qb = P[0];
     if (qb.x > this.lineX) return;
     const t = this.liveT;
-    let pressured = false;
-    for (let j = 7; j < 14; j++) if (P[j].eng < 0 && dist(P[j], qb) < 2.6) pressured = true;
-    if (t < 0.8 || (t < this.ai.throwAt && !pressured)) return;
+    // Pressure: the closest free (unblocked, on his feet) rusher. Within 2.6 = about to be sacked;
+    // a free rusher already past the line and within 7 = he broke free and is coming.
+    let near = 99, broke = false;
+    for (let j = 7; j < 14; j++) {
+      const D = P[j];
+      if (D.eng >= 0 || D.stun > 0) continue;
+      const d = dist(D, qb);
+      near = Math.min(near, d);
+      if (D.dive > 0 && d < 4.5) near = Math.min(near, 2);   // diving at him = about to be sacked
+      if (d < 7 && D.x < this.lineX + 0.5) broke = true;
+    }
+    const pressured = near < 2.6;
+    // Decided once per play: does he eat the sack if nobody's open, throw it away or force it, see the rush early?
+    const ai = this.ai;
+    if (ai.eat == null) { ai.eat = Math.random() < (this.lv.eat ?? 0.3); ai.away = Math.random() < 0.5; ai.early = Math.random() < (this.lv.early ?? 0.5); }
+    const early = broke && ai.early && t >= 0.4;
+    if (!pressured && !early && (t < 0.8 || t < ai.throwAt)) return;
     // Pick the most open receiver
     let best = null, bestScore = -1e9;
     for (const r of [1, 2, 3]) {
@@ -1834,7 +1850,15 @@ export class Game {
       if (s > bestScore) { bestScore = s; best = { fx, fy, open: lane ? 0 : open }; }
     }
     if (!best) return;
-    if (best.open < 1.6 && t < 4.2 && !pressured) return;
+    if (pressured && best.open < 1.2) {
+      // About to be sacked and nobody's open: take the sack, throw it away, or force it in there
+      if (ai.eat) return;
+      if (ai.away) {
+        const side = qb.y > CY ? FIELD_H + 3 - qb.y : -3 - qb.y;   // over everyone's head, out of bounds
+        this.throwBall(0.35 + Math.random() * 0.2, side);
+        return;
+      }
+    } else if (!pressured && best.open < 1.6 && (early || t < 4.2)) return;   // wait for someone to get open
     const power = clamp((best.fx - qb.x - 4) / this.maxThrow(), 0.06, 1);
     const miss = (0.6 + Math.abs(best.fx - qb.x) * 0.05) * this.lv.miss;
     this.throwBall(clamp(power + rand(-miss, miss) / this.maxThrow(), 0.06, 1), best.fy - qb.y + rand(-miss, miss));
