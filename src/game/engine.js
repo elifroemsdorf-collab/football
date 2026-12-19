@@ -17,7 +17,7 @@ export const CELEB_PICK_TIME = 5;
 export const FOURTH_PICK_TIME = 15; // seconds to make the 4th down call (the game clock is stopped meanwhile)
 export const EMOTE_TIME = 3.2;
 export const FREE_EMOTES = ['spike', 'flex'];
-const CPU_EMOTES = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer'];
+const CPU_EMOTES = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r2 = (v) => Math.round(v * 100) / 100;

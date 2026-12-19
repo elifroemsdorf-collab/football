@@ -335,11 +335,13 @@ export const EMOTES = {
   griddy: { name: 'THE GRIDDY', price: 40 },
   takel: { name: 'TAKE THE L', price: 30 },
   reindeer: { name: 'REINDEER RIDE', price: 50 },
+  shuffle: { name: 'NEON SHUFFLE', price: 30 },
+  worm: { name: 'THE WORM', price: 30 },
   robot: { name: 'ROBOT', badge: true },
   backflip: { name: 'BACKFLIP', badge: true },
 };
-export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'robot', 'backflip'];
-export const EMOTE_SHOP = ['67', 'griddy', 'takel', 'reindeer'];
+export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm', 'robot', 'backflip'];
+export const EMOTE_SHOP = ['67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm'];
 export const MAX_EMOTES = 4;
 export const emotesOf = (p) => {
   const e = (p && Array.isArray(p.emotes) ? p.emotes : null) || ['spike', 'flex'];

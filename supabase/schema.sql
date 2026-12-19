@@ -1126,7 +1126,7 @@ create or replace function public._badge_items() returns text[] language sql imm
 $$;
 -- Touchdown celebrations sold in the shop: 67 (30 gold), the Griddy (40 gold). Spike and Flex are free.
 create or replace function public._emote_shop() returns text[] language sql immutable as $$
-  select array['em_67', 'em_griddy', 'em_takel', 'em_reindeer']
+  select array['em_67', 'em_griddy', 'em_takel', 'em_reindeer', 'em_shuffle', 'em_worm']
 $$;
 
 alter table public.profiles drop constraint if exists profiles_jersey_color_check;
@@ -1178,7 +1178,7 @@ alter table public.profiles add constraint cape_skin_valid check (cape_skin is n
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
-  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','robot','backflip']::text[]);
+  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','shuffle','worm','robot','backflip']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
 alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
@@ -1299,7 +1299,8 @@ begin
     price := 80;                               -- always 80, even if you own part of it
   elsif item_id = any (_emote_shop()) then
     if exists (select 1 from owned_items where user_id = me and item = item_id) then raise exception 'YOU ALREADY OWN THAT EMOTE'; end if;
-    price := case item_id when 'em_67' then 30 when 'em_takel' then 30 when 'em_reindeer' then 50 else 40 end;
+    price := case item_id when 'em_67' then 30 when 'em_takel' then 30 when 'em_shuffle' then 30 when 'em_worm' then 30
+                          when 'em_reindeer' then 50 else 40 end;
   elsif item_id = any (_water_buddies()) then
     raise exception 'WATER BUDDIES AREN''T SOLD ANYMORE';   -- owners keep theirs
   elsif not _earth_buddies_on_sale() and (item_id = any (_earth_buddies()) or item_id = 'pack_buddy') then
@@ -1419,7 +1420,7 @@ create or replace function public._item_gold(i text) returns int language sql im
     when i = any (_style_skins() || _food_skins() || _robo_skins()) then 40
     when i = any (_style_balls() || _food_balls() || _robo_balls()) then 20
     when i = any (_style_capes() || _food_capes() || _robo_capes()) then 30
-    when i in ('em_67', 'em_takel') then 30
+    when i in ('em_67', 'em_takel', 'em_shuffle', 'em_worm') then 30
     when i = 'em_reindeer' then 50
     when i = any (_emote_shop()) then 40
     when i = any (_buddy_skins() || _sunset_skins() || _trooper_skins()) then 50

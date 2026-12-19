@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'emotes-shuffle-worm',
+    title: '2 NEW CELEBRATIONS: NEON SHUFFLE + THE WORM',
+    items: [
+      'NEON SHUFFLE (30 GOLD): FAST SHUFFLE FOOTWORK WITH YOUR FISTS PUMPING, AND GLOWING NEON FOOTPRINTS FLASH UNDER EVERY STEP.',
+      'THE WORM (30 GOLD): HIT THE FLOOR AND RIPPLE ACROSS IT, THEN POP BACK UP.',
+      'BUY THEM IN THE SHOP\'S CELEBRATIONS SECTION, THEN EQUIP THEM IN YOUR INVENTORY (UP TO 4) FOR YOUR TOUCHDOWN WHEEL.',
+    ],
+  },
+  {
     id: 'bone-soldiers',
     title: 'NEW DAILY SKINS: 5 BONE SOLDIERS WITH GLOWING EYES',
     items: [

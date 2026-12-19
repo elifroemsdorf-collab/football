@@ -1417,6 +1417,57 @@ export class Renderer {
       ctx.restore();
       if (u > 0.95 && u < 1.15) { ctx.fillStyle = 'rgba(230,230,200,0.8)'; for (let k = 0; k < 5; k++) ctx.fillRect(sx - 10 + k * 5, sy - 2 - (k % 2) * 2, 2, 2); }
       title('BACKFLIP!', sx, sy - 52);
+    } else if (em === 'shuffle') {
+      // NEON SHUFFLE (original): fast heel-toe footwork sliding in and out, fists pumping, and a glowing
+      // dance floor: neon footprints flash under every step and fade
+      const NEON_C = ['#2ef2ff', '#ff3df2', '#b6ff2e', '#ffe14d'];
+      const step = Math.floor(e * 6), u = (e * 6) % 1;
+      for (let k = 0; k < 4; k++) {                                   // footprints from the last few steps
+        const s = step - k; if (s < 0) break;
+        ctx.globalAlpha = Math.max(0, 1 - (k + u) * 0.22);
+        ctx.fillStyle = NEON_C[((s % 4) + 4) % 4];
+        const px0 = sx + (s % 2 ? 3 : -7) + ((s * 7) % 5) - 2;
+        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 4;
+        ctx.fillRect(px0, sy - 2, 5, 3);
+      }
+      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      shadow(9);
+      const sw = Math.sin(e * Math.PI * 6);                             // feet slide in and out
+      const b = Math.abs(sw) * 2;
+      const pants = '#e8e8e8';
+      const lift = (s) => Math.max(0, s) * 3;
+      const lf = { x: sx - 3 - sw * 4, y: sy - 1 - lift(sw) }, rf = { x: sx + 3 + sw * 4, y: sy - 1 - lift(-sw) };
+      limb(sx - 2, sy - 8 - b, lf.x, lf.y - 1, pants); limb(sx + 2, sy - 8 - b, rf.x, rf.y - 1, pants);
+      ctx.fillStyle = '#111'; ctx.fillRect(Math.round(lf.x) - 2, Math.round(lf.y) - 1, 4, 2); ctx.fillRect(Math.round(rf.x) - 2, Math.round(rf.y) - 1, 4, 2);
+      body(sx, sy - b, 0, false);
+      const pump = Math.sin(e * Math.PI * 6);                           // fists pump up and down, opposite each other
+      const lh = { x: sx - 4 + f * 4, y: L.y + 4 - pump * 5 - b }, rh = { x: sx + 4 + f * 4, y: R.y + 4 + pump * 5 - b };
+      limb(L.x, L.y - b, lh.x - 3, lh.y + 3); limb(lh.x - 3, lh.y + 3, lh.x, lh.y); hand(lh.x, lh.y);
+      limb(R.x, R.y - b, rh.x + 3, rh.y + 3); limb(rh.x + 3, rh.y + 3, rh.x, rh.y); hand(rh.x, rh.y);
+      if (step % 2) { ctx.fillStyle = NEON_C[step % 4]; ctx.fillRect(sx - 16, sy - 36, 2, 2); ctx.fillRect(sx + 15, sy - 32, 2, 2); }
+      title('NEON SHUFFLE', sx, sy - 46, NEON_C[Math.floor(e * 3) % 4]);
+    } else if (em === 'worm') {
+      // THE WORM: drop to the floor and ripple along it, then pop back up
+      const T = 3.2, w = e % T;
+      const lay = w < 0.35 ? w / 0.35 : w > T - 0.35 ? (T - w) / 0.35 : 1;  // 0 standing .. 1 lying flat
+      const ph = Math.max(0, w - 0.35) * 8;
+      const wave = lay >= 1 ? Math.sin(ph) : 0;
+      const slide = Math.min(1, Math.max(0, w - 0.35) / 2.5) * 10 - 5; // creeps forward along the ground
+      const fx = sx - f * 14 * lay + f * slide * lay;                  // where the feet are
+      const fy = sy - 6 * lay - Math.max(0, wave) * 7;                 // hips/feet kick up on the wave
+      const rot = f * (Math.PI / 2 * lay - 0.45 * Math.max(0, -wave) * lay); // then the chest rises
+      shadow(14 * lay + 8 * (1 - lay));
+      ctx.save(); ctx.translate(fx, fy); ctx.rotate(rot); ctx.translate(-fx, -fy);
+      body(fx, fy);
+      ctx.restore();
+      // arms reach from the chest down to the floor in front, pushing the wave along
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      const chest = { x: fx + 18 * sr, y: fy - 18 * cr };
+      const hx = chest.x + f * 6 * lay, hy = lay > 0.5 ? sy - 1 : chest.y + 8;
+      limb(chest.x, chest.y, hx, hy); hand(hx, hy);
+      limb(chest.x - f, chest.y + 2, hx - f * 3, hy); hand(hx - f * 3, hy);
+      if (lay >= 1 && Math.sin(ph) > 0.85) { ctx.fillStyle = 'rgba(230,230,200,0.8)'; for (let k = 0; k < 3; k++) ctx.fillRect(fx - 3 + k * 3, sy - 2 - (k % 2), 2, 2); }
+      title('THE WORM', sx, sy - 46, '#ffffff');
     } else {
       this.drawPlayerBody(sx, sy, color, f, false, t, 0, 0, 0, 0, 1, helmet);
     }
