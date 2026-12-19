@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'bot-looks',
+    title: 'BOTS DRESS UP NOW',
+    items: [
+      'EVERY CPU OPPONENT GETS A RANDOM LOOK EACH GAME: ANY SKIN IN THE GAME (NEVER THE SAME AS YOURS) AND A RANDOM BALL.',
+      'ABOUT 1 GAME IN 3 THE BOT ALSO WEARS A RANDOM CAPE.',
+      'WORKS IN EVERY BOT GAME, DYNASTY INCLUDED.',
+    ],
+  },
+  {
     id: 'emotes-shuffle-worm',
     title: '2 NEW CELEBRATIONS: NEON SHUFFLE + THE WORM',
     items: [

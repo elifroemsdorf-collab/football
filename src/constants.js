@@ -535,6 +535,17 @@ export function formatRank(r) {
 }
 
 // If both teams picked the same color, the away team (B) wears an alternate.
+// Bot opponents get a random look every game: any skin in the game (never the same as yours),
+// a random cape about 1 game in 3, and a random ball (or the plain one).
+export function randomBotLook(mine) {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const skins = Object.keys(JERSEY_COLORS).filter((k) => k !== mine);
+  const balls = [null, { k: 'xmas' }, ...Object.keys(NEON).map((c) => ({ k: 'neon', c })),
+    { k: 'sword', l: Math.floor(Math.random() * 7) }, { k: 'pickaxe', l: Math.floor(Math.random() * 6) },
+    ...[HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS].flatMap((o) => Object.keys(o)),
+    ...Object.keys(BM_BALLS).filter((k) => k !== 'pickaxe')].map((b) => (typeof b === 'string' ? { k: b } : b));
+  return { color: pick(skins), cape: Math.random() < 1 / 3 ? pick(CAPE_ORDER) : 0, ball: pick(balls) };
+}
 export function resolveColors(a, b) {
   if (a !== b) return [a, b];
   const alt = a === 'white' || a === 'neon_white' ? 'black' : 'white';

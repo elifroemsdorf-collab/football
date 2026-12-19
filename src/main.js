@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, BONE_ORDER, BONE_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, BONE_ORDER, BONE_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountBlockMine } from './blockmine.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -2780,8 +2780,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
   const medalOf = await medalLookup();
   const meTeam = teamOf(profile, medalOf(profile.id));
   const mine = meTeam.color;
-  const options = COLOR_ORDER.filter((c) => c !== mine && !(mine === 'black' && c === 'indigo') && !(mine === 'indigo' && c === 'black') && !(mine === 'grinch' && c === 'green') && !(mine === 'msilver' && c === 'white') && !(mine === 'mbronze' && c === 'orange') && !((mine === 'hero_web' || mine === 'hero_iron' || mine === 'hero_merc' || mine === 'santa') && c === 'red') && !(mine === 'hero_claw' && c === 'yellow') && !(mine === 'hero_thunder' && (c === 'black' || c === 'indigo')) && !((mine === 'xs_candy' || mine === 'xs_snowman') && c === 'white') && !(mine === 'xs_elf' && c === 'green') && !(mine === 'xs_nutcracker' && c === 'red') && !((mine === 'xs_ginger' || mine === 'xs_reindeer') && c === 'orange') && !(mine === 'sk_lava' && (c === 'black' || c === 'orange')) && !(mine === 'sk_ice' && (c === 'white' || c === 'blue')) && !(mine === 'sk_galaxy' && (c === 'indigo' || c === 'violet' || c === 'black')) && !(mine === 'sk_camo' && c === 'green') && !(mine === 'sk_chrome' && (c === 'yellow' || c === 'orange')) && !(mine === 'sk_zebra' && (c === 'white' || c === 'black')));
-  const cpuColor = options[Math.floor(Math.random() * options.length)];
+  const cpu = randomBotLook(mine);   // a random skin, ball and sometimes a cape every game
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   // Others see you as "IN GAME" while you play the computer, and the admin can find and watch the game
@@ -2810,7 +2809,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     aiGid: gid,
     sb,
     me: meTeam,
-    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, color: cpuColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
+    opp: { id: 'cpu', name: `CPU · ${level.toUpperCase()}`, ...cpu, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
     onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: false, level })); reportQuestGame(r, level === 'easy'); },
     // Practice has no opponent to talk to, so it shows global chat instead
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
@@ -2842,6 +2841,7 @@ function openDynasty() {
 async function playDynasty(g) {
   const medalOf = await medalLookup();
   const meTeam = { ...teamOf(profile, medalOf(profile.id)), name: g.myName };
+  const cpu = randomBotLook(meTeam.color);   // dynasty opponents get a random look every game too
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   const bot = configured ? { level: g.aiLevel, mode: 'full', ot: false, ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
@@ -2861,7 +2861,7 @@ async function playDynasty(g) {
     onFinal: g.onFinal,
     sb,
     me: meTeam,
-    opp: { id: 'cpu', name: g.oppName, color: g.oppColor, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
+    opp: { id: 'cpu', name: g.oppName, ...cpu, emotes: ['spike', 'flex', 'griddy', 'reindeer'] },
     onStats: (r) => { claimBadges(badgesFromGame({ ...r, online: false, level: g.aiLevel })); reportQuestGame(r, g.aiLevel === 'easy'); },
     chat: configured ? { sb, channel: 'global', title: 'GLOBAL CHAT', me: () => profile, onNotice: (m, c) => onChatNotice(m, c, false) } : null,
     onExit: () => { current = null; leftBot(); g.onBack(); },
