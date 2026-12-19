@@ -1110,6 +1110,7 @@ export class Game {
       const p = P[i];
       if (p.blk > 0) p.blk -= dt;
       if (p.blkCd > 0) p.blkCd -= dt;
+      if (p.jump > 0) p.jump -= dt;   // a leaping interceptor comes back down (the jump used to never end on a return)
       if (p.jukeCd > 0) p.jukeCd -= dt;
       if (p.risk > 0) p.risk -= dt;
       if (p.juke && this.stepJuke(p, dt)) continue;

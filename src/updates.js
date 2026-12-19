@@ -4,6 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'pick-landing-fix',
+    title: 'FIX: LEAPING INTERCEPTIONS LAND NOW',
+    items: [
+      'IF YOU JUMPED TO PICK OFF A PASS, YOUR PLAYER USED TO STAY FLOATING IN THE AIR FOR THE WHOLE RETURN. NOW THEY COME BACK DOWN RIGHT AFTER THE CATCH AND RUN IT BACK ON THE GROUND.',
+    ],
+  },
+  {
     id: 'bot-looks',
     title: 'BOTS DRESS UP NOW',
     items: [
