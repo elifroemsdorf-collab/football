@@ -74,6 +74,7 @@ const HURDLE_OK = 0.07;    // hurdles work about 1 time in 15 (maybe once a half
 const KPOW_SPEED = 0.8;    // kick power bar: trips up (or down) per second
 const KPOW_WAIT = 6;       // seconds to pick the power before a weak kick goes off         // kickoffs are from the kicking team's 35
 const KICK_WIND = 0.35;     // kickoffs feel the wind less than passes (they're in the air longer)
+const PUNT_MUFF = 0.05;     // how often a returner drops a punt he tries to catch (a live ball either team can grab)
 export const WHEEL_TIME = 5.2; // seconds the weather wheel spins before the coin toss
 export const WX_VOTE_TIME = 8;  // seconds both players get to vote on switching the weather to clear
 export const FUM_VOTE_TIME = 8; // seconds both players get to pick the fumble chance (2%, 1% or none)
@@ -172,6 +173,7 @@ export class Game {
     this.convTeam = null;   // who is choosing: kick or go for 2
     this.kickTeam = null;   // who is choosing: kickoff or onside kick (2nd half)
     this.ko = false;        // a kickoff (kick + return) is being played
+    this.punt = false;      // ...and it's a punt (same kick + return flow, from the line of scrimmage)
     this.ctrlKick = -1;     // kicking team player the human controls on a kickoff
     this.koT = 0;
     // Overtime (half 3 = OT, 4 = 2OT, ...). NFL playoff rules: both teams get the ball once,
@@ -426,6 +428,7 @@ export class Game {
     this.setPhase('presnap');
     this.ret = false;
     this.ko = false;
+    this.punt = false;
     this.ctrlKick = -1;
     this.battle = null;
     this.kick = null;
@@ -912,6 +915,11 @@ export class Game {
     b.lt += dt;
     this.ballPhysics(dt);
     // Out of bounds: the team that fumbled keeps it there (or it's a safety / touchback in an end zone)
+    // A muffed punt that nobody gets (out of bounds, or it just sits there): the returning team's ball there
+    if (b.muff && (b.y < 0 || b.y > FIELD_H || b.x < 0 || b.x > FIELD_W || b.lt > FUMBLE_TIMEOUT)) {
+      this.retKind = 'punt';
+      return this.endPlay({ type: 'retdown', x: clamp(b.x, 11, 115), oob: b.lt <= FUMBLE_TIMEOUT });
+    }
     if (b.y < 0 || b.y > FIELD_H || b.x < 0 || b.x > FIELD_W) {
       if (b.x >= 110) return this.endPlay({ type: 'touchback' });
       return this.endPlay({ type: 'oob', x: clamp(b.x, 0, 109.5), fumble: true });
@@ -1851,17 +1859,7 @@ export class Game {
   fourthChoice(choice) {
     const O = this.offense, D = this.defense;
     if (choice === 'go') { this.enterPresnap(); this.banner('GOING FOR IT!', '', 1.2); return; }
-    if (choice === 'punt') {
-      const spot = this.los + rand(34, 47) + (this.ratings ? 12 * (this.stat(this.offense, 'K', 'KPW') - 0.5) : 0); // a big leg punts farther
-      const recv = spot >= 100 ? 20 : clamp(100 - spot, 1, 99);
-      this.clock = Math.max(0, this.clock - 5);
-      this.runClock = false;
-      this.next = { kind: 'possession', team: D, los: recv };
-      this.banner('PUNT', spot >= 100 ? 'TOUCHBACK' : `${Math.round(spot - this.los)} YARDS`);
-      this.deadHold = 1.8;
-      this.setPhase('dead');
-      return;
-    }
+    if (choice === 'punt') { this.runClock = false; this.startPunt(O); return; }
     if (choice === 'fg' && this.canFG()) {
       this.clock = Math.max(0, this.clock - 5);
       this.runClock = false;
@@ -2039,6 +2037,7 @@ export class Game {
     this.next = { kind: 'same' };
     this.ret = false;
     this.ko = false;
+    this.punt = false;
     this.ctrlKick = -1;
     this.battle = null;
     // Clock keeps running only after an in-bounds tackle with no change of possession
@@ -2061,7 +2060,7 @@ export class Game {
         if (this.retKind === 'int') this.gstats[D].pick6++;
         this.statMax(D, 'longTd', Math.round(Math.min(100, (this.retX || 10) - 10)));
         this.celebBy = { i: this.ball.c, side: D };
-        this.banner(this.retKind === 'ko' ? 'KICK RETURN TOUCHDOWN!' : this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
+        this.banner(this.retKind === 'ko' ? 'KICK RETURN TOUCHDOWN!' : this.retKind === 'punt' ? 'PUNT RETURN TOUCHDOWN!' : this.retKind === 'fumble' ? 'SCOOP AND SCORE!' : 'PICK SIX!', `${this.teams[D].name.toUpperCase()} +6 · EXTRA POINT OR GO FOR 2`, 2.8);
         this.deadHold = 2.8;
         this.next = { kind: 'pat', team: D };
         break;
@@ -2075,12 +2074,15 @@ export class Game {
           this.next = { kind: 'possession', team: O, los: 25 };
           break;
         }
-        if (this.retKind === 'ko') {
-          // Kickoff return: the receiving team starts where the returner went down (touchback = their 25)
+        if (this.retKind === 'ko' || this.retKind === 'punt') {
+          // Kickoff / punt return: the receiving team starts where the returner went down (or the punt died).
+          // Touchback = their 25 on a kickoff, their 20 on a punt.
+          const pu = this.retKind === 'punt';
           const tb = r.x >= 110;
-          const spot = tb ? 25 : clamp(Math.round(110 - r.x), 1, 99);
+          const spot = tb ? (pu ? 20 : 25) : clamp(Math.round(110 - r.x), 1, 99);
           const where = spot < 50 ? `OWN ${spot}` : spot === 50 ? 'MIDFIELD' : `OPP ${100 - spot}`;
-          this.banner(tb ? 'TOUCHBACK' : 'KICK RETURN', `${this.teams[D].name.toUpperCase()} BALL · ${where}`, 2);
+          const what = tb ? 'TOUCHBACK' : !pu ? 'KICK RETURN' : r.fc ? 'FAIR CATCH' : r.downed ? 'PUNT DOWNED' : r.dead ? 'THE PUNT ROLLS DEAD' : r.oob ? 'PUNT OUT OF BOUNDS' : 'PUNT RETURN';
+          this.banner(what, `${this.teams[D].name.toUpperCase()} BALL · ${where}`, 2);
           this.deadHold = 2;
           this.next = { kind: 'possession', team: D, los: spot };
           break;
@@ -2232,6 +2234,60 @@ export class Game {
     this.liveT = 0;
   }
 
+  // Punt: a real punt formation at the line of scrimmage. The punter picks the power on the same bar as a
+  // kickoff (about 30 to 50 yards), the cover team runs down (2 gunners wide), the returner waits deep.
+  // The returner can catch it and run, call a fair catch (E / F), let it bounce, or muff it (a live ball).
+  startPunt(K) {
+    this.offense = K;
+    this.conv = false;
+    this.enterPresnap();   // lines everyone up at the current spot (and clears ko / ret)
+    const L = this.lineX, P = this.players;
+    this.ko = true; this.punt = true; this.ret = true; this.retOut = false; this.retKind = 'punt';
+    this.onside = false;
+    this.runClock = false;
+    // punting team: the punter 13 yards back, 2 gunners split wide, a line + a personal protector
+    Object.assign(P[0], { role: 'K', x: L - 13, y: CY, spd: 6.4 });
+    const cover = [[L - 0.6, 3.5, 7.4], [L - 0.6, FIELD_H - 3.5, 7.4], [L - 0.6, CY - 2.4, 6.8], [L - 0.6, CY, 6.8], [L - 0.6, CY + 2.4, 6.8], [L - 5, CY + 1.5, 6.8]];
+    for (let i = 1; i < 7; i++) Object.assign(P[i], { role: 'KC', x: cover[i - 1][0], y: cover[i - 1][1], spd: cover[i - 1][2] });
+    // returning team: rushers on the line, 2 men on the gunners, a deep blocker and the returner
+    const deep = Math.min(L + 44, 117);
+    const ret = [[L + 1.2, CY - 2.4], [L + 1.2, CY + 2.4], [L + 1.2, CY], [L + 2.5, 6.5], [L + 2.5, FIELD_H - 6.5], [Math.min(L + 30, 112), CY]];
+    for (let j = 7; j < 13; j++) Object.assign(P[j], { role: 'KR', x: Math.min(ret[j - 7][0], 118), y: ret[j - 7][1], spd: 6.6 });
+    Object.assign(P[13], { role: 'KR', x: deep, y: CY, spd: 7.4 });
+    for (const p of P) { p.route = null; p.cov = null; p.blitz = false; p.assign = null; p.fc = false; }
+    this.ball = { st: 'tee', c: -1, x: P[0].x, y: CY, h: 0.9, punt: true };
+    this.kpow = { id: ++this.kickId, side: K, onside: false, punt: true, spd: KPOW_SPEED, pos: null, aiAt: rand(0.8, 1.4) };
+    this.koT = 0;
+    this.ctrlKick = -1;
+    this.ctrlDef = this.isAI(this.defense) ? -1 : 13; // the returner is yours
+    this.playType = 'ko';
+    this.thrown = true;
+    this.fumbled = false;
+    this.setPhase('live');
+    this.liveT = 0;
+    this.banner('PUNT', `${this.teams[K].name.toUpperCase()} PUNTS TO ${this.teams[this.other(K)].name.toUpperCase()}`, 1.2);
+  }
+
+  // The returner drops the punt: a live ball. The punting team keeps it if they fall on it; the returning
+  // team can scoop it up and run. Everyone gets a normal role for the scramble.
+  muffPunt() {
+    const P = this.players, R = P[13];
+    const roles = ['RB', 'WR', 'WR', 'OL', 'OL', 'OL', 'OL', 'DL', 'DL', 'LB', 'LB', 'CB', 'CB', 'S'];
+    P.forEach((p, i) => { p.role = roles[i]; p.fc = false; });
+    this.ko = false; this.punt = false; this.ret = false; this.kpow = null;
+    this.ctrlKick = -1;
+    this.playType = 'run';
+    this.fumbled = true;
+    this.thrown = true;
+    R.stun = 0.9;
+    const a = Math.random() * Math.PI * 2;
+    this.ball = { st: 'loose', c: -1, from: 13, muff: true, x: R.x, y: R.y, h: 0.9, vx: Math.cos(a) * rand(2, 4), vy: Math.sin(a) * rand(2, 4), vz: rand(1.5, 3), lt: 0 };
+    for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
+    this.looseCtl = -1;
+    if (!this.isAI(this.defense)) this.ctrlDef = -1;
+    this.banner('MUFFED PUNT!', 'LIVE BALL! GET IT!', 1.6);
+  }
+
   // Kicking team human: Q = the cover man closest to the ball (again = the next closest)
   cycleKick() {
     const P = this.players, b = this.ball;
@@ -2252,6 +2308,7 @@ export class Game {
     const kHuman = !this.isAI(O);
     const R = P[13];
     const kp = this.kpow;
+    const punt = this.punt;
     if (b.st === 'tee' && kp && kp.pos == null) {
       // Everyone waits while the kicker picks the power
       let pos = null;
@@ -2263,14 +2320,27 @@ export class Game {
       } else {
         for (const it of oIn.intents) if (it.type === 'kpow' && it.id === kp.id && Number.isFinite(+it.pos)) { pos = clamp(+it.pos, 0, 1); break; }
       }
-      if (pos === null && this.koT > KPOW_WAIT) { pos = 0.35; this.banner('TOO SLOW!', 'A WEAK KICK', 1.2); }
+      if (pos === null && this.koT > KPOW_WAIT) { pos = 0.35; this.banner('TOO SLOW!', punt ? 'A SHANKED PUNT' : 'A WEAK KICK', 1.2); }
       for (const p of P) this.steer(p, 0, 0, 0, dt);
       if (pos === null) return;
       kp.pos = pos;
       this.koT = 0;
       return;
     }
-    if (b.st === 'tee') {
+    if (b.st === 'tee' && punt) {
+      // The snap: the punter catches it, takes a step and boots it
+      for (const p of P) this.steer(p, 0, 0, 0, dt);
+      b.x = P[0].x; b.y = P[0].y;
+      if (this.koT > 0.6) {
+        const pw = kp && kp.pos != null ? kp.pos : 1;
+        const d = 30 + 20 * pw + rand(-2, 2) + (this.ratings ? 12 * (this.stat(O, 'K', 'KPW') - 0.5) : 0); // a big leg punts farther
+        const sx = P[0].x, tx = Math.min(L + d, 126), ty = clamp(CY + rand(-9, 9), 3, FIELD_H - 3), T = 2.9 + 1.1 * pw, h0 = 1.2;
+        this.ball = { st: 'air', c: -1, punt: true, x: sx, y: CY, h: h0, vx: (tx - sx) / T, vy: (ty - CY) / T,
+          vz: (CATCH_H - h0 + 0.5 * GRAVITY * T * T) / T, tx, ty, ft: 0, T, tried: {} };
+        this.clock = Math.max(0, this.clock - 4);
+        if (kHuman) this.ctrlKick = 1; // start on a gunner
+      }
+    } else if (b.st === 'tee') {
       // The kicker runs up to the ball; the cover team starts with him
       this.seek(P[0], L, CY, 0.95, dt);
       for (let i = 1; i < 7; i++) this.steer(P[i], 1, 0, this.koT > 0.5 ? 0.45 : 0, dt);
@@ -2294,6 +2364,18 @@ export class Game {
       return this.stepOnside(dt);
     } else {
       if (kHuman) for (const it of oIn.intents) if (it.type === 'cycle') this.cycleKick(); else if (it.type === 'pick') this.pickKick(it.i);
+      const dIn = inp[D];
+      const rHuman = !this.isAI(D);
+      // Punt: E / F (or the action button) waves for a fair catch while it's in the air
+      if (punt && b.st === 'air' && !R.fc) {
+        let wave = false;
+        if (rHuman) { for (const it of dIn.intents) if (it.type === 'e' || it.type === 'kneel') wave = true; }
+        else if (b.ft > b.T - 0.9 && b.tx < 108) {
+          // computer returner: fair catch when a cover man will be right on top of him
+          wave = [1, 2, 3, 4, 5, 6].some((i) => Math.hypot(P[i].x - b.tx, P[i].y - b.ty) < 5);
+        }
+        if (wave) { R.fc = true; this.banner('FAIR CATCH', 'NO RETURN · NOBODY CAN HIT HIM', 1); }
+      }
       // Ball in flight (or rolling after it lands)
       if (b.st === 'air') {
         b.ft += dt;
@@ -2302,10 +2384,20 @@ export class Game {
         b.x += b.vx * dt; b.y += b.vy * dt; b.h += b.vz * dt;
         this.aimPoint();
         if (b.vz < 0 && b.h <= CATCH_H + 0.3 && Math.hypot(R.x - b.x, R.y - b.y) < 1.6) return this.koCatch();
-        if (b.h <= 0) { b.st = 'roll'; b.h = 0; b.vz = Math.abs(b.vz) * 0.35; }
+        if (b.h <= 0) {
+          b.st = 'roll'; b.h = 0; b.vz = Math.abs(b.vz) * 0.35;
+          if (punt) { b.vz = Math.abs(b.vz) + 2.5; b.rt = 0; this.banner('IT BOUNCES!', '', 0.8); }   // punts take wild hops
+        }
       } else {
         this.ballPhysics(dt);
         if (b.h < 0.9 && Math.hypot(R.x - b.x, R.y - b.y) < 0.8) return this.koCatch();
+        if (punt) {
+          // A bouncing punt: in the end zone = touchback; a cover man touches it = downed there; stops = dead
+          b.rt = (b.rt || 0) + dt;
+          if (b.x >= 110) return this.endPlay({ type: 'retdown', x: 115 });
+          if (b.h < 0.6 && b.rt > 0.3 && [1, 2, 3, 4, 5, 6].some((i) => Math.hypot(P[i].x - b.x, P[i].y - b.y) < 0.9)) return this.endPlay({ type: 'retdown', x: b.x, downed: true });
+          if (b.h < 0.15 && Math.hypot(b.vx, b.vy) < 0.6) return this.endPlay({ type: 'retdown', x: b.x, dead: true });
+        }
       }
       // Out the back of the end zone: touchback. Out the side: their ball where it went out.
       if (b.x > FIELD_W) return this.endPlay({ type: 'retdown', x: 115 });
@@ -2331,7 +2423,13 @@ export class Game {
         const depth = j < 9 ? 24 : j < 11 ? 30 : 17;
         this.seek(p, land.x - depth, p.y + (land.y - p.y) * 0.15, 0.85, dt);
       }
-      this.seek(R, land.x, land.y, 1, dt);
+      if (punt && rHuman && b.st === 'air' && !R.fc && this.keysMoving(dIn.keys)) {
+        // you steer the returner: get under it, or run away from it and let it bounce
+        const k = this.keysDir(dIn.keys);
+        this.humanSteer(R, D, k.x, k.y, 1, dIn.keys, dt);
+      } else if (punt && !rHuman && b.st === 'air' && b.tx >= 107) {
+        this.seek(R, Math.min(b.tx - 7, 106), b.ty, 0.8, dt);   // computer: let a deep one bounce into the end zone
+      } else this.seek(R, land.x, land.y, 1, dt);
     }
     for (const p of P) {
       p.x = clamp(p.x + p.vx * dt, 0.3, FIELD_W - 0.3);
@@ -2384,16 +2482,23 @@ export class Game {
     this.setPhase('dead');
   }
 
+  keysMoving(keys) { const k = this.keysDir(keys || {}); return Math.abs(k.x) + Math.abs(k.y) > 0; }
+
   // The returner has it: now it plays like any return
   koCatch() {
     const P = this.players, R = P[13];
+    if (this.punt) {
+      const inAir = this.ball.st === 'air';
+      if (Math.random() < (R.fc ? 0.02 : inAir ? PUNT_MUFF : PUNT_MUFF * 0.6)) return this.muffPunt();
+      if (R.fc && inAir) return this.endPlay({ type: 'retdown', x: R.x >= 110 ? 115 : R.x, fc: true });   // in the end zone = touchback
+    }
     this.retOut = R.x < 110;
     this.ball = { st: 'held', c: 13, x: R.x, y: R.y, h: 0.9 };
     this.kpow = null;
     for (const p of P) { p.eng = -1; p.engT = 0; p.blk = 0; p.blkCd = 0; }
     if (!this.isAI(this.defense)) this.ctrlDef = 13;
     if (!this.isAI(this.offense)) { this.ctrlKick = -1; this.cycleKick(); }
-    this.banner('KICK RETURN!', R.x >= 110 && !this.isAI(this.defense) ? 'STAY IN THE END ZONE FOR A TOUCHBACK' : '', 1.1);
+    this.banner(this.punt ? 'PUNT RETURN!' : 'KICK RETURN!', R.x >= 110 && !this.isAI(this.defense) ? 'STAY IN THE END ZONE FOR A TOUCHBACK' : '', 1.1);
   }
 
   aiKickoff(side) {
@@ -2484,7 +2589,9 @@ export class Game {
       cd: this.ctrlDef,
       cv: this.conv ? 1 : 0, // 2-point try in progress
       ko: this.ko ? 1 : 0,   // kickoff in progress
-      kp: this.ko && this.kpow ? { id: this.kpow.id, s: this.kpow.side, spd: this.kpow.spd, on: this.kpow.onside ? 1 : 0, done: this.kpow.pos != null, pos: this.kpow.pos != null ? r2(this.kpow.pos) : null } : null,
+      kp: this.ko && this.kpow ? { id: this.kpow.id, s: this.kpow.side, spd: this.kpow.spd, on: this.kpow.onside ? 1 : 0, pu: this.kpow.punt ? 1 : 0, done: this.kpow.pos != null, pos: this.kpow.pos != null ? r2(this.kpow.pos) : null } : null,
+      pu: this.ko && this.punt ? 1 : 0,                                       // a punt in progress
+      fc: this.ko && this.punt && this.players[13] && this.players[13].fc ? 1 : 0, // the returner called a fair catch
       kc: this.ret ? this.ctrlKick : -1, // kicking team / chasing player the human steers
       wx: this.weather,
       fv: this.phase === 'fum_vote' ? { A: this.fumVote.A !== null, B: this.fumVote.B !== null } : null,

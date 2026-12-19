@@ -294,6 +294,8 @@ export class Renderer {
       if (s.ko && s.ph === 'live') {
         if (me === s.o && s.kc >= 0 && this.disp[s.kc]) { const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
         if (me === def && this.dball.st !== 'held' && this.disp[13]) { const p = this.playerScreen(13); this.arrow(p.sx, p.sy - 40, '#ffe14d'); }
+        // a fair catch: the returner waves his arm
+        if (s.fc && this.disp[13]) { const p = this.playerScreen(13); const wv = Math.sin(performance.now() / 120) * 4; this.x.fillStyle = '#fff'; this.x.fillRect(p.sx + 6 + wv, p.sy - 34, 3, 12); this.text('FAIR CATCH', p.sx, p.sy - 52, 8, '#fff', true); }
       } else if (s.ret && s.ph === 'live' && me === s.o && s.kc >= 0 && this.disp[s.kc]) {
         const p = this.playerScreen(s.kc); this.arrow(p.sx, p.sy - 40, '#ffe14d');   // chasing an interception
       }
@@ -372,8 +374,12 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST TAPS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'TAP WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
-      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'TAP TO SET HOW FAR THE ONSIDE KICK GOES' : 'TAP WHEN THE BAR IS FULL FOR MAX POWER') : 'WAITING FOR THE KICKER...';
+      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'TAP TO SET HOW FAR THE ONSIDE KICK GOES' : 'TAP WHEN THE BAR IS FULL FOR MAX POWER') : s.kp.pu ? 'WAITING FOR THE PUNTER...' : 'WAITING FOR THE KICKER...';
       if (s.ko && s.b.st === 'onside') return 'ONSIDE KICK!  ·  EVERYONE DIVES FOR THE BALL...';
+      if (s.ko && s.pu && s.b.st !== 'held') {
+        if (me === s.o) return 'PUNT!  ·  SWITCH = NEAREST PLAYER  ·  STICK = COVER IT  ·  TOUCH A BOUNCING PUNT TO DOWN IT';
+        return s.fc ? 'FAIR CATCH CALLED: CATCH IT, NOBODY CAN HIT YOU' : 'PUNT!  ·  GET UNDER IT  ·  DIVE BUTTON = FAIR CATCH  ·  STICK AWAY = LET IT BOUNCE';
+      }
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  SWITCH = NEAREST PLAYER  ·  STICK = CHASE THE RETURNER  ·  DIVE = TACKLE';
         return s.b.st === 'held' ? 'RUN IT BACK!  ·  STICK = STEER  ·  HOLD SPRINT  ·  DIVE' : 'HERE COMES THE KICK...  ·  YOUR RETURNER CATCHES IT, THEN RUN IT BACK!';
@@ -398,8 +404,12 @@ export class Renderer {
     if (s.ph === 'battle') return 'MOST CLICKS WINS: OFFENSE = CATCH  ·  DEFENSE = INTERCEPTION  ·  TIE = INCOMPLETE';
     if (s.ph === 'kick') return s.kk && s.kk.side === me ? 'CLICK WHEN THE WHITE BAR IS IN THE GREEN' : 'WAITING FOR THE KICK...';
     if (s.ph === 'live') {
-      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'CLICK TO SET HOW FAR THE ONSIDE KICK GOES' : 'CLICK WHEN THE BAR IS FULL FOR MAX POWER') : 'WAITING FOR THE KICKER...';
+      if (s.ko && s.kp && !s.kp.done) return s.kp.s === me ? (s.kp.on ? 'CLICK TO SET HOW FAR THE ONSIDE KICK GOES' : 'CLICK WHEN THE BAR IS FULL FOR MAX POWER') : s.kp.pu ? 'WAITING FOR THE PUNTER...' : 'WAITING FOR THE KICKER...';
       if (s.ko && s.b.st === 'onside') return 'ONSIDE KICK!  ·  EVERYONE DIVES FOR THE BALL...';
+      if (s.ko && s.pu && s.b.st !== 'held') {
+        if (me === s.o) return 'PUNT!  ·  Q = SWITCH  ·  WASD = COVER IT  ·  SHIFT = SPRINT  ·  TOUCH A BOUNCING PUNT TO DOWN IT';
+        return s.fc ? 'FAIR CATCH CALLED: CATCH IT, NOBODY CAN HIT YOU' : 'PUNT!  ·  GET UNDER IT  ·  E OR F = FAIR CATCH  ·  WASD = MOVE (RUN AWAY TO LET IT BOUNCE)';
+      }
       if (s.ko) {
         if (me === s.o) return 'KICKOFF!  ·  Q = SWITCH  ·  WASD = CHASE THE RETURNER  ·  SHIFT = SPRINT  ·  E = DIVE TACKLE';
         if (s.b.st === 'held' && s.p[s.b.c] && s.p[s.b.c][0] >= 110) return s.ro ? 'YOU LEFT THE END ZONE!  ·  GOING DOWN IN HERE NOW IS A SAFETY · RUN IT OUT!' : 'IN YOUR END ZONE: F = KNEEL FOR A TOUCHBACK  ·  OR RUN IT BACK!';
@@ -503,8 +513,8 @@ export class Renderer {
     const ctx = this.x, k = s.kp;
     const w = 420, h = 24, x = (W - w) / 2, y = H - 26 - h - 22;
     const mine = k.s === me;
-    const title = k.on ? 'ONSIDE KICK · HOW FAR?' : 'KICKOFF POWER';
-    this.text(k.done ? title : mine ? (k.on ? 'ONSIDE KICK · CLICK TO SET HOW FAR (PAST 10 YARDS!)' : 'KICKOFF · CLICK AT THE TOP FOR MAX POWER') : `${title} · WAITING FOR THE KICKER...`, W / 2, y - 14, 11, '#fff', true);
+    const title = k.on ? 'ONSIDE KICK · HOW FAR?' : k.pu ? 'PUNT POWER' : 'KICKOFF POWER';
+    this.text(k.done ? title : mine ? (k.on ? 'ONSIDE KICK · CLICK TO SET HOW FAR (PAST 10 YARDS!)' : k.pu ? 'PUNT · CLICK AT THE TOP FOR A 50-YARD BOOM' : 'KICKOFF · CLICK AT THE TOP FOR MAX POWER') : `${title} · WAITING FOR THE ${k.pu ? 'PUNTER' : 'KICKER'}...`, W / 2, y - 14, 11, '#fff', true);
     ctx.fillStyle = '#000'; ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
     ctx.fillStyle = '#fff'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
     ctx.fillStyle = '#222'; ctx.fillRect(x, y, w, h);
@@ -2978,7 +2988,7 @@ export class Renderer {
     if (s.ph === 'kick' && s.kk) {
       this.text(s.kk.kind === 'pat' ? 'EXTRA POINT ATTEMPT' : `FIELD GOAL ATTEMPT · ${s.kk.dist} YDS`, W / 2, 48, 10, '#ffe14d');
     } else if (s.ko && s.ph === 'live') {
-      this.text(`KICKOFF  ·  ${s.t[s.o].name.toUpperCase().slice(0, 12)} KICKING`, W / 2, 48, 10, '#ffe14d');
+      this.text(`${s.pu ? 'PUNT' : 'KICKOFF'}  ·  ${s.t[s.o].name.toUpperCase().slice(0, 12)} ${s.pu ? 'PUNTING' : 'KICKING'}`, W / 2, 48, 10, '#ffe14d');
     } else if (s.cv && ['presnap', 'live', 'dead', 'battle'].includes(s.ph)) {
       this.text('2-POINT TRY  ·  ONE PLAY FROM THE 3', W / 2, 48, 10, '#ffe14d');
       if (s.ph === 'presnap') this.text(`PLAY CLOCK ${s.pc}`, W / 2, 70, 8, s.pc <= 5 ? '#ff5252' : '#888');
