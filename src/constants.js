@@ -117,6 +117,14 @@ export const HERO = {
   gt_trooper: { name: 'GRAVE TROOPER', hex: '#5d6b3a', helmet: '#55613a', main: '#5d6b3a', alt: '#3f4a26', trim: '#3f4a26', eye: '#ffd84a', pants: '#4f5a32', helmetD: '#3b4428', strap: '#4a3a24', skin: '#a9b8a0', skinD: '#7d8a74', grave: true },
   gt_zombie: { name: 'GRAVE TROOPER ZOMBIE', hex: '#4f3d2a', helmet: '#5a5a4a', main: '#4f3d2a', alt: '#33271b', trim: '#33271b', eye: '#ff3b3b', pants: '#3d3122', helmetD: '#3a3a30', strap: '#2a2018', skin: '#7cc44a', skinD: '#4f8a2c', grave: true, torn: true },
   gt_pink: { name: 'GRAVE TROOPER PINK', hex: '#d8579b', helmet: '#e271ad', main: '#d8579b', alt: '#a83a74', trim: '#a83a74', eye: '#5ff6ff', pants: '#b04a82', helmetD: '#a83a74', strap: '#6a2a52', skin: '#c3b1e6', skinD: '#9a85c4', grave: true },
+  // Daily skins (from Dec 19 2026, 4pm): BONE SOLDIER (original design): a skeleton commando in an open tactical
+  // vest with a ribcage, bone arms and knee bones, and a cracked skull with GLOWING eyes (pulsing halo + flame wisps).
+  // 5 styles: base, PURPLE, GREEN, INVERTED (dark bones, light gear) and GILDED (gold bones).
+  bs_bone: { name: 'BONE SOLDIER', hex: '#e9e4d4', helmet: '#e9e4d4', main: '#26262b', alt: '#4a4a52', trim: '#141417', eye: '#ffb347', eyeG: '#ff5a00', pants: '#2e2e34', bone: '#e9e4d4', boneD: '#a9a291', gap: '#0d0d10', bones: true },
+  bs_purple: { name: 'BONE SOLDIER PURPLE', hex: '#b48cff', helmet: '#d6c4ff', main: '#3a2366', alt: '#5c3a99', trim: '#1e1236', eye: '#f2a8ff', eyeG: '#c03cff', pants: '#2e1c52', bone: '#d6c4ff', boneD: '#9a7fd9', gap: '#140a26', bones: true },
+  bs_green: { name: 'BONE SOLDIER GREEN', hex: '#8fe07a', helmet: '#cdf2bf', main: '#1f3d22', alt: '#335f35', trim: '#0f2211', eye: '#c8ff7a', eyeG: '#3cff3c', pants: '#1a331d', bone: '#cdf2bf', boneD: '#8cbf7a', gap: '#08140a', bones: true },
+  bs_invert: { name: 'BONE SOLDIER INVERTED', hex: '#1b1b1f', helmet: '#1b1b1f', main: '#dcdcd6', alt: '#b5b5ad', trim: '#f4f4f0', eye: '#7af7ff', eyeG: '#00a2ff', pants: '#cfcfc8', bone: '#1b1b1f', boneD: '#3c3c44', gap: '#f4f4f0', bones: true },
+  bs_gilded: { name: 'GILDED BONE SOLDIER', hex: '#d9a93a', helmet: '#e8c35a', main: '#17171a', alt: '#8a6a1a', trim: '#d9a93a', eye: '#ffe27a', eyeG: '#ff3d00', pants: '#1e1e22', bone: '#e8c35a', boneD: '#a87d1e', gap: '#1a1206', bones: true },
   // Daily skins: SCOUT SPECIALIST (original design): a recon scout in a tan field jacket with rolled sleeves, an olive
   // chest rig with pouches, olive cargo pants with knee pads, dark boots, blonde ponytail, black cap and dark sunglasses.
   // NO HAT = the same outfit without the cap (hair pulled back into the ponytail).
@@ -183,15 +191,20 @@ export const RAIDER_ORDER = ['rr_raider', 'rr_checker', 'rr_gold'];
 // The pool: the 2 SCOUT SPECIALISTs (both are in the shop every day). The GRAVE TROOPERs left the shop (owners keep them).
 export const GRAVE_ORDER = ['gt_trooper', 'gt_zombie', 'gt_pink'];
 export const SCOUT_ORDER = ['sc_scout', 'sc_nohat'];
-export const DAILY_POOL = [...SCOUT_ORDER];
+export const BONE_ORDER = ['bs_bone', 'bs_purple', 'bs_green', 'bs_invert', 'bs_gilded'];
+// At 4pm Dec 19 2026 (game clock) the SCOUT SPECIALISTs leave and the 5 BONE SOLDIERs take over (owners keep the scouts).
+// Same switch time as _daily_pool() in schema.sql.
+export const BONE_START = Date.parse('2026-12-19T22:00:00Z');   // 4:00pm Central (CST = UTC-6)
+export const dailyPool = (d = new Date()) => (d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = BONE_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
-export const DAILY_PRICE = 50, DAILY_COUNT = 3;
+export const DAILY_ALL = [...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_PRICE = 50, DAILY_COUNT = 5;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);
   const k = Math.round((Date.UTC(c.y, c.m - 1, c.d) - Date.UTC(2026, 0, 1)) / 86400000);
-  const n = DAILY_POOL.length;
-  return Array.from({ length: Math.min(DAILY_COUNT, n) }, (_, i) => DAILY_POOL[(((DAILY_COUNT * k + i) % n) + n) % n]);
+  const pool = dailyPool(d), n = pool.length;
+  return Array.from({ length: Math.min(DAILY_COUNT, n) }, (_, i) => pool[(((DAILY_COUNT * k + i) % n) + n) % n]);
 }
 // Milliseconds until the next midnight on the game's clock
 export function msToGameMidnight(d = new Date()) {

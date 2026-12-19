@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'bone-soldiers',
+    title: 'NEW DAILY SKINS: 5 BONE SOLDIERS WITH GLOWING EYES',
+    items: [
+      'FROM 4PM ON DEC 19 THE DAILY SHOP HAS 5 NEW SKELETON COMMANDO SKINS, 50 GOLD EACH: BONE SOLDIER, PURPLE, GREEN, INVERTED AND GILDED (GOLD BONES).',
+      'THEIR EYES REALLY GLOW: A PULSING HALO WITH LITTLE FLAMES DRIFTING OUT OF THE EYE SOCKETS.',
+      'ALL 5 ARE IN THE SHOP EVERY DAY. THE SCOUT SPECIALISTS LEAVE THE SHOP AT 4PM; IF YOU BOUGHT ONE, YOU KEEP IT.',
+    ],
+  },
+  {
     id: 'punt-returns',
     title: 'PUNTS ARE PLAYED OUT NOW: POWER BAR + PUNT RETURNS',
     items: [

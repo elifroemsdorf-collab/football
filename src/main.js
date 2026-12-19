@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, BONE_ORDER, BONE_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountBlockMine } from './blockmine.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -1515,9 +1515,11 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set(['sc_scout', 'sc_nohat', 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
+  const NEW_IN_SHOP = new Set([...BONE_ORDER, 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
     ...ROBO_ORDER.flatMap((k) => ['rb_' + k, 'ball_' + k, 'cape_' + k, 'pack_robo_' + k])]);
   const today = dailySkins();
+  // Until the BONE SOLDIERs arrive (4pm Dec 19), count down to that instead of midnight
+  const dailyLeft = () => { const n = Date.now(); return n < BONE_START ? Math.min(BONE_START - n, msToGameMidnight()) : msToGameMidnight(); };
   const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };
   const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
     <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}" data-item="${item}" data-price="${price}" data-name="${name}" tabindex="0" role="button" title="Click to see it bigger">
@@ -1557,7 +1559,7 @@ async function shopScreen() {
                 <button class="btn alt open-crate" data-crate="${kind}" ${gold < cr.price ? 'disabled' : ''}><i class="coin"></i> ${cr.price} · OPEN</button>
               </div>`; }).join('')}
           </div>`) : ''}
-        ${sec('#e8503a', 'DAILY SKINS', `NEW SKINS IN <b class="daily-timer">${leftText(msToGameMidnight())}</b>`, grid(
+        ${sec('#e8503a', 'DAILY SKINS', `NEW SKINS IN <b class="daily-timer">${leftText(dailyLeft())}</b>`, grid(
           today.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: DAILY_PRICE, sub: 'TODAY ONLY' }))))}
         ${HEROES_ON_SALE ? sec('#e53935', 'SUPER HEROES', 'FULL COSTUMES · THE HELMET COMES WITH THE SUIT', `
           ${label('SKINS', HERO_PRICE)}${grid(HERO_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE })))}
@@ -1644,7 +1646,7 @@ async function shopScreen() {
     const el = app.querySelector('.daily-timer');
     if (!el) { clearInterval(dailyTimer); return; }
     if (dailySkins().join() !== today.join()) { clearInterval(dailyTimer); if (!document.querySelector('.item-pop')) shopScreen(); return; }
-    el.textContent = leftText(msToGameMidnight());
+    el.textContent = leftText(dailyLeft());
   }, 15000);
   current = () => { clearInterval(heroTimer); clearInterval(dailyTimer); };
   app.querySelector('.back').onclick = () => menuScreen();

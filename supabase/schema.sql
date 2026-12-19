@@ -1031,7 +1031,7 @@ $$;
 -- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
 -- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink','sc_scout','sc_nohat']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink','sc_scout','sc_nohat','bs_bone','bs_purple','bs_green','bs_invert','bs_gilded']
 $$;
 -- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
 -- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
@@ -1049,13 +1049,17 @@ $$;
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
 -- = the 2 SCOUT SPECIALIST skins (Dec 2026; the GRAVE TROOPERs, INITIAL STRIKE SPECIALIST and the Rouge Raiders
 -- left the shop, owners keep them)
-create or replace function public._daily_pool() returns text[] language sql immutable as $$
-  select array['sc_scout','sc_nohat']
+-- From 4pm Dec 19 2026 (game clock): the 5 BONE SOLDIER skins replace the SCOUT SPECIALISTs (owners keep them).
+-- Same switch time as BONE_START in src/constants.js.
+create or replace function public._daily_pool() returns text[] language sql stable as $$
+  select case when now() >= timestamptz '2026-12-19 22:00:00+00'
+    then array['bs_bone','bs_purple','bs_green','bs_invert','bs_gilded']
+    else array['sc_scout','sc_nohat'] end
 $$;
 create or replace function public._daily_today() returns text[] language sql stable as $$
-  select array_agg(p[1 + ((3 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
+  select array_agg(p[1 + ((5 * k + i) % cardinality(p) + cardinality(p)) % cardinality(p)] order by i)
     from (select _daily_pool() as p, ((now() at time zone _game_tz())::date - date '2026-01-01') as k) x,
-         generate_series(0, least(3, cardinality(_daily_pool())) - 1) as i
+         generate_series(0, least(5, cardinality(_daily_pool())) - 1) as i
 $$;
 
 -- Christmas crate items (shop crates, until the pass ends). Order inside each list:

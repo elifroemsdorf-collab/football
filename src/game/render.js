@@ -1869,6 +1869,66 @@ export class Renderer {
   }
 
   // Hero costumes: drawn over the normal body + helmet
+  // BONE SOLDIER (original design): a skeleton commando. Open tactical vest over a ribcage, a spine and pelvis,
+  // bone arms with a knuckle wrap, cargo pants with knee bones poking out, a cracked skull with a jaw and glowing
+  // eyes: a pulsing halo, a bright core and little flame wisps drifting up out of the sockets.
+  boneDetails(sx, sy, f, h, armOff, px) {
+    const ctx = this.x, b = h.bone, bD = h.boneD, gap = h.gap;
+    const t = this.time || 0;
+    px(-6, -19, 12, 11, gap);                                       // dark inside the ribcage
+    px(-1, -19, 2, 10, b);                                          // spine
+    for (let r = 0; r < 4; r++) { px(-5, -18 + r * 2, 4, 1, b); px(1, -18 + r * 2, 4, 1, b); }   // ribs
+    px(-5, -18, 1, 7, bD); px(4, -18, 1, 7, bD);
+    px(-4, -10, 8, 2, b); px(-1, -10, 2, 1, gap);                   // pelvis
+    px(-6, -19, 2, 10, h.main); px(4, -19, 2, 10, h.main);          // open vest
+    px(-6, -19, 3, 1, h.trim); px(3, -19, 3, 1, h.trim);            // vest collar
+    px(-6, -15, 2, 2, h.alt); px(4, -15, 2, 2, h.alt);              // vest pouches
+    px(f > 0 ? -6 : 4, -12, 2, 1, h.trim);                          // pouch strap
+    px(-9, -19 - armOff, 3, 2, h.main); px(6, -19 + armOff, 3, 2, h.main);   // vest shoulders
+    px(-8, -17 - armOff, 1, 4, b); px(7, -17 + armOff, 1, 4, b);    // arm bones
+    px(-9, -14 - armOff, 3, 1, bD); px(6, -14 + armOff, 3, 1, bD);  // elbows
+    px(-9, -13 - armOff, 3, 2, h.alt); px(6, -13 + armOff, 3, 2, h.alt);   // knuckle wraps
+    px(-9, -11 - armOff, 1, 1, b); px(-7, -11 - armOff, 1, 1, b); px(6, -11 + armOff, 1, 1, b); px(8, -11 + armOff, 1, 1, b); // fingers
+    px(-6, -8, 12, 1, h.trim); px(-1, -8, 2, 1, h.alt);             // belt + buckle
+    px(-5, -6, 4, 2, b); px(1, -6, 4, 2, b);                        // knee bones through ripped pants
+    px(-4, -5, 2, 1, bD); px(2, -5, 2, 1, bD);
+    px(-5, -1, 4, 1, h.trim); px(1, -1, 4, 1, h.trim);              // boots
+    // skull
+    px(-5, -30, 10, 7, b); px(-4, -31, 8, 1, b);
+    px(-4, -23, 8, 2, b);                                           // cheekbones
+    px(-3, -21, 6, 2, bD);                                          // jaw
+    for (let k = 0; k < 3; k++) px(-2 + k * 2, -21, 1, 1, b);       // teeth
+    px(-3, -22, 6, 1, gap);
+    px(f > 0 ? 0 : -1, -23, 1, 1, gap);                             // nose hole
+    px(f > 0 ? -4 : 2, -30, 1, 2, bD); px(f > 0 ? -3 : 1, -28, 1, 1, bD);   // crack
+    px(f > 0 ? -5 : 4, -29, 1, 5, bD);                              // back of the skull
+    // eye sockets
+    const e1 = f > 0 ? -2 : -4, e2 = f > 0 ? 2 : 0;
+    px(e1, -27, 3, 3, gap); px(e2, -27, 3, 3, gap);
+    // glowing eyes
+    const pulse = 0.65 + 0.35 * Math.sin(t * 5 + sx * 0.07);
+    ctx.save();
+    for (const ex of [e1, e2]) {
+      const cx = sx + ex + 1.5, cy = sy - 25.5;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 4.5 + pulse * 2);
+      g.addColorStop(0, h.eye); g.addColorStop(0.35, h.eyeG); g.addColorStop(1, h.eyeG + '00');
+      ctx.globalAlpha = 0.45 + pulse * 0.4;
+      ctx.fillStyle = g; ctx.fillRect(cx - 7, cy - 7, 14, 14);      // halo
+      for (let w = 0; w < 3; w++) {                                 // flame wisps drifting up and back
+        const ph = (t * 1.6 + w / 3 + ex * 0.13 + sx * 0.011) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.8;
+        ctx.fillStyle = w ? h.eyeG : h.eye;
+        ctx.fillRect(cx - 0.5 - f * ph * 3 + Math.sin((ph + w) * 9) * 0.6, cy - 1 - ph * 6, 1, 1);
+      }
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = h.eye; ctx.shadowBlur = 4 + pulse * 4;
+    px(e1 + 0.5, -26.5, 2, 2, h.eye); px(e2 + 0.5, -26.5, 2, 2, h.eye);   // bright core
+    ctx.restore();
+    px(e1 + 1, -26, 1, 1, '#ffffff'); px(e2 + 1, -26, 1, 1, '#ffffff');   // hot center
+  }
+
   heroDetails(sx, sy, facing, h, armOff) {
     const ctx = this.x;
     const f = facing > 0 ? 1 : -1;
@@ -2102,6 +2162,8 @@ export class Renderer {
       px(-6, -31, 12, 4, h.helmet); px(-7, -28, 14, 1, h.helmetD); px(-4, -32, 8, 1, h.helmet);
       px(-2, -31, 2, 1, h.helmetD);                                   // the dent
       px(f > 0 ? -5 : 4, -27, 1, 6, h.strap);                         // chin strap
+    } else if (h.bones) {
+      this.boneDetails(sx, sy, f, h, armOff, px);
     } else if (h.robo) {
       this.roboDetails(sx, sy, f, h, armOff, px);
     } else if (h.style) {
