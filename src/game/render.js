@@ -2185,6 +2185,31 @@ export class Renderer {
       px(-5, -30, 10, 4, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap); // camo cap + brim
       px(-3, -30, 2, 1, h.camo); px(1, -29, 2, 1, h.camo2);
       px(-4, -27, 8, 2, h.gog); px(-3, -27, 2, 1, h.gogL); px(1, -27, 2, 1, h.gogL);   // tinted goggles over the eyes line
+    } else if (h.recon) {
+      // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
+      // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair
+      const sk = h.skin, skD = h.skinD;
+      px(-6, -19, 12, 9, h.main);                                     // sleeveless vest
+      px(-1, -17, 1, 7, h.trim);                                      // zipper
+      px(-5, -15, 3, 2, h.trim); px(3, -15, 3, 2, h.trim);            // chest pockets
+      px(-6, -20, 12, 3, h.scarf); px(-5, -17, 4, 2, h.scarf);        // scarf bunched at the neck, tail in front
+      px(-4, -20, 3, 1, h.scarfD); px(1, -19, 3, 1, h.scarfD); px(-4, -16, 2, 1, h.scarfD);
+      px(-9, -19 - armOff, 3, 2, h.main); px(6, -19 + armOff, 3, 2, h.main);   // vest shoulders
+      px(-9, -17 - armOff, 3, 5, sk); px(6, -17 + armOff, 3, 5, sk);           // bare arms
+      px(-9, -15 - armOff, 3, 1, skD); px(6, -15 + armOff, 3, 1, skD);
+      px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
+      px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
+      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.beltD);         // yellow belt + buckle
+      px(-6, -9, 12, 9, h.pants);                                     // cargo pants
+      px(-1, -9, 1, 5, h.pantsD);                                     // seam
+      px(f > 0 ? 3 : -6, -9, 3, 4, h.pantsD); px(f > 0 ? 3 : -6, -9, 3, 1, h.trim);   // thigh pouch
+      px(-5, -5, 4, 2, h.belt); px(1, -5, 4, 2, h.belt);              // yellow knee pads
+      px(-5, -4, 4, 1, h.beltD); px(1, -4, 4, 1, h.beltD);
+      px(-5, -2, 4, 2, h.boot); px(1, -2, 4, 2, h.boot);              // boots
+      px(-4, -28, 8, 9, sk);                                          // head
+      px(-4, -29, 8, 2, h.hair); px(f > 0 ? -4 : 3, -27, 1, 2, h.hair); // short buzzed hair
+      px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
+      px(-2, -21, 3, 1, skD);                                         // jaw
     } else if (h.grave) {
       // GRAVE TROOPER (original design): undead soldier. Torn field jacket with a bandolier, bony hands,
       // a pale rotting face with glowing eyes and stitches, a dented army helmet with a chin strap

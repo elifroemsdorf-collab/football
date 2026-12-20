@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'recon-runner',
+    title: 'NEW SKIN OF THE DAY: RECON RUNNER',
+    items: [
+      'FROM 4PM DEC 20, RECON RUNNER IS THE DAILY SKIN: A CHARCOAL TACTICAL VEST, AN OLIVE SCARF, A YELLOW BELT AND YELLOW KNEE PADS. 50 GOLD.',
+      'THE BONE SOLDIERS LEAVE THE DAILY SHOP. IF YOU BOUGHT ONE, YOU KEEP IT.',
+    ],
+  },
+  {
     id: 'bot-cb-space',
     title: 'MORE SPACE FOR YOUR RECEIVERS VS BOTS',
     items: [
