@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'bot-cb-space',
+    title: 'MORE SPACE FOR YOUR RECEIVERS VS BOTS',
+    items: [
+      'COMPUTER CORNERBACKS NOW GIVE YOUR WIDE RECEIVERS MORE ROOM: EASY +2 YARDS, MEDIUM +1.5, HARD +1, INSANE +0.5.',
+      'WORKS IN EVERY BOT GAME, DYNASTY INCLUDED.',
+    ],
+  },
+  {
     id: 'bot-pocket-presence',
     title: 'SMARTER BOT QUARTERBACKS UNDER PRESSURE',
     items: [

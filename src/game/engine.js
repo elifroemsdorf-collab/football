@@ -100,12 +100,13 @@ export const AI_LEVELS = {
   // read = chance the computer notices you keep calling the same thing
   // bust = chance per play that one AI defender blows his coverage (bites on a fake, reacts very late)
   // eat = chance the QB just takes the sack when a rusher is on him and nobody is open,
+  // sep = extra yards of space the computer's cornerbacks give your wide receivers
   // early = chance he sees a rusher break free and gets the ball out early to someone open
-  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3, eat: 0.5, early: 0.3 },
-  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2, eat: 0.3, early: 0.5 },
-  hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15, eat: 0.2, early: 0.65 },
+  easy: { spd: 0.86, miss: 2.3, react: 0.55, click: [3, 4.4], brk: 0.1, kick: -0.3, dive: 0.7, jump: 0.35, smart: 0.5, read: 0.4, bust: 0.3, eat: 0.5, early: 0.3, sep: 2 },
+  medium: { spd: 1, miss: 1, react: 1, click: [5.2, 7.2], brk: 0.04, kick: 0, dive: 1.6, jump: 0.7, smart: 0.85, read: 0.75, bust: 0.2, eat: 0.3, early: 0.5, sep: 1.5 },
+  hard: { spd: 1.03, miss: 0.75, react: 1.2, click: [6.6, 8.2], brk: 0.02, kick: 0.05, dive: 1.9, jump: 0.75, smart: 0.9, read: 0.85, bust: 0.15, eat: 0.2, early: 0.65, sep: 1 },
   // Insane (normal games only): faster than you, nearly perfect throws, reads everything, never blows a coverage
-  insane: { spd: 1.12, miss: 0.35, react: 1.55, click: [8.6, 10.2], brk: 0, kick: 0.12, dive: 2.6, jump: 0.97, smart: 1, read: 1, bust: 0, eat: 0.1, early: 0.8 },
+  insane: { spd: 1.12, miss: 0.35, react: 1.55, click: [8.6, 10.2], brk: 0, kick: 0.12, dive: 2.6, jump: 0.97, smart: 1, read: 1, bust: 0, eat: 0.1, early: 0.8, sep: 0.5 },
 };
 
 export const otName = (half) => (half <= 3 ? 'OT' : `${half - 2}OT`);
@@ -1669,6 +1670,7 @@ export class Game {
     P[13].cov = { kind: 'deep', react: rand(2.5, 4.5) };
     if (this.isAI(this.defense)) {
       for (let j = 9; j < 14; j++) if (P[j].cov) P[j].cov.react *= this.lv.react;
+      for (const j of [11, 12]) if (P[j].cov) P[j].cov.sep = this.lv.sep || 0;   // cornerbacks play looser on easier levels
       // Mistakes: now and then one defender blows his coverage
       if (Math.random() < (this.lv.bust || 0)) { const j = 9 + Math.floor(Math.random() * 5); if (P[j].cov && !P[j].blitz) P[j].cov.react *= 0.35; }
     }
@@ -1682,14 +1684,14 @@ export class Game {
     if (c.kind === 'man') {
       mark = P[c.man];
       const inside = mark.y < CY ? 1 : -1;
-      tx = mark.x + mark.vx * 0.3 + c.cushion;
+      tx = mark.x + mark.vx * 0.3 + c.cushion + (c.cushion < 0 ? -1 : 1) * (c.sep || 0);
       ty = mark.y + mark.vy * 0.3 + c.shade * inside;
     } else if (c.kind === 'zone') {
       // Deep outside zone: sink, then pick up whoever enters it
       const zx = this.lineX + c.depth + Math.min(this.liveT, 2.5) * 2, zy = c.lane;
       let best = null, bd = 9;
       for (const r of [1, 2, 3]) { const d = Math.hypot(P[r].x - zx, P[r].y - zy); if (d < bd) { bd = d; best = P[r]; } }
-      if (best) { mark = best; tx = best.x + 1.5; ty = best.y * 0.7 + zy * 0.3; } else { tx = zx; ty = zy; }
+      if (best) { mark = best; tx = best.x + 1.5 + (c.sep || 0); ty = best.y * 0.7 + zy * 0.3; } else { tx = zx; ty = zy; }
     } else if (c.kind === 'hook') {
       // Underneath zone, shading toward the closest receiver
       const zx = this.lineX + 6.5, zy = i === 9 ? CY - 7 : CY + 7;
