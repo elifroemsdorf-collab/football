@@ -2173,6 +2173,9 @@ async function adminStats(body) {
       ${tile('ONLINE GAMES · 7 DAYS', n(s.online_week))}
       ${tile('VS COMPUTER TODAY', n(s.ai_today), 'MEDIUM AND UP')}
       ${tile('VS COMPUTER · 7 DAYS', n(s.ai_week))}
+      ${tile('ONLINE GAMES · ALL TIME', n(s.online_all))}
+      ${tile('VS COMPUTER · ALL TIME', n(s.ai_all), 'MEDIUM AND UP')}
+      ${tile('ALL GAMES PLAYED', n(s.games_all), 'EVERY GAME, PER PLAYER, SINCE QUESTS')}
       ${tile('DYNASTY TEAMS', n(s.dynasty_players), `${n(s.dynasty_titles)} TITLES WON`)}
     </div>
     <h3 class="stat-h">ECONOMY + RULES</h3>

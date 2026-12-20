@@ -2221,6 +2221,9 @@ begin
     'online_live',    (select count(*) from matches where status = 'active' and greatest(p1_seen, p2_seen) > now() - interval '1 minute'),
     'ai_today',       (select count(*) from ai_games where created_at >= day0),
     'ai_week',        (select count(*) from ai_games where created_at >= wk0),
+    'online_all',     (select count(*) from matches),
+    'ai_all',         (select count(*) from ai_games),
+    'games_all',      (select coalesce(sum(total), 0) from quest_totals where stat = 'games'),
     'active_week',    (select count(distinct u) from (
                          select p1 as u from matches where created_at >= wk0
                          union select p2 from matches where created_at >= wk0
