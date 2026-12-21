@@ -2199,15 +2199,21 @@ export class Renderer {
       px(-9, -15 - armOff, 3, 1, skD); px(6, -15 + armOff, 3, 1, skD);
       px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
       px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
-      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.beltD);         // yellow belt + buckle
+      if (h.camo) { px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim); }     // dark vest straps
+      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.beltD);         // belt + buckle
       px(-6, -9, 12, 9, h.pants);                                     // cargo pants
+      if (h.camo) {                                                   // camo spots (TRAIL RANGER)
+        for (const [x, y, w] of [[-5, -8, 3], [2, -7, 3], [-3, -4, 2], [3, -3, 2], [-6, -2, 2]]) px(x, y, w, 1, h.camo);
+        for (const [x, y] of [[-2, -7], [4, -5], [-5, -5]]) px(x, y, 2, 1, h.camo2);
+      }
       px(-1, -9, 1, 5, h.pantsD);                                     // seam
       px(f > 0 ? 3 : -6, -9, 3, 4, h.pantsD); px(f > 0 ? 3 : -6, -9, 3, 1, h.trim);   // thigh pouch
-      px(-5, -5, 4, 2, h.belt); px(1, -5, 4, 2, h.belt);              // yellow knee pads
-      px(-5, -4, 4, 1, h.beltD); px(1, -4, 4, 1, h.beltD);
+      px(-5, -5, 4, 2, h.knee || h.belt); px(1, -5, 4, 2, h.knee || h.belt);   // knee pads
+      px(-5, -4, 4, 1, h.kneeD || h.beltD); px(1, -4, 4, 1, h.kneeD || h.beltD);
       px(-5, -2, 4, 2, h.boot); px(1, -2, 4, 2, h.boot);              // boots
       px(-4, -28, 8, 9, sk);                                          // head
       px(-4, -29, 8, 2, h.hair); px(f > 0 ? -4 : 3, -27, 1, 2, h.hair); // short buzzed hair
+      if (h.camo) { px(-3, -30, 7, 1, h.hair); px(f > 0 ? 1 : -4, -31, 3, 1, h.hair); }   // taller blonde top
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
       px(-2, -21, 3, 1, skD);                                         // jaw
     } else if (h.grave) {
