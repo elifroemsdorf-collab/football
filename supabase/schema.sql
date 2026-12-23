@@ -1031,7 +1031,7 @@ $$;
 -- The 2 Airborne paratroopers + the 3 ROUGE RAIDER skins. (The old 'pack_trooper' isn't sold anymore.)
 -- The order matters: it's the rotation order (src/constants.js DAILY_POOL must match).
 create or replace function public._trooper_skins() returns text[] language sql immutable as $$
-  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink','sc_scout','sc_nohat','bs_bone','bs_purple','bs_green','bs_invert','bs_gilded','rc_runner','tr_ranger']
+  select array['rr_raider','at_soldier','rr_checker','at_gold','rr_gold','ds_strike','gt_trooper','gt_zombie','gt_pink','sc_scout','sc_nohat','bs_bone','bs_purple','bs_green','bs_invert','bs_gilded','rc_runner','tr_ranger','fs_sentry']
 $$;
 -- BLOCK MINE EVENT items (see the BLOCK MINE EVENT section at the end): 2 free starter miners +
 -- 8 trader skins, 4 balls (the free pickaxe + 3 trader balls), 3 capes
@@ -1052,7 +1052,8 @@ $$;
 -- From 4pm Dec 19 2026 (game clock): the 5 BONE SOLDIER skins replace the SCOUT SPECIALISTs (owners keep them).
 -- Same switch time as BONE_START in src/constants.js.
 create or replace function public._daily_pool() returns text[] language sql stable as $$
-  select case when now() >= timestamptz '2026-12-21 22:00:00+00' then array['tr_ranger']
+  select case when now() >= timestamptz '2026-12-22 22:00:00+00' then array['fs_sentry']
+    when now() >= timestamptz '2026-12-21 22:00:00+00' then array['tr_ranger']
     when now() >= timestamptz '2026-12-20 22:00:00+00' then array['rc_runner']
     when now() >= timestamptz '2026-12-19 22:00:00+00'
     then array['bs_bone','bs_purple','bs_green','bs_invert','bs_gilded']

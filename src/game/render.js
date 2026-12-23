@@ -2200,6 +2200,11 @@ export class Renderer {
       px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
       px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
       if (h.camo) { px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim); }     // dark vest straps
+      if (h.frost) {                                                  // FROST SENTRY: vest stripes, silver buckles, arm tattoo
+        px(-6, -13, 12, 1, h.trim); px(-9, -18 - armOff, 3, 1, h.trim); px(6, -18 + armOff, 3, 1, h.trim);
+        px(-4, -10, 1, 1, h.beltD); px(3, -10, 1, 1, h.beltD);
+        px(f > 0 ? -8 : 7, -16 + (f > 0 ? -armOff : armOff), 1, 2, h.tat);
+      }
       px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.beltD);         // belt + buckle
       px(-6, -9, 12, 9, h.pants);                                     // cargo pants
       if (h.camo) {                                                   // camo spots (TRAIL RANGER)
@@ -2207,6 +2212,7 @@ export class Renderer {
         for (const [x, y] of [[-2, -7], [4, -5], [-5, -5]]) px(x, y, 2, 1, h.camo2);
       }
       px(-1, -9, 1, 5, h.pantsD);                                     // seam
+      if (h.frost) { px(-6, -7, 5, 1, h.pantsD); px(1, -7, 5, 1, h.pantsD); px(-6, -3, 5, 1, h.pantsD); px(1, -3, 5, 1, h.pantsD); }  // dark bands
       px(f > 0 ? 3 : -6, -9, 3, 4, h.pantsD); px(f > 0 ? 3 : -6, -9, 3, 1, h.trim);   // thigh pouch
       px(-5, -5, 4, 2, h.knee || h.belt); px(1, -5, 4, 2, h.knee || h.belt);   // knee pads
       px(-5, -4, 4, 1, h.kneeD || h.beltD); px(1, -4, 4, 1, h.kneeD || h.beltD);
@@ -2214,6 +2220,10 @@ export class Renderer {
       px(-4, -28, 8, 9, sk);                                          // head
       px(-4, -29, 8, 2, h.hair); px(f > 0 ? -4 : 3, -27, 1, 2, h.hair); // short buzzed hair
       if (h.camo) { px(-3, -30, 7, 1, h.hair); px(f > 0 ? 1 : -4, -31, 3, 1, h.hair); }   // taller blonde top
+      if (h.frost) {                                                  // spiky black hair + hood behind the neck
+        px(-4, -30, 8, 1, h.hair); px(-3, -31, 1, 1, h.hair); px(0, -31, 1, 1, h.hair); px(3, -31, 1, 1, h.hair);
+        px(f > 0 ? -5 : 4, -23, 1, 4, h.scarf); px(-5, -20, 10, 1, h.scarfD);
+      }
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
       px(-2, -21, 3, 1, skD);                                         // jaw
     } else if (h.grave) {

@@ -136,6 +136,10 @@ export const HERO = {
   // Daily skin (from Dec 21 2026, 4pm): TRAIL RANGER (original design, same body as RECON RUNNER): short blonde hair,
   // a teal scarf, a tan sleeveless vest with dark straps, a brown belt, green camo pants, tan knee pads, brown boots
   tr_ranger: { name: 'TRAIL RANGER', hex: '#b39b6e', helmet: '#e3c25e', main: '#a89268', alt: '#2f6b6b', trim: '#4a3d2a', eye: '#111111', pants: '#5b6b46', pantsD: '#3d4a2e', camo: '#3a4530', camo2: '#8a9470', scarf: '#2f6b6b', scarfD: '#1f4a4a', belt: '#5a4128', beltD: '#3a2a18', knee: '#b89a68', kneeD: '#8a7048', wrap: '#5a4128', wrapL: '#7a5a38', boot: '#4a3320', hair: '#e3c25e', skin: '#e0a882', skinD: '#b8805e', recon: true },
+  // Daily skin (from Dec 22 2026, 4pm): FROST SENTRY (original design, same body as RECON RUNNER): a winter-white
+  // sleeveless vest with dark stripes, a charcoal hood bunched at the neck, spiky black hair, an arm tattoo,
+  // white pants with dark bands, a dark belt with silver buckles and a dark thigh pouch
+  fs_sentry: { name: 'FROST SENTRY', hex: '#d9dce2', helmet: '#141418', main: '#d9dce2', alt: '#3a3c44', trim: '#3a3c44', eye: '#111111', pants: '#e4e6ea', pantsD: '#2e3036', scarf: '#3a3c44', scarfD: '#26272c', belt: '#2e3036', beltD: '#b8bcc4', knee: '#e4e6ea', kneeD: '#2e3036', wrap: '#2e3036', wrapL: '#5a5d66', boot: '#2a2b30', hair: '#141418', skin: '#e0b08c', skinD: '#b88866', tat: '#7a5a48', recon: true, frost: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -200,17 +204,20 @@ export const SCOUT_ORDER = ['sc_scout', 'sc_nohat'];
 export const BONE_ORDER = ['bs_bone', 'bs_purple', 'bs_green', 'bs_invert', 'bs_gilded'];
 export const RECON_ORDER = ['rc_runner'];
 export const RANGER_ORDER = ['tr_ranger'];
+export const FROST_ORDER = ['fs_sentry'];
 // At 4pm Dec 19 2026 (game clock) the SCOUT SPECIALISTs leave and the 5 BONE SOLDIERs take over (owners keep the scouts).
 // At 4pm Dec 20 2026 the BONE SOLDIERs leave and RECON RUNNER is the skin of the day (owners keep the bones).
 // At 4pm Dec 21 2026 RECON RUNNER leaves and TRAIL RANGER is the skin of the day.
+// At 4pm Dec 22 2026 TRAIL RANGER leaves and FROST SENTRY is the skin of the day.
 // Same switch times as _daily_pool() in schema.sql.
 export const BONE_START = Date.parse('2026-12-19T22:00:00Z');   // 4:00pm Central (CST = UTC-6)
 export const RECON_START = Date.parse('2026-12-20T22:00:00Z');  // 4:00pm Central
 export const RANGER_START = Date.parse('2026-12-21T22:00:00Z'); // 4:00pm Central
-export const dailyPool = (d = new Date()) => (d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
-export const DAILY_POOL = RANGER_ORDER;
+export const FROST_START = Date.parse('2026-12-22T22:00:00Z');  // 4:00pm Central
+export const dailyPool = (d = new Date()) => (d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = FROST_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = [...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 5;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);
