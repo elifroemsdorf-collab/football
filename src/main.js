@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, FROST_ORDER, FROST_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, DUST_ORDER, DUST_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountBlockMine } from './blockmine.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -1215,6 +1215,7 @@ const neonSwatch = (name, extra = '') =>
 const players = (n) => `${n} ${n === 1 ? 'PLAYER' : 'PLAYERS'}`;
 const SALE_GROUPS = [
   ['DAILY SHOP', '#f6c445', (id) => DAILY_ALL.includes(id)],
+  ['MYTHIC BEASTS', '#ff9a3d', (id) => /^mb_/.test(id) || MYTH_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
   ['ROBO BEASTS', '#7fd3ff', (id) => /^rb_/.test(id) || ROBO_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
   ['FOOD FIGHT', '#ff8a3d', (id) => /^ff_/.test(id) || FOOD_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
   ['STYLE', '#c77dff', (id) => /^sk_/.test(id) || STYLE_ORDER.some((k) => id === 'ball_' + k || id === 'cape_' + k)],
@@ -1233,7 +1234,7 @@ function saleName(id) {
   if (id.startsWith('cape_')) return CAPES[id.slice(5)]?.name || id.toUpperCase();
   if (id.startsWith('ball_')) {
     const k = id.slice(5);
-    return (HERO_BALLS[k] || STYLE_BALLS[k] || FOOD_BALLS[k] || ROBO_BALLS[k] || XMAS_BALLS[k] || BM_BALLS[k])?.name || id.toUpperCase();
+    return (HERO_BALLS[k] || STYLE_BALLS[k] || FOOD_BALLS[k] || ROBO_BALLS[k] || MYTH_BALLS[k] || XMAS_BALLS[k] || BM_BALLS[k])?.name || id.toUpperCase();
   }
   return id.replace(/_/g, ' ').toUpperCase();
 }
@@ -1403,6 +1404,8 @@ function crateReveal(kind, res, done, crate = CRATES[kind]) {
 const POP_INFO = {
   'DAILY SKINS': 'ONLY IN THE SHOP TODAY. NEW SKINS EVERY MIDNIGHT, SO GRAB IT WHILE IT\'S HERE!',
   'FOOD FIGHT': 'SILLY FOOD MASCOT GEAR WITH A BIG FOOD HEAD.',
+  'MYTHIC BEASTS': 'LEGENDARY CREATURE COSTUMES: DRAGON, PHOENIX, GRIFFIN, KRAKEN, MINOTAUR AND YETI, WITH MATCHING BALLS AND CAPES.',
+  'SUPER HEROES V2': 'A BRAND NEW HERO SQUAD. THE FIRST SUPER HEROES LEFT THE SHOP, BUT IF YOU OWN ONE YOU KEEP IT.',
   'ROBO BEASTS': 'ANIMAL MECH SUITS WITH A ROBOT BEAST HEAD AND GLOWING EYES. THE BALLS AND CAPES GLOW TOO.',
   'EARTH BUDDIES': 'BLOCKY BUDDIES WITH A CARVED MASK AND GLOWING EYES. YOU PLAY AS THE BUDDY.',
   'CELEBRATIONS': 'AFTER A TOUCHDOWN THE CAMERA ZOOMS IN AND YOU PICK IT FROM YOUR WHEEL.',
@@ -1515,11 +1518,11 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set([...FROST_ORDER, 'hero_brute', 'hero_shield', 'ball_brute', 'ball_shield', 'pack_hero_brute', 'pack_hero_shield',
-    ...ROBO_ORDER.flatMap((k) => ['rb_' + k, 'ball_' + k, 'cape_' + k, 'pack_robo_' + k])]);
+  const NEW_IN_SHOP = new Set([...DUST_ORDER, ...HERO_SHOP.flatMap((n) => [n, 'pack_' + n]), ...HERO_BALL_SHOP.map((k) => 'ball_' + k),
+    ...MYTH_ORDER.flatMap((k) => ['mb_' + k, 'ball_' + k, 'cape_' + k, 'pack_myth_' + k])]);
   const today = dailySkins();
-  // Until FROST SENTRY arrives (4pm Dec 22), count down to that instead of midnight
-  const dailyLeft = () => { const n = Date.now(); return n < FROST_START ? Math.min(FROST_START - n, msToGameMidnight()) : msToGameMidnight(); };
+  // Until DUST RUNNER arrives (4pm Dec 23), count down to that instead of midnight
+  const dailyLeft = () => { const n = Date.now(); return n < DUST_START ? Math.min(DUST_START - n, msToGameMidnight()) : msToGameMidnight(); };
   const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };
   const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
     <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}" data-item="${item}" data-price="${price}" data-name="${name}" tabindex="0" role="button" title="Click to see it bigger">
@@ -1536,6 +1539,7 @@ async function shopScreen() {
   const heroArt = (n) => `<canvas class="hero-pv" data-hero="${n}" width="120" height="132" aria-label="${HERO[n].name} skin"></canvas>`;
   const packArt = (list) => `<div class="pack-row">${list.map((n) => `<canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas>`).join('')}</div>`;
   const foodOwned = (k) => owned.has('ff_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
+  const mythOwned = (k) => owned.has('mb_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
   const roboOwned = (k) => owned.has('rb_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
   const buddyMiss = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
   setScreen(`
@@ -1561,21 +1565,29 @@ async function shopScreen() {
           </div>`) : ''}
         ${sec('#e8503a', 'DAILY SKINS', `NEW SKINS IN <b class="daily-timer">${leftText(dailyLeft())}</b>`, grid(
           today.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: DAILY_PRICE, sub: 'TODAY ONLY' }))))}
-        ${HEROES_ON_SALE ? sec('#e53935', 'SUPER HEROES', 'FULL COSTUMES · THE HELMET COMES WITH THE SUIT', `
-          ${label('SKINS', HERO_PRICE)}${grid(HERO_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE })))}
-          ${label('FOOTBALLS', HERO_BALL_PRICE)}${grid(HERO_BALL_ORDER.map((k) => card({ art: `<canvas class="hb-pv" data-hb="${k}" width="120" height="72" aria-label="${HERO_BALLS[k].name}"></canvas>`,
+        ${HEROES_ON_SALE ? sec('#e53935', 'SUPER HEROES V2', 'FULL COSTUMES · THE HELMET COMES WITH THE SUIT', `
+          ${label('SKINS', HERO_PRICE)}${grid(HERO_SHOP.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE })))}
+          ${label('FOOTBALLS', HERO_BALL_PRICE)}${grid(HERO_BALL_SHOP.map((k) => card({ art: `<canvas class="hb-pv" data-hb="${k}" width="120" height="72" aria-label="${HERO_BALLS[k].name}"></canvas>`,
             name: HERO_BALLS[k].name, item: 'ball_' + k, price: HERO_BALL_PRICE, sub: HERO_BALLS[k].trail ? `${HERO_BALLS[k].trail} TRAIL` : '' })))}
-          ${label('PACKS · SKIN + FOOTBALL', HERO_PACK_PRICE)}${grid(HERO_ORDER.map((n) => { const k = heroBallOf(n); return card({ item: 'pack_' + n, price: HERO_PACK_PRICE, alt: true,
+          ${label('PACKS · SKIN + FOOTBALL', HERO_PACK_PRICE)}${grid(HERO_SHOP.map((n) => { const k = heroBallOf(n); return card({ item: 'pack_' + n, price: HERO_PACK_PRICE, alt: true,
             have: owned.has(n) && owned.has('ball_' + k), name: `${HERO[n].name} PACK`,
             art: `<div class="set-art"><canvas class="hero-pv small" data-hero="${n}" width="80" height="88" aria-label="${HERO[n].name} skin"></canvas><canvas class="hb-pv small" data-hb="${k}" width="80" height="48" aria-label="${HERO_BALLS[k].name}"></canvas></div>` }); }))}`) : ''}
-        ${sec('#4ff0ff', 'ROBO BEASTS', 'ANIMAL MECH SUITS', `
+        ${sec('#ff9a3d', 'MYTHIC BEASTS', 'LEGENDARY CREATURE COSTUMES', `
+          ${label('SKINS', MYTH_SKIN_PRICE)}${grid(MYTH_ORDER.map((k) => card({ art: heroArt('mb_' + k), name: HERO['mb_' + k].name, item: 'mb_' + k, price: MYTH_SKIN_PRICE })))}
+          ${label('BALLS', MYTH_BALL_PRICE)}${grid(MYTH_ORDER.map((k) => card({ art: `<canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${MYTH_BALLS[k].name}"></canvas>`, name: MYTH_BALLS[k].name, item: 'ball_' + k, price: MYTH_BALL_PRICE })))}
+          ${label('CAPES', MYTH_CAPE_PRICE)}${grid(MYTH_ORDER.map((k) => card({ art: `<canvas class="cape-shop" data-cape="${k}" width="96" height="96" aria-label="${CAPES[k].name}"></canvas>`, name: CAPES[k].name, item: 'cape_' + k, price: MYTH_CAPE_PRICE })))}
+          ${label('FULL SETS · SKIN + BALL + CAPE', MYTH_SET_PRICE)}${grid(MYTH_ORDER.map((k) => card({ item: 'pack_myth_' + k, price: MYTH_SET_PRICE, alt: true, have: mythOwned(k), name: `${HERO['mb_' + k].name} SET`,
+            art: `<div class="set-art"><canvas class="hero-pv small" data-hero="mb_${k}" width="80" height="88" aria-label="${HERO['mb_' + k].name} skin"></canvas>
+              <canvas class="cape-shop small" data-cape="${k}" width="48" height="48" aria-label="${CAPES[k].name}"></canvas>
+              <canvas class="ci-pv style-ball small" data-ci="ball_${k}" width="48" height="32" aria-label="${MYTH_BALLS[k].name}"></canvas></div>` })))}`)}
+        ${ROBO_ON_SALE ? sec('#4ff0ff', 'ROBO BEASTS', 'ANIMAL MECH SUITS', `
           ${label('SKINS', ROBO_SKIN_PRICE)}${grid(ROBO_ORDER.map((k) => card({ art: heroArt('rb_' + k), name: HERO['rb_' + k].name, item: 'rb_' + k, price: ROBO_SKIN_PRICE })))}
           ${label('BALLS', ROBO_BALL_PRICE)}${grid(ROBO_ORDER.map((k) => card({ art: `<canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${ROBO_BALLS[k].name}"></canvas>`, name: ROBO_BALLS[k].name, item: 'ball_' + k, price: ROBO_BALL_PRICE })))}
           ${label('CAPES', ROBO_CAPE_PRICE)}${grid(ROBO_ORDER.map((k) => card({ art: `<canvas class="cape-shop" data-cape="${k}" width="96" height="96" aria-label="${CAPES[k].name}"></canvas>`, name: CAPES[k].name, item: 'cape_' + k, price: ROBO_CAPE_PRICE })))}
           ${label('FULL SETS · SKIN + BALL + CAPE', ROBO_SET_PRICE)}${grid(ROBO_ORDER.map((k) => card({ item: 'pack_robo_' + k, price: ROBO_SET_PRICE, alt: true, have: roboOwned(k), name: `${HERO['rb_' + k].name} SET`,
             art: `<div class="set-art"><canvas class="hero-pv small" data-hero="rb_${k}" width="80" height="88" aria-label="${HERO['rb_' + k].name} skin"></canvas>
               <canvas class="cape-shop small" data-cape="${k}" width="48" height="48" aria-label="${CAPES[k].name}"></canvas>
-              <canvas class="ci-pv style-ball small" data-ci="ball_${k}" width="48" height="32" aria-label="${ROBO_BALLS[k].name}"></canvas></div>` })))}`)}
+              <canvas class="ci-pv style-ball small" data-ci="ball_${k}" width="48" height="32" aria-label="${ROBO_BALLS[k].name}"></canvas></div>` })))}`) : ''}
         ${FOOD_ON_SALE ? sec('#ff8a3d', 'FOOD FIGHT', 'BIG-HEAD FOOD MASCOTS', `
           ${label('SKINS', FOOD_SKIN_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: heroArt('ff_' + k), name: HERO['ff_' + k].name, item: 'ff_' + k, price: FOOD_SKIN_PRICE })))}
           ${label('BALLS', FOOD_BALL_PRICE)}${grid(FOOD_ORDER.map((k) => card({ art: `<canvas class="ci-pv style-ball" data-ci="ball_${k}" width="96" height="64" aria-label="${FOOD_BALLS[k].name}"></canvas>`, name: FOOD_BALLS[k].name, item: 'ball_' + k, price: FOOD_BALL_PRICE })))}
@@ -1671,9 +1683,10 @@ async function shopScreen() {
   const buy = async (b) => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
-    const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk] || ROBO_BALLS[bk];
+    const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk] || ROBO_BALLS[bk] || MYTH_BALLS[bk];
     const what = item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
       : item.startsWith('pack_food_') ? `the ${HERO['ff_' + item.slice(10)].name} SET (skin + ball + cape)`
+      : item.startsWith('pack_myth_') ? `the ${HERO['mb_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_robo_') ? `the ${HERO['rb_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_set_') ? `the ${HERO['sk_' + item.slice(9)].name} SET (skin + ball + cape)`
       : HERO[item.replace(/^pack_/, '')] && item.startsWith('pack_') ? `the ${HERO[item.slice(5)].name} PACK (skin + ${HERO_BALLS[heroBallOf(item.slice(5))].name})`
@@ -1732,6 +1745,8 @@ async function inventoryScreen() {
   const myStyleBalls = STYLE_ORDER.filter((k) => owned.has('ball_' + k));
   const myFoodSkins = FOOD_ORDER.map((k) => 'ff_' + k).filter((n) => owned.has(n));
   const myFoodBalls = FOOD_ORDER.filter((k) => owned.has('ball_' + k));
+  const myMythSkins = MYTH_ORDER.map((k) => 'mb_' + k).filter((n) => owned.has(n));
+  const myMythBalls = MYTH_ORDER.filter((k) => owned.has('ball_' + k));
   const myRoboSkins = ROBO_ORDER.map((k) => 'rb_' + k).filter((n) => owned.has(n));
   const myRoboBalls = ROBO_ORDER.filter((k) => owned.has('ball_' + k));
   const myHeroes = HERO_ORDER.filter((n) => owned.has(n));
@@ -1771,6 +1786,7 @@ async function inventoryScreen() {
     ...myHeroes.map((n) => ({ key: n, name: HERO[n].name })),
     ...myStyleSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myFoodSkins.map((n) => ({ key: n, name: HERO[n].name })),
+    ...myMythSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myRoboSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
@@ -1808,7 +1824,7 @@ async function inventoryScreen() {
           ${myNeon.length ? `<p class="label">NEON</p>${neonRow('j')}` : ''}
           <p class="label">COSTUMES</p>
           ${costumes.length ? `<div class="costumes">${costumes.map(costumeBtn).join('')}</div>`
-            : '<p class="dim tiny">NO COSTUMES YET. GET SUPER HERO, ROBO BEAST AND DAILY SKINS IN THE SHOP.</p>'}
+            : '<p class="dim tiny">NO COSTUMES YET. GET SUPER HERO, MYTHIC BEAST AND DAILY SKINS IN THE SHOP.</p>'}
           ${medal === 1 ? `<div class="lb-skin gold have"><b>#1</b> CROWN ON YOUR SKIN <button class="btn small crown-toggle"></button></div>` : ''}
           <p class="dim tiny">${medal ? `YOU'RE #${medal} ON THE LEADERBOARD${medal === 1 ? '' : `, SO THE ${METAL[metalKey].name} SKIN IS YOURS`} WHILE YOU HOLD THAT SPOT.` : 'TOP 3 ON THE LEADERBOARD UNLOCKS A CROWN (#1), AN ALL-SILVER SKIN (#2) OR AN ALL-BRONZE SKIN (#3) WHILE YOU HOLD THAT SPOT.'}</p>
         </section>
@@ -1836,6 +1852,7 @@ async function inventoryScreen() {
             ${myXBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${XMAS_BALLS[k].name}</button>`).join('')}
             ${myStyleBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${STYLE_BALLS[k].name}</button>`).join('')}
             ${myFoodBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${FOOD_BALLS[k].name}</button>`).join('')}
+            ${myMythBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${MYTH_BALLS[k].name}</button>`).join('')}
             ${myRoboBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${ROBO_BALLS[k].name}</button>`).join('')}
             ${myBmBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${k === 'pickaxe' ? `${PICK_LEVELS[Math.min(5, profile.pick_level | 0)].name} PICKAXE` : BM_BALLS[k].name}</button>`).join('')}
           </div>
@@ -2061,6 +2078,9 @@ const GIVE_ITEMS = () => [
   ...FOOD_ORDER.map((k) => ['ff_' + k, `${HERO['ff_' + k].name} SKIN`]),
   ...FOOD_ORDER.map((k) => ['ball_' + k, FOOD_BALLS[k].name]),
   ...FOOD_ORDER.map((k) => ['cape_' + k, CAPES[k].name]),
+  ...MYTH_ORDER.map((k) => ['mb_' + k, `${HERO['mb_' + k].name} SKIN`]),
+  ...MYTH_ORDER.map((k) => ['ball_' + k, MYTH_BALLS[k].name]),
+  ...MYTH_ORDER.map((k) => ['cape_' + k, CAPES[k].name]),
   ...ROBO_ORDER.map((k) => ['rb_' + k, `${HERO['rb_' + k].name} SKIN`]),
   ...ROBO_ORDER.map((k) => ['ball_' + k, ROBO_BALLS[k].name]),
   ...ROBO_ORDER.map((k) => ['cape_' + k, CAPES[k].name]),

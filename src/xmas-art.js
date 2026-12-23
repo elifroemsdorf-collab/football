@@ -49,6 +49,10 @@ function capeColor(kind, C, i, t) {
   if (kind === 'cave') return i % 4 === 2 ? C.trim : i % 6 === 5 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (kind === 'drake') return i % 3 === 1 ? C.spot : i === 6 ? C.trim : C.main;                         // scales
   if (C.food) return i % 4 === 1 ? C.spot : i % 5 === 3 ? C.dark : C.main;
+  if (C.myth === 'fire') return i === Math.floor(t * 10) % 14 ? C.spot : i % 3 === 1 ? C.trim : i % 4 === 0 ? C.dark : C.main;   // MYTHIC: flames run up
+  if (C.myth === 'scale') return i % 2 ? C.dark : C.main;
+  if (C.myth === 'feather') return i % 3 === 2 ? C.trim : i % 2 ? C.dark : C.main;
+  if (C.myth === 'fur') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (C.robo) return i === Math.floor(t * 8) % 14 ? C.trim : i % 4 === 2 ? C.spot : i % 3 === 0 ? C.dark : C.main;   // ROBO: glow runs down the panels   // Food Fight: sprinkles/toppings
   return i % 3 === 0 ? C.dark : C.main;
 }
@@ -124,6 +128,14 @@ function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
     }
     if (kind === 'burger') for (let row = 2; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); }
     if (kind === 'hotdog') for (let row = 1; row < len - 1; row++) dot(row, 0.5 + Math.sin(row * 1.3) * 0.15, C.spot);
+  } else if (C.myth) {
+    // MYTHIC BEASTS: scales in offset rows, feather V marks, rising embers, or fur tufts, with a little shimmer
+    if (C.myth === 'scale') for (let row = 1; row < len - 1; row += 2) for (const fr of row % 4 === 1 ? [0.2, 0.5, 0.8] : [0.35, 0.65]) dot(row, fr, C.trim);
+    if (C.myth === 'feather') for (let row = 2; row < len - 1; row += 3) { dot(row, 0.3, C.trim); dot(row + 1, 0.38, C.trim); dot(row, 0.7, C.trim); dot(row + 1, 0.62, C.trim); }
+    if (C.myth === 'fire') for (let k = 0; k < 6; k++) { const ph = (t * 1.5 + k / 6 + phase) % 1, row = Math.floor((1 - ph) * (len - 2)) + 1; dot(row, 0.15 + ((k * 37) % 70) / 100, k % 2 ? C.spot : C.trim); }
+    if (C.myth === 'fur') for (let row = 1; row < len - 1; row += 2) dot(row, ((row * 41) % 10) / 10, C.spot);
+    const sh = Math.floor((t * 6 + phase * 3) % Math.max(1, len));
+    if (sh > 0 && sh < len - 1) dot(sh, 0.5, '#ffffff');
   } else if (C.robo) {
     // metal panels: seams every few rows, rivets at the sides, and a glowing circuit line down the middle
     for (let row = 3; row < len - 1; row += 4) { const [x0, wd] = rows[row]; ctx.fillStyle = C.dark; ctx.fillRect(x0, top + row, wd, 1); dot(row - 1, 0.08, C.spot); dot(row - 1, 0.92, C.spot); }

@@ -1,5 +1,5 @@
 import { drawPickaxeAt, drawBmBall, drawArmor, drawBmSkin } from '../blockmine-art.js';
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, capeKind } from '../constants.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, MYTH_BALLS, capeKind } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -1919,6 +1919,91 @@ export class Renderer {
     }
   }
 
+  // MYTHIC BEASTS: creature costumes (no metal). Scales, feathers or fur on the body and a beast head with glowing eyes
+  mythDetails(sx, sy, f, h, armOff, px) {
+    const time = this.time || 0, k = h.myth, ctx = this.x;
+    const glow = 0.6 + 0.4 * Math.sin(time * 4 + sx * 0.04);
+    const eye = (x, y, w = 2, hh = 1) => { ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 3 + glow * 3; px(x, y, w, hh, h.eye); ctx.restore(); };
+    px(-6, -19, 12, 11, h.main);
+    if (k === 'dragon' || k === 'kraken') {                         // scale rows
+      for (let y = -18; y < -9; y += 2) for (let x = -5 + ((y / 2) & 1); x < 6; x += 2) px(x, y, 1, 1, h.trim);
+      px(-3, -18, 6, 9, h.alt);                                     // belly plates
+      for (let y = -17; y < -9; y += 2) px(-3, y, 6, 1, h.main);
+    } else if (k === 'phoenix' || k === 'griffin') {                // feathers
+      if (k === 'phoenix') for (let y = -18; y < -9; y += 3) for (let x = -6; x < 6; x += 3) { px(x, y, 2, 2, h.alt); px(x + 1, y + 2, 1, 1, h.trim); }
+      else { px(-6, -19, 12, 3, h.alt); for (let y = -15; y < -9; y += 2) for (let x = -5 + ((y + 15) / 2 & 1); x < 6; x += 3) px(x, y, 2, 1, h.trim); }   // white ruff + lion fur
+    } else {                                                        // shaggy fur
+      for (let x = -6; x < 6; x += 2) { px(x, -10, 1, 2, h.main); px(x + 1, -18, 1, 1, h.trim); px(x, -14, 1, 1, h.trim); }
+    }
+    px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);   // arms
+    px(-9, -12 - armOff, 3, 2, h.trim); px(6, -12 + armOff, 3, 2, h.trim);   // claws / hands
+    px(-10, -11 - armOff, 1, 1, h.alt); px(9, -11 + armOff, 1, 1, h.alt);
+    if (k === 'dragon') {
+      px(f > 0 ? -12 : 7, -22, 5, 8, h.trim); px(f > 0 ? -13 : 10, -24, 3, 3, h.trim);   // folded wing on the back
+      for (let i = 0; i < 3; i++) px(f > 0 ? -12 + i : 9 - i, -15 + i, 1, 2, h.main);
+      px(f > 0 ? -9 : 6, -6, 3, 2, h.main); px(f > 0 ? -11 : 8, -4, 3, 2, h.main);   // tail
+      px(-5, -29, 10, 8, h.main); px(f > 0 ? 3 : -8, -26, 5, 4, h.main);   // head + snout
+      px(f > 0 ? 3 : -8, -22, 5, 1, h.alt); px(-5, -22, 10, 1, h.alt);     // jaw
+      px(f > 0 ? 6 : -7, -26, 1, 1, h.trim);                          // nostril
+      px(-4, -32, 2, 3, h.alt); px(2, -32, 2, 3, h.alt); px(-5, -33, 1, 1, h.alt); px(4, -33, 1, 1, h.alt);   // horns
+      for (let i = 0; i < 3; i++) px(-3 + i * 2, -30, 1, 1, h.trim);  // head spikes
+      eye(f > 0 ? 0 : -2, -27);
+      if ((time * 1.2 + sx * 0.02) % 4 < 0.5) {                       // a puff of fire now and then
+        ctx.save(); ctx.shadowColor = '#ff7a1a'; ctx.shadowBlur = 5;
+        px(f > 0 ? 8 : -12, -25, 4, 2, '#ff7a1a'); px(f > 0 ? 11 : -14, -25, 2, 1, '#ffd23f'); ctx.restore();
+      }
+    } else if (k === 'phoenix') {
+      for (let i = 0; i < 4; i++) {                                   // fiery wing feathers on the arms
+        const fl = Math.floor((time * 8 + i) % 3);
+        px(-11 - (i % 2), -18 - armOff + i * 2, 2, 2, fl ? h.alt : h.main); px(9 + (i % 2), -18 + armOff + i * 2, 2, 2, fl ? h.main : h.alt);
+      }
+      px(-5, -29, 10, 8, h.main); px(-4, -27, 8, 5, h.alt);           // head + bright face
+      px(f > 0 ? 4 : -7, -25, 3, 2, h.trim); px(f > 0 ? 6 : -7, -23, 1, 1, h.trim);   // beak
+      for (let i = 0; i < 4; i++) {                                   // flickering flame crest
+        const ph = (time * 3 + i * 0.3) % 1;
+        ctx.globalAlpha = 1 - ph * 0.5; px(-3 + i * 2, -31 - ph * 3, 1, 2 + ph * 2, i % 2 ? h.alt : '#ff3b1a'); ctx.globalAlpha = 1;
+      }
+      eye(f > 0 ? 1 : -3, -26);
+      px(f > 0 ? -9 : 6, -8, 3, 4, h.alt); px(f > 0 ? -10 : 8, -5, 2, 3, '#ff3b1a');   // tail feathers
+    } else if (k === 'griffin') {
+      px(f > 0 ? -11 : 6, -20, 5, 9, h.alt); for (let i = 0; i < 4; i++) px(f > 0 ? -11 : 10, -19 + i * 2, 1, 1, h.trim);   // eagle wing
+      px(-5, -29, 10, 9, h.alt); px(-5, -22, 10, 1, h.trim);          // white eagle head
+      px(f > 0 ? 4 : -7, -26, 3, 2, '#f2b632'); px(f > 0 ? 6 : -7, -24, 1, 2, '#f2b632');   // hooked beak
+      px(f > 0 ? -6 : 4, -28, 2, 3, h.alt); px(f > 0 ? -7 : 5, -27, 1, 2, h.trim);   // head feathers
+      eye(f > 0 ? 1 : -3, -26);
+      px(f > 0 ? -9 : 6, -7, 3, 1, h.main); px(f > 0 ? -11 : 9, -8, 2, 2, h.trim);   // lion tail tuft
+    } else if (k === 'kraken') {
+      px(-5, -31, 10, 10, h.main); px(-4, -32, 8, 1, h.main);         // round head
+      for (let i = 0; i < 3; i++) px(-4 + i * 3, -30 + (i % 2), 1, 1, h.alt);   // spots
+      const wig = Math.sin(time * 5 + sx * 0.05);
+      for (let i = 0; i < 4; i++) {                                   // tentacles hanging from the face
+        const x = -4 + i * 2.5, len = 3 + (i % 2);
+        px(x, -21, 1.5, len, h.main); px(x + (wig > 0 ? 0.5 : -0.5), -21 + len, 1.5, 1, h.alt);
+      }
+      px(f > 0 ? -8 : 6, -16 - armOff, 2, 1, h.alt); px(f > 0 ? -8 : 6, -14 - armOff, 2, 1, h.alt);   // suckers
+      eye(-4, -26); eye(1, -26);
+    } else if (k === 'minotaur') {
+      px(-7, -20, 14, 3, h.main);                                     // big shoulders
+      px(-5, -29, 10, 9, h.main); px(-3, -23, 6, 3, h.trim);          // head + muzzle
+      px(-2, -22, 1, 1, '#1a0a04'); px(1, -22, 1, 1, '#1a0a04');      // nostrils
+      px(-1, -21, 2, 1, '#e0b030');                                   // nose ring
+      px(-9, -29, 4, 2, h.alt); px(5, -29, 4, 2, h.alt); px(-10, -31, 2, 2, h.alt); px(8, -31, 2, 2, h.alt);   // horns
+      px(-6, -27, 1, 2, h.main); px(5, -27, 1, 2, h.main);            // ears
+      eye(-3, -26); eye(1, -26);
+      px(-5, -1, 4, 1, '#1a0a04'); px(1, -1, 4, 1, '#1a0a04');        // hooves
+      if ((time * 1.5 + sx * 0.02) % 3 < 0.4) { ctx.save(); ctx.globalAlpha = 0.6; px(f > 0 ? 3 : -6, -22, 3, 1, '#ffffff'); ctx.restore(); }   // snort
+    } else if (k === 'yeti') {
+      px(-7, -20, 14, 2, h.main); for (let x = -7; x < 7; x += 2) px(x, -21, 1, 1, h.main);   // fluffy shoulders
+      px(-11, -17 - armOff, 2, 6, h.main); px(9, -17 + armOff, 2, 6, h.main);   // shaggy arm fur
+      px(-6, -30, 12, 10, h.main); for (let x = -6; x < 6; x += 2) px(x, -31, 1, 1, h.main);   // furry head
+      px(-4, -27, 8, 6, h.alt);                                       // blue-gray face
+      px(-3, -22, 6, 1, '#3a4a58'); px(-2, -22, 1, 1, '#ffffff'); px(1, -22, 1, 1, '#ffffff');   // mouth + fangs
+      px(-5, -32, 2, 2, '#c9d6e0'); px(3, -32, 2, 2, '#c9d6e0');      // little horns
+      eye(-3, -26); eye(1, -26);
+      px(-6, -1, 5, 1, h.trim); px(1, -1, 5, 1, h.trim);              // big feet
+    }
+  }
+
   // Hero costumes: drawn over the normal body + helmet
   // BONE SOLDIER (original design): a skeleton commando. Open tactical vest over a ribcage, a spine and pelvis,
   // bone arms with a knuckle wrap, cargo pants with knee bones poking out, a cracked skull with a jaw and glowing
@@ -2192,8 +2277,11 @@ export class Renderer {
       px(-6, -19, 12, 9, h.main);                                     // sleeveless vest
       px(-1, -17, 1, 7, h.trim);                                      // zipper
       px(-5, -15, 3, 2, h.trim); px(3, -15, 3, 2, h.trim);            // chest pockets
-      px(-6, -20, 12, 3, h.scarf); px(-5, -17, 4, 2, h.scarf);        // scarf bunched at the neck, tail in front
-      px(-4, -20, 3, 1, h.scarfD); px(1, -19, 3, 1, h.scarfD); px(-4, -16, 2, 1, h.scarfD);
+      if (h.dust) px(-3, -20, 6, 1, sk);                              // DUST RUNNER: bare neck, no scarf
+      else {
+        px(-6, -20, 12, 3, h.scarf); px(-5, -17, 4, 2, h.scarf);      // scarf bunched at the neck, tail in front
+        px(-4, -20, 3, 1, h.scarfD); px(1, -19, 3, 1, h.scarfD); px(-4, -16, 2, 1, h.scarfD);
+      }
       px(-9, -19 - armOff, 3, 2, h.main); px(6, -19 + armOff, 3, 2, h.main);   // vest shoulders
       px(-9, -17 - armOff, 3, 5, sk); px(6, -17 + armOff, 3, 5, sk);           // bare arms
       px(-9, -15 - armOff, 3, 1, skD); px(6, -15 + armOff, 3, 1, skD);
@@ -2220,6 +2308,12 @@ export class Renderer {
       px(-4, -28, 8, 9, sk);                                          // head
       px(-4, -29, 8, 2, h.hair); px(f > 0 ? -4 : 3, -27, 1, 2, h.hair); // short buzzed hair
       if (h.camo) { px(-3, -30, 7, 1, h.hair); px(f > 0 ? 1 : -4, -31, 3, 1, h.hair); }   // taller blonde top
+      if (h.dust) {                                                   // DUST RUNNER: harness strap, wrist gadget, low ponytail
+        px(f > 0 ? -4 : 2, -19, 2, 9, h.trim); px(-6, -20, 12, 1, h.main);
+        px(f > 0 ? -9 : 6, -13 + (f > 0 ? -armOff : armOff), 3, 1, h.wrapL);
+        px(-4, -30, 8, 2, h.hair); px(-5, -28, 1, 4, h.hair); px(4, -28, 1, 4, h.hair);
+        px(f > 0 ? -6 : 5, -26, 2, 2, h.hair); px(f > 0 ? -7 : 6, -24, 2, 4, h.hair);
+      }
       if (h.frost) {                                                  // spiky black hair + hood behind the neck
         px(-4, -30, 8, 1, h.hair); px(-3, -31, 1, 1, h.hair); px(0, -31, 1, 1, h.hair); px(3, -31, 1, 1, h.hair);
         px(f > 0 ? -5 : 4, -23, 1, 4, h.scarf); px(-5, -20, 10, 1, h.scarfD);
@@ -2256,6 +2350,149 @@ export class Renderer {
       px(f > 0 ? -5 : 4, -27, 1, 6, h.strap);                         // chin strap
     } else if (h.bones) {
       this.boneDetails(sx, sy, f, h, armOff, px);
+    } else if (h.myth) {
+      this.mythDetails(sx, sy, f, h, armOff, px);
+    } else if (h.key === 'hero_mystic') {
+      // MYSTIC MASTER (original): deep blue tunic, a red cloak with a tall collar, gold sash, a glowing green amulet,
+      // dark swept hair with gray sides, and spinning orange magic sigils on both hands
+      const t = this.time || 0;
+      px(f > 0 ? -8 : 5, -20, 3, 18, h.alt); px(f > 0 ? -9 : 7, -6, 2, 5, h.alt);   // cloak hanging behind
+      px(-6, -21, 12, 2, h.alt); px(-7, -23, 2, 4, h.alt); px(5, -23, 2, 4, h.alt);  // tall cloak collar
+      px(-6, -19, 12, 10, h.main); px(-1, -19, 2, 10, '#16306a');    // tunic + center fold
+      px(-6, -12, 12, 2, h.trim); px(-4, -10, 2, 4, h.trim);         // gold sash + hanging end
+      ctx.save(); ctx.shadowColor = '#5fff8a'; ctx.shadowBlur = 5; px(-1, -18, 2, 2, '#5fff8a'); ctx.restore();   // amulet
+      px(-2, -19, 4, 1, h.trim);
+      px(-9, -18 - armOff, 3, 6, h.main); px(6, -18 + armOff, 3, 6, h.main);
+      px(-9, -13 - armOff, 3, 2, '#c08a5a'); px(6, -13 + armOff, 3, 2, '#c08a5a');   // gloves
+      px(-5, -3, 4, 3, '#3a2a1a'); px(1, -3, 4, 3, '#3a2a1a');       // boots
+      px(-4, -28, 8, 8, '#e0b08c'); px(-2, -21, 4, 1, '#b88866');    // face
+      px(-5, -30, 10, 3, h.hair); px(-5, -28, 1, 4, '#9a9a9a'); px(4, -28, 1, 4, '#9a9a9a');   // hair + gray sides
+      px(-2, -22, 4, 1, h.hair);                                     // goatee
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 1, 1); ctx.fillRect(ex + 3, sy - 25, 1, 1);
+      for (const [hx, hy] of [[-8, -12 - armOff], [7, -12 + armOff]]) {   // magic sigils
+        ctx.save(); ctx.translate(sx + hx, sy + hy); ctx.rotate(t * 3 * (hx < 0 ? 1 : -1));
+        ctx.shadowColor = h.fx; ctx.shadowBlur = 6; ctx.strokeStyle = h.fx; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeRect(-2, -2, 4, 4); ctx.restore();
+      }
+    } else if (h.key === 'hero_panther') {
+      // JUNGLE KING (original): a sleek black suit with a silver claw necklace, glowing purple lines that pulse,
+      // a full black mask with pointed cat ears and white eye lenses
+      const pulse = 0.55 + 0.45 * Math.sin((this.time || 0) * 4 + sx * 0.05);
+      px(-6, -19, 12, 10, h.main); px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      for (let i = 0; i < 5; i++) px(-4 + i * 2, -19 + (i % 2), 1, 2, h.trim);   // silver claw necklace
+      ctx.save(); ctx.globalAlpha = pulse; ctx.shadowColor = h.alt; ctx.shadowBlur = 5;
+      px(-5, -15, 1, 5, h.alt); px(4, -15, 1, 5, h.alt); px(-3, -11, 6, 1, h.alt);   // glowing suit lines
+      px(-8, -16 - armOff, 1, 3, h.alt); px(7, -16 + armOff, 1, 3, h.alt);
+      px(-4, -7, 1, 5, h.alt); px(3, -7, 1, 5, h.alt);
+      ctx.restore();
+      px(-9, -12 - armOff, 3, 1, h.trim); px(6, -12 + armOff, 3, 1, h.trim);        // claw tips on the gloves
+      px(-6, -9, 12, 9, h.pants); px(-5, -1, 4, 1, '#000'); px(1, -1, 4, 1, '#000');
+      px(-5, -29, 10, 9, h.main); px(-5, -32, 2, 3, h.main); px(3, -32, 2, 3, h.main);   // mask + cat ears
+      px(-4, -31, 1, 1, h.trim); px(4, -31, 1, 1, h.trim);
+      px(-1, -29, 2, 4, '#26262c');                                  // ridge down the mask
+      const ex = f > 0 ? sx - 2 : sx - 4;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 26, 2, 1); ctx.fillRect(ex + 4, sy - 26, 2, 1);   // white lenses
+      ctx.fillRect(ex + 1, sy - 27, 1, 1); ctx.fillRect(ex + 4, sy - 27, 1, 1);
+    } else if (h.key === 'hero_hex') {
+      // CRIMSON HEX (original): a crimson corset suit and long flowing cape, a pointed crimson headpiece,
+      // long auburn hair, and swirling red hex magic around both hands
+      const t = this.time || 0;
+      px(f > 0 ? -8 : 5, -20, 3, 19, h.alt); px(f > 0 ? -9 : 7, -8, 2, 7, h.alt);   // long cape
+      px(-6, -19, 12, 10, h.main); px(-4, -17, 8, 5, h.alt); px(-3, -16, 6, 3, h.main);   // corset panel
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -13 - armOff, 3, 2, h.alt); px(6, -13 + armOff, 3, 2, h.alt);
+      px(-6, -9, 12, 9, h.pants); px(-5, -3, 4, 3, h.alt); px(1, -3, 4, 3, h.alt);   // tall boots
+      px(-6, -30, 12, 4, h.hair); px(-6, -27, 2, 9, h.hair); px(4, -27, 2, 9, h.hair);   // long hair
+      px(-4, -28, 8, 8, '#efc4a4'); px(-2, -21, 4, 1, '#c99a7c');    // face
+      px(-4, -30, 8, 2, h.main); px(-1, -32, 2, 2, h.main); px(-3, -31, 1, 1, h.main); px(2, -31, 1, 1, h.main);   // pointed headpiece
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 25, 1, 1); ctx.fillRect(ex + 3, sy - 25, 1, 1);
+      px(-1, -22, 2, 1, '#c2203a');                                  // lips
+      for (const [hx, hy] of [[-8, -12 - armOff], [7, -12 + armOff]]) {   // swirling hex magic
+        ctx.save(); ctx.shadowColor = h.fx; ctx.shadowBlur = 6;
+        for (let i = 0; i < 4; i++) {
+          const a = t * 4 + i * 1.6 + hx, rr = 2 + (i % 2);
+          ctx.globalAlpha = 0.85 - i * 0.15; ctx.fillStyle = i % 2 ? h.trim : h.fx;
+          ctx.fillRect(sx + hx + Math.cos(a) * rr - 0.6, sy + hy + Math.sin(a) * rr - 0.6, 1.2, 1.2);
+        }
+        ctx.restore();
+      }
+    } else if (h.key === 'hero_blaze') {
+      // BLAZE RIDER (original): a black leather biker jacket with silver studs, a chain across the chest, and a
+      // bare skull head wreathed in flickering flames
+      const t = this.time || 0;
+      px(-6, -19, 12, 10, h.main); px(-1, -19, 1, 10, h.trim);       // jacket + zipper
+      px(-6, -19, 3, 3, '#3a2e2e'); px(3, -19, 3, 3, '#3a2e2e');     // lapels
+      for (let i = 0; i < 6; i++) px(-5 + i * 2, -17 + i, 1, 1, h.alt);   // chain across the chest
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -17 - armOff, 3, 1, h.alt); px(6, -17 + armOff, 3, 1, h.alt);   // shoulder studs
+      px(-9, -12 - armOff, 3, 2, '#141010'); px(6, -12 + armOff, 3, 2, '#141010');
+      px(-6, -9, 12, 9, h.pants); px(-5, -2, 4, 2, '#141010'); px(1, -2, 4, 2, '#141010');
+      for (let i = 0; i < 7; i++) {                                  // flames around the skull
+        const ph = (t * 2.2 + i * 0.37 + sx * 0.01) % 1, fx0 = -5 + i * 1.6;
+        ctx.globalAlpha = 1 - ph * 0.7; px(fx0, -31 - ph * 5, 1.6, 3, ph < 0.4 ? h.fx : h.eye); ctx.globalAlpha = 1;
+      }
+      px(-5, -29, 10, 7, h.helmet); px(-4, -22, 8, 2, h.helmet);     // skull + jaw
+      px(-3, -21, 6, 1, '#1a1010'); for (let k = 0; k < 3; k++) px(-2 + k * 2, -21, 1, 1, h.helmet);   // teeth
+      px(f > 0 ? 0 : -1, -23, 1, 1, '#1a1010');                      // nose hole
+      const e1 = f > 0 ? -2 : -4, e2 = f > 0 ? 2 : 0;
+      px(e1, -27, 3, 2, '#1a1010'); px(e2, -27, 3, 2, '#1a1010');
+      ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 5; px(e1 + 1, -26, 1, 1, h.fx); px(e2 + 1, -26, 1, 1, h.fx); ctx.restore();
+    } else if (h.key === 'hero_justice') {
+      // BLIND JUSTICE (original): a dark red armored suit with two crossing chest lines, a mask with small horns
+      // and dark lenses, and a red baton in the hand he faces
+      px(-6, -19, 12, 10, h.main);
+      px(-5, -18, 1, 1, h.trim); px(-4, -17, 1, 1, h.trim); px(-3, -16, 1, 1, h.trim); px(-2, -15, 4, 1, h.trim);   // chest lines
+      px(4, -18, 1, 1, h.trim); px(3, -17, 1, 1, h.trim); px(2, -16, 1, 1, h.trim);
+      px(-6, -11, 12, 1, h.alt); px(-1, -11, 2, 1, h.trim);          // belt
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-9, -16 - armOff, 3, 1, h.alt); px(6, -16 + armOff, 3, 1, h.alt);
+      px(-6, -9, 12, 9, h.pants); px(-5, -6, 4, 1, h.alt); px(1, -6, 4, 1, h.alt);   // knee armor lines
+      px(-5, -2, 4, 2, h.alt); px(1, -2, 4, 2, h.alt);
+      px(-5, -29, 10, 7, h.main); px(-3, -22, 6, 2, '#d9a07a');      // mask + chin
+      px(-2, -21, 4, 1, '#b5805c');
+      px(-4, -31, 2, 2, h.main); px(2, -31, 2, 2, h.main); px(-4, -32, 1, 1, h.main); px(3, -32, 1, 1, h.main);   // little horns
+      px(-1, -29, 2, 5, h.alt);                                      // brow ridge
+      const ex = f > 0 ? sx - 2 : sx - 4;
+      ctx.fillStyle = h.eye; ctx.fillRect(ex, sy - 26, 2, 2); ctx.fillRect(ex + 4, sy - 26, 2, 2);   // dark lenses
+      const bx = f > 0 ? 7 : -9, by = -13 + (f > 0 ? armOff : -armOff);
+      px(bx, by - 5, 2, 8, h.trim); px(bx, by - 5, 2, 1, '#e8606a');  // baton
+    } else if (h.key === 'hero_surfer') {
+      // COSMIC SURFER (original): an all-chrome body that shimmers, a smooth bald chrome head, glowing white eyes,
+      // and a silver surfboard floating under his feet with a cosmic glow
+      const t = this.time || 0, sh = Math.floor((t * 6 + sx * 0.05) % 14) - 7;
+      ctx.save(); ctx.shadowColor = h.fx; ctx.shadowBlur = 6;
+      px(-10, 0, 20, 2, h.alt); px(-11, 1, 1, 1, h.alt); px(10, 1, 1, 1, h.alt); px(-9, 1, 18, 1, h.trim);   // surfboard
+      ctx.restore();
+      px(-6, -19, 12, 10, h.main); px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-6, -9, 12, 9, h.pants);
+      px(-6, -19, 12, 1, h.alt); px(-4, -16, 3, 2, h.alt); px(1, -16, 3, 2, h.alt);   // chrome highlights
+      px(-1, -13, 2, 3, h.trim); px(-5, -6, 1, 4, h.trim); px(4, -6, 1, 4, h.trim);
+      ctx.save(); ctx.globalAlpha = 0.7; px(sh, -19, 1, 19, '#ffffff'); ctx.restore();   // shimmer sweeping across
+      px(-4, -29, 8, 9, h.main); px(-4, -29, 8, 2, h.alt); px(-5, -27, 1, 5, h.main); px(4, -27, 1, 5, h.main);   // bald chrome head
+      px(-2, -21, 4, 1, h.trim);
+      const ex = f > 0 ? sx - 1 : sx - 3;
+      ctx.save(); ctx.shadowColor = h.fx; ctx.shadowBlur = 4; ctx.fillStyle = h.eye;
+      ctx.fillRect(ex, sy - 25, 2, 1); ctx.fillRect(ex + 3, sy - 25, 2, 1); ctx.restore();
+    } else if (h.key === 'hero_tree') {
+      // TREE GUARDIAN (original): a walking tree person. Bark body with grain lines, branch arms with little leaves,
+      // root feet, a knotted wooden face with glowing amber eyes and a leafy crown that sways
+      const t = this.time || 0, sway = Math.sin(t * 2 + sx * 0.03) > 0 ? 1 : 0;
+      px(-6, -19, 12, 10, h.main); px(-6, -9, 12, 9, h.pants);
+      for (const [x, y, hh] of [[-4, -18, 6], [-1, -16, 8], [3, -19, 7], [-3, -8, 6], [2, -7, 5]]) px(x, y, 1, hh, h.trim);   // bark grain
+      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
+      px(-10, -12 - armOff, 1, 2, h.main); px(9, -12 + armOff, 1, 2, h.main);   // twig fingers
+      px(-10, -17 - armOff, 2, 2, h.alt); px(8, -16 + armOff, 2, 2, h.alt);     // leaves on the arms
+      px(-6, -1, 3, 1, h.trim); px(-2, -1, 1, 1, h.trim); px(3, -1, 3, 1, h.trim);   // roots
+      px(-5, -29, 10, 9, h.main); px(-5, -29, 1, 9, h.trim); px(4, -29, 1, 9, h.trim);   // wooden head
+      px(-2, -22, 4, 1, h.trim);                                     // mouth crack
+      px(-5 + sway, -33, 10, 4, h.alt); px(-6 + sway, -31, 2, 2, '#3a8a3e'); px(4 + sway, -32, 2, 2, '#3a8a3e');   // leafy crown
+      px(-2 + sway, -34, 4, 1, h.alt);
+      const ex = f > 0 ? sx - 2 : sx - 4;
+      ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 4; ctx.fillStyle = h.eye;
+      ctx.fillRect(ex, sy - 26, 2, 2); ctx.fillRect(ex + 4, sy - 26, 2, 2); ctx.restore();
     } else if (h.robo) {
       this.roboDetails(sx, sy, f, h, armOff, px);
     } else if (h.style) {
@@ -2575,6 +2812,7 @@ export class Renderer {
     if (skin && STYLE_BALLS[skin.k]) return this.styleBall(skin.k, sx, sy, spin);
     if (skin && FOOD_BALLS[skin.k]) return this.foodBall(skin.k, sx, sy, spin);
     if (skin && ROBO_BALLS[skin.k]) return this.roboBall(skin.k, sx, sy, spin);
+    if (skin && MYTH_BALLS[skin.k]) return this.mythBall(skin.k, sx, sy, spin, flying);
     if (skin && skin.k === 'pickaxe') {
       const ctx = this.x;
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(flying ? (this.time || 0) * 14 : -0.7);
@@ -2608,7 +2846,35 @@ export class Renderer {
     const ball = (main) => { ctx.fillStyle = main; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill(); };
     ctx.save();
     ctx.translate(sx, sy);
-    if (k === 'web' || k === 'iron') {
+    if (k === 'mystic' || k === 'panther' || k === 'hex' || k === 'blaze' || k === 'surfer' || k === 'tree') {
+      ctx.rotate(Math.sin(spin) * 0.3);
+      if (k === 'mystic') {                                         // blue ball with a spinning orange sigil ring
+        ball('#24418f'); ctx.save(); ctx.clip(); r(-6, -0.5, 12, 1, '#e0b030'); ctx.restore();
+        ctx.save(); ctx.rotate(time * 3); ctx.shadowColor = '#ff9a1f'; ctx.shadowBlur = 6; ctx.strokeStyle = '#ff9a1f'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.strokeRect(-3, -3, 6, 6); ctx.restore();
+      } else if (k === 'panther') {                                 // black ball with glowing purple claw marks
+        ball('#17171c'); ctx.save(); ctx.clip();
+        ctx.shadowColor = '#b07dff'; ctx.shadowBlur = 4 + 2 * Math.sin(time * 5);
+        for (const x of [-2.5, 0, 2.5]) { ctx.save(); ctx.translate(x, 0); ctx.rotate(0.5); r(-0.4, -3, 0.8, 6, '#b07dff'); ctx.restore(); }
+        ctx.restore();
+      } else if (k === 'hex') {                                     // crimson orb with swirling red magic
+        ball('#b0122b'); ctx.save(); ctx.shadowColor = '#ff2a55'; ctx.shadowBlur = 6;
+        for (let i = 0; i < 6; i++) { const a = time * 5 + i; r(Math.cos(a) * 7.5 - 0.6, Math.sin(a) * 4.5 - 0.6, 1.2, 1.2, i % 2 ? '#ff4d6d' : '#ff2a55'); }
+        ctx.restore();
+      } else if (k === 'blaze') {                                   // a dark ball wrapped in flames and a chain
+        for (let i = 0; i < 6; i++) { const ph = (time * 3 + i / 6) % 1; ctx.globalAlpha = 1 - ph; r(-5 + i * 2, -4 - ph * 4, 1.5, 2, ph < 0.4 ? '#ffd23f' : '#ff7a1a'); }
+        ctx.globalAlpha = 1; ball('#2a2020'); ctx.save(); ctx.clip(); for (let x = -5; x < 6; x += 2) r(x, -0.5, 1.2, 1, '#8a8f99'); ctx.restore();
+      } else if (k === 'surfer') {                                  // a chrome surfboard-shaped ball with a cosmic glow
+        ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = 6; ctx.fillStyle = '#c9d1dc';
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+        r(-6, -1, 12, 0.8, '#eef3f8'); r(-1, -2, 2, 4, '#8a96a6');
+        if (Math.sin(time * 4) > 0.3) r(4, -2, 1, 1, '#ffffff');
+      } else {                                                      // wooden ball with sprouting leaves
+        ball('#6b4a2c'); ctx.save(); ctx.clip(); for (const x of [-4, -1, 2, 4.5]) r(x, -4, 0.6, 8, '#4a3018'); ctx.restore();
+        const sw = Math.sin(time * 3) * 0.6;
+        r(-1 + sw, -6, 2, 2, '#4caf50'); r(1 + sw, -7, 2, 1.5, '#3a8a3e'); r(-0.3, -4.5, 0.6, 1.5, '#4a3018');
+      }
+    } else if (k === 'web' || k === 'iron') {
       ctx.rotate(Math.sin(spin) * 0.3);
       if (k === 'web') {
         ball('#d0202e');
@@ -2666,6 +2932,11 @@ export class Renderer {
         for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? 0.9 : 2.1; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
         ctx.closePath(); ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(-4, -5, 3, 1);
+      } else if (k === 'justice') {
+        r(-9, -1, 18, 2, '#c0303a');            // a red baton, spinning end over end
+        r(-9, -1, 18, 0.6, '#e8606a'); r(-2, -1.2, 4, 2.4, '#4e0a10');   // grip in the middle
+        r(-9.5, -1.2, 1, 2.4, '#4e0a10'); r(8.5, -1.2, 1, 2.4, '#4e0a10');
+        if (flying) { ctx.globalAlpha = 0.35; r(-9, -3, 18, 1, '#ffffff'); ctx.globalAlpha = 1; }
       } else if (k === 'merc') {
         for (const a of [0.32, -0.32]) {        // two crossed katanas
           ctx.save();
@@ -2776,6 +3047,35 @@ export class Renderer {
   }
 
   // ROBO BEASTS balls: a metal football with rivets, a glowing seam and the beast's feature
+  // MYTHIC BEASTS balls: a creature-themed football with a feature on top and a little animated touch
+  mythBall(k, sx, sy, spin, flying) {
+    const ctx = this.x, time = this.time || 0;
+    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const C = { dragon: ['#b3261e', '#e8b04a', '#5a120e'], phoenix: ['#e8661a', '#ffd23f', '#9a2a0a'], griffin: ['#b8935a', '#f2efe6', '#6b4f2a'],
+      kraken: ['#2e6b7a', '#7fd6c6', '#163a44'], minotaur: ['#6b3e22', '#efe4c8', '#3e2210'], yeti: ['#eef3f7', '#5fd0ff', '#b8c8d6'] }[k];
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(spin) * 0.3);
+    if (k === 'phoenix' && flying) for (let i = 1; i < 5; i++) { ctx.globalAlpha = 0.6 - i * 0.12; r(-6 - i * 2.5, -1.5 + Math.sin(time * 20 + i) * 0.8, 2.5, 3, i % 2 ? C[1] : '#ff3b1a'); }
+    ctx.globalAlpha = 1;
+    if (k === 'griffin') { ctx.fillStyle = C[1]; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 3, -2); ctx.lineTo(s * 9, -5 + Math.sin(time * 10) * 1.5); ctx.lineTo(s * 4, 1); ctx.closePath(); ctx.fill(); } }
+    if (k === 'minotaur' || k === 'dragon') { const hc = C[1]; r(-6, -4, 2, 1.2, hc); r(-7, -5.5, 1.2, 2, hc); r(4, -4, 2, 1.2, hc); r(5.8, -5.5, 1.2, 2, hc); }
+    if (k === 'kraken') { const w = Math.sin(time * 6); for (const x of [-4, -1.5, 1, 3.5]) r(x + w * 0.4, 2.5, 1.2, 3, C[0]); }
+    if (k === 'yeti') for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; r(Math.cos(a) * 6.3 - 0.5, Math.sin(a) * 3.8 - 0.5, 1, 1, C[2]); }   // fur fuzz
+    ctx.fillStyle = C[0]; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.clip();
+    r(-6, -4, 12, 1.2, 'rgba(255,255,255,0.3)');
+    if (k === 'dragon' || k === 'kraken') for (let x = -5; x < 6; x += 2) { r(x, -1.5, 1, 1, C[2]); r(x + 1, 0.5, 1, 1, C[2]); }   // scales
+    if (k === 'phoenix') { r(-6, 0.5, 12, 1.5, C[1]); r(-3, -1, 2, 1, '#fff3a0'); }
+    if (k === 'griffin') for (let x = -5; x < 6; x += 2.5) r(x, -1, 1.5, 2.5, C[1]);   // feathers
+    if (k === 'minotaur') { r(-6, -0.5, 12, 1, C[2]); }
+    ctx.restore();
+    ctx.shadowColor = C[1]; ctx.shadowBlur = 3 + 2 * Math.sin(time * 5);
+    r(-2.5, -0.5, 5, 1, k === 'yeti' ? C[1] : C[1]);                 // glowing seam
+    for (const x of [-1.8, -0.3, 1.2]) r(x, -1.2, 0.5, 2.4, k === 'yeti' ? '#ffffff' : C[1]);
+    ctx.restore();
+  }
+
   roboBall(k, sx, sy, spin) {
     const ctx = this.x, time = this.time || 0;
     const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
