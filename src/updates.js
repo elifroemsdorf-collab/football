@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'xmas-menu',
+    title: 'THE MAIN MENU IS READY FOR CHRISTMAS',
+    items: [
+      'TWINKLING CHRISTMAS LIGHTS, A CANDY-CANE TITLE WITH A SANTA HAT AND LITTLE TREES, AND A COUNTDOWN TO CHRISTMAS.',
+      'THE MENU IS RED AND GREEN WITH SNOW ON TOP, HOLLY, A HOPPING PRESENT AND A CANDY-CANE PLAY BUTTON.',
+      'THE DECORATIONS COME DOWN AT MIDNIGHT ON JANUARY 1.',
+    ],
+  },
+  {
     id: 'heroes-v2-mythic',
     title: 'SUPER HEROES V2, MYTHIC BEASTS AND DUST RUNNER',
     items: [

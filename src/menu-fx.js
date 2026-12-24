@@ -1,5 +1,5 @@
 // Main menu look: pixel icons for the buttons, the team-color glow, and the MENU EFFECTS setting.
-import { JERSEY_COLORS, HERO } from './constants.js';
+import { JERSEY_COLORS, HERO, gameClock } from './constants.js';
 
 // 8x8 pixel icons (X = filled). Drawn as crisp SVG squares in the button's text color.
 const ICONS = {
@@ -42,3 +42,32 @@ export function teamGlow(jersey) {
 // SETTINGS > MENU EFFECTS (saved on this device)
 export const menuFxOn = () => localStorage.getItem('menu-fx') !== 'off';
 export const setMenuFx = (on) => localStorage.setItem('menu-fx', on ? 'on' : 'off');
+
+// ---------- Christmas menu (all of December on the game's clock; gone at midnight Jan 1) ----------
+export const xmasMenuOn = (d = new Date()) => gameClock(d).m === 12;
+// Multi-color pixel art: one letter per pixel ('.' = empty)
+const PAL = { G: '#1f9d4a', g: '#137a36', Y: '#ffd54f', R: '#e53935', B: '#42a5f5', W: '#ffffff', T: '#7a4a24', P: '#ab47bc', w: '#d9e6f2' };
+const ART = {
+  tree: ['....Y....', '...YYY...', '....G....', '...GRG...', '..GGGGG..', '..GBGGY..', '.GGGGGGG.', '.GYGGGRG.', 'GGGGBGGGG', '....T....', '...TTT...'],
+  gift: ['..R...R..', '...R.R...', 'YYYYRYYYY', 'GGGGRGGGG', 'GGGGRGGGG', 'RRRRRRRRR', 'GGGGRGGGG', 'GGGGRGGGG', 'GGGGRGGGG'],
+  holly: ['.gg...gg.', 'gGGg.gGGg', '.gGGgGGg.', '..gGRGg..', '...RRR...', '....R....'],
+  flake: ['....W....', '..W.W.W..', '...WWW...', 'W.WwWwW.W', '.WWWWWWW.', 'W.WwWwW.W', '...WWW...', '..W.W.W..', '....W....'],
+};
+export function xmArt(name, cls = '') {
+  const rows = ART[name];
+  const by = {};
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (PAL[c]) by[c] = (by[c] || '') + `M${x} ${y}h1v1h-1z`; }));
+  const paths = Object.entries(by).map(([c, d]) => `<path d="${d}" fill="${PAL[c]}"/>`).join('');
+  return `<svg class="xm-art ${cls}" viewBox="0 0 ${rows[0].length} ${rows.length}" aria-hidden="true" shape-rendering="crispEdges">${paths}</svg>`;
+}
+// The string of lights across the top, the hat on the title and the Christmas countdown line
+export function xmasLightsHtml() {
+  return `<div class="xm-lights" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`;
+}
+export function xmasLine(d = new Date()) {
+  const c = gameClock(d);
+  if (c.d < 24) { const n = 25 - c.d; return `${n} SLEEPS TILL CHRISTMAS!`; }
+  if (c.d === 24) return 'CHRISTMAS EVE! SANTA IS ON HIS WAY';
+  if (c.d === 25) return 'MERRY CHRISTMAS!';
+  return 'HAPPY HOLIDAYS! SEE YOU IN THE NEW YEAR';
+}

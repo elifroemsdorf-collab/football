@@ -1449,3 +1449,62 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .br-course:hover { border-color: #c2602c; }
 .br-map { width: 150px; height: 104px; image-rendering: pixelated; border: 2px solid #00000055; }
 .br-cbest { color: #ffe14d; }
+
+/* ---------- CHRISTMAS MENU (December only: .menu.xmas) ----------
+   String of twinkling lights, candy-cane title with a Santa hat and trees, countdown line,
+   red + green panel with a snow cap, holly and a present, candy-cane PLAY button, red/green tiles. */
+.xm-art { display: inline-block; image-rendering: pixelated; flex: none; }
+.menu.xmas > .xm-lights { flex: none; align-self: stretch; margin: -8px 0 -14px; height: 30px; display: flex; justify-content: space-around; pointer-events: none;
+  background: radial-gradient(ellipse 60px 14px at 50% 0, transparent 12px, #1d3b1f 13px, #1d3b1f 15px, transparent 16px) repeat-x 0 -2px / 72px 30px; }
+.xm-lights i { position: relative; width: 8px; height: 12px; margin-top: 6px; border-radius: 3px 3px 5px 5px;
+  --c: #e53935; background: var(--c); box-shadow: 0 0 10px 2px var(--c), inset -2px -2px 0 rgba(0,0,0,0.25); }
+.xm-lights i::before { content: ''; position: absolute; left: 1px; top: -4px; width: 6px; height: 4px; background: #3a4a3a; }
+.xm-lights i:nth-child(even) { margin-top: 12px; }
+.xm-lights i:nth-child(4n+1) { --c: #ffd54f; } .xm-lights i:nth-child(4n+2) { --c: #43d36b; } .xm-lights i:nth-child(4n+3) { --c: #42a5f5; }
+.menu.xmas.fx .xm-lights i { animation: xm-twinkle 1.6s steps(2, jump-none) infinite; animation-delay: calc(var(--i) * -0.37s); }
+@keyframes xm-twinkle { 0% { opacity: 1; } 100% { opacity: 0.35; box-shadow: none; } }
+@media (max-width: 700px) { .xm-lights i:nth-child(n+17) { display: none; } }
+
+.menu.xmas .game-title { display: flex; align-items: center; justify-content: center; gap: 0.35em; flex-wrap: wrap; margin-top: 0; }
+.menu.xmas .game-title .xm-tree { width: 1.1em; height: 1.35em; filter: drop-shadow(3px 3px 0 #000); }
+.menu.xmas .game-title .gt-a { position: relative; background: repeating-linear-gradient(-45deg, #ff3b3b 0 6px, #ffffff 6px 12px);
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(4px 4px 0 #0d5c2a) drop-shadow(3px 3px 0 #000); }
+.menu.xmas .game-title .gt-b { color: #fff; text-shadow: 0 0 18px rgba(255,255,255,0.5), 4px 4px 0 #1f9d4a, 7px 7px 0 #000; }
+/* Santa hat on the S */
+.xm-hat { position: absolute; left: -0.3em; top: -0.62em; width: 0.9em; height: 0.75em; transform: rotate(-18deg); pointer-events: none;
+  background: linear-gradient(#fff, #fff) 0 100% / 100% 24% no-repeat, linear-gradient(160deg, transparent 0 34%, #e53935 35%) 0 0 / 100% 80% no-repeat; }
+.xm-hat::after { content: ''; position: absolute; left: -0.08em; top: 0.02em; width: 0.22em; height: 0.22em; background: #fff; }
+.xm-merry { display: flex; align-items: center; gap: 10px; margin: -2px 0 0; padding: 6px 14px; font-size: 10px; color: #fff; text-align: center;
+  background: linear-gradient(180deg, #c62828, #8e1a14); border: 3px solid #fff; box-shadow: 0 0 0 3px #0d5c2a, 5px 5px 0 3px #000; text-shadow: 2px 2px 0 #000; }
+.xm-merry .xm-art { width: 14px; height: 14px; }
+.menu.xmas.fx .xm-merry .xm-art { animation: xm-spin 6s linear infinite; }
+@keyframes xm-spin { to { transform: rotate(360deg); } }
+
+.menu.xmas .menu-panel { position: relative; border-color: #e53935; margin-top: 18px;
+  box-shadow: 0 0 0 3px #000, 0 0 0 6px #1f9d4a, 0 0 36px rgba(67,211,107,0.3), 8px 8px 0 6px rgba(0,0,0,0.85); }
+/* snow piled on the top edge */
+.menu.xmas .menu-panel::before { content: ''; position: absolute; left: -6px; right: -6px; top: -17px; height: 20px; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle at 11px 20px, #fff 12px, transparent 13px) 0 0 / 28px 20px repeat-x, linear-gradient(#fff, #fff) 0 100% / 100% 6px no-repeat;
+  filter: drop-shadow(0 3px 0 #b9d3ea); }
+.menu.xmas .xm-holly { position: absolute; z-index: 3; top: -26px; width: 54px; height: 36px; filter: drop-shadow(2px 2px 0 #000); }
+.menu.xmas .xm-holly.l { left: -22px; transform: rotate(-14deg); }
+.menu.xmas .xm-holly.r { right: -22px; transform: rotate(14deg) scaleX(-1); }
+.menu.xmas .xm-gift { position: absolute; z-index: 3; right: -20px; bottom: -14px; width: 36px; height: 36px; filter: drop-shadow(3px 3px 0 #000); }
+.menu.xmas.fx .xm-gift { animation: xm-hop 2.4s ease-in-out infinite; }
+@keyframes xm-hop { 0%, 80%, 100% { transform: translateY(0); } 88% { transform: translateY(-7px) rotate(-6deg); } }
+.menu.xmas .player-card { border-color: #1f9d4a; }
+
+/* candy-cane PLAY button */
+.menu.xmas .menu-buttons .play-btn { border: 5px solid; border-image: repeating-linear-gradient(-45deg, #ff3b3b 0 8px, #fff 8px 16px) 5;
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,0.07) 0 12px, transparent 12px 24px), linear-gradient(180deg, #2fc05a 0%, #1b8a3a 55%, #136b2c 100%); }
+/* tiles: red and green with snow on top */
+.menu.xmas .menu-tile { box-shadow: inset 0 4px 0 #fff, 3px 3px 0 #000; }
+.menu.xmas .menu-grid .menu-tile:nth-child(odd) { border-color: #e53935; }
+.menu.xmas .menu-grid .menu-tile:nth-child(even) { border-color: #1f9d4a; }
+@media (max-width: 700px) {
+  .menu.xmas .game-title { margin-top: 0; }
+  .xm-merry { font-size: 7px; padding: 5px 8px; }
+  .menu.xmas .xm-gift { right: -6px; width: 28px; height: 28px; }
+  .menu.xmas .xm-holly.l { left: -4px; } .menu.xmas .xm-holly.r { right: -4px; }
+}
+@media (prefers-reduced-motion: reduce) { .menu.xmas .xm-lights i, .menu.xmas .xm-art { animation: none !important; } }

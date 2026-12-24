@@ -9,7 +9,7 @@ import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
 import { watchReplay, unpackReplay } from './game/replay.js';
 import { mountStadium } from './stadium.js';
-import { pxIcon, teamGlow, menuFxOn, setMenuFx } from './menu-fx.js';
+import { pxIcon, teamGlow, menuFxOn, setMenuFx, xmasMenuOn, xmArt, xmasLightsHtml, xmasLine } from './menu-fx.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
@@ -410,8 +410,9 @@ async function menuScreen() {
   if (configured && bannedNow(profile)) { stopSocial(sb); return bannedScreen(); }
   const tier = rankTier(profile.rank);
   if (configured) setMyRank(profile.rank);   // others see your rank (in its color) in the online list
+  const xm = xmasMenuOn();                   // Christmas decorations: December only (game clock)
   setScreen(`
-    <div class="screen menu ${menuFxOn() ? 'fx' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
+    <div class="screen menu ${menuFxOn() ? 'fx' : ''} ${xm ? 'xmas' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
       <div class="topline">
         ${configured ? `<div class="online-wrap">
           <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
@@ -419,8 +420,11 @@ async function menuScreen() {
         </div>` : ''}
         ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      <h1 class="game-title"><span class="gt-a">SUPERBOWL</span> <span class="gt-b">RIVALS</span></h1>
+      ${xm ? xmasLightsHtml() : ''}
+      <h1 class="game-title">${xm ? xmArt('tree', 'xm-tree') : ''}<span class="gt-a">${xm ? '<i class="xm-hat" aria-hidden="true"></i>' : ''}SUPERBOWL</span> <span class="gt-b">RIVALS</span>${xm ? xmArt('tree', 'xm-tree') : ''}</h1>
+      ${xm ? `<div class="xm-merry">${xmArt('flake')}<span>${xmasLine()}</span>${xmArt('flake')}</div>` : ''}
       <div class="menu-panel">
+        ${xm ? `${xmArt('holly', 'xm-holly l')}${xmArt('holly', 'xm-holly r')}${xmArt('gift', 'xm-gift')}` : ''}
         <div class="player-card">
           <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
           <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
@@ -498,7 +502,13 @@ async function menuScreen() {
   app.querySelector('.menu .topline').appendChild(soundButton('btn small ghost fs-menu'));
   app.querySelector('.menu .topline').appendChild(fullscreenButton('btn small ghost fs-menu'));
   const stopOnline = configured ? mountOnlineList(app.querySelector('.online-wrap')) : () => {};
-  current = () => { stopStadium(); stopPass(); stopOnline(); if (chat) chat.destroy(); };
+  // Sitting on the menu at midnight Jan 1: take the Christmas decorations down
+  const xmTimer = xm ? setTimeout(() => {
+    if (xmasMenuOn()) return;
+    const m = app.querySelector('.menu');
+    if (m) { m.classList.remove('xmas'); m.querySelectorAll('.xm-lights, .xm-merry, .xm-art, .xm-hat').forEach((e) => e.remove()); }
+  }, msToGameMidnight() + 2000) : 0;
+  current = () => { clearTimeout(xmTimer); stopStadium(); stopPass(); stopOnline(); if (chat) chat.destroy(); };
   if (configured) {
     // Christmas pass: pop up what the last wins unlocked; red dot on INVENTORY when there's something to do there
     announceRewards(profile);
