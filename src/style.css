@@ -1535,7 +1535,7 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 .xm-card-lights i:nth-child(even) { margin-top: 9px; }
 .xm-card-lights i:nth-child(4n+1) { --c: #ffd54f; } .xm-card-lights i:nth-child(4n+2) { --c: #43d36b; } .xm-card-lights i:nth-child(4n+3) { --c: #42a5f5; }
 .xm-card-lights i { animation: xm-twinkle 1.6s steps(2, jump-none) infinite; animation-delay: calc(var(--i) * -0.37s); }
-.xmas-scr .card-head h2 { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-shadow: 3px 3px 0 #b3261e, 5px 5px 0 #000; }
+.xmas-scr .card-head h2, .xmas-scr .dyn h2 { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-shadow: 3px 3px 0 #b3261e, 5px 5px 0 #000; }
 .xm-h2-tree { width: 22px; height: 27px; filter: drop-shadow(2px 2px 0 #000); }
 @media (max-width: 700px) {
   .xmas-scr .xm-holly { width: 40px; height: 27px; top: -20px; }

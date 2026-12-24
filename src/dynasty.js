@@ -3,6 +3,8 @@
 // The season record (and the gold/rank rewards) is kept by the database: see dynasty_* in schema.sql.
 // Rules that match the database: 12 regular-season games, 7 wins makes the playoffs, then a semifinal and
 // the championship.
+import { xmasScr, xmasCardHtml, xmasTitleTree } from './menu-fx.js';
+
 
 const KEY = (uid) => `sbr_dynasty_${uid || 'local'}`;
 const REG_GAMES = 12;
@@ -432,8 +434,9 @@ export function dynastyScreen(ctx) {
 
   function createScreen() {
     setScreen(`
-      <div class="screen center"><div class="card dyn">
-        <h2>DYNASTY</h2>
+      <div class="screen center ${xmasScr()}"><div class="card dyn">
+        ${xmasCardHtml()}
+        <h2>${xmasTitleTree()}DYNASTY</h2>
         <p class="small">RUN YOUR OWN FRANCHISE. PLAY A 12-GAME SEASON VS COMPUTER TEAMS, MAKE THE PLAYOFFS AND WIN IT ALL.
         BETWEEN SEASONS: RE-SIGN PLAYERS, DRAFT ROOKIES, SIGN FREE AGENTS, UPGRADE FACILITIES AND HIRE COACHES.</p>
         <p class="small dyn-rew">${configured ? 'EVERY WIN: +5 GOLD +1 RANK · PLAYOFF WIN: +10 GOLD +2 RANK · TITLE: +50 GOLD +5 RANK<br><span class="dim">LOSSES TAKE NOTHING</span>' : 'OFFLINE: NO GOLD OR RANK'}</p>
@@ -635,8 +638,9 @@ export function dynastyScreen(ctx) {
 
   function render() {
     if (!d) { createScreen(); return; }
-    setScreen(`<div class="screen dyn-screen"><div class="card dyn dyn-wide">
-      <div class="row between"><h2>DYNASTY</h2><button class="btn small ghost back">MENU</button></div>
+    setScreen(`<div class="screen dyn-screen ${xmasScr()}"><div class="card dyn dyn-wide">
+      ${xmasCardHtml()}
+      <div class="row between"><h2>${xmasTitleTree()}DYNASTY</h2><button class="btn small ghost back">MENU</button></div>
       ${header()}${tabs()}<div class="dyn-body">${body()}</div><p class="err"></p>
     </div></div>`);
     wire();

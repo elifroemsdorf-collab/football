@@ -4,6 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'xmas-dynasty',
+    title: 'CHRISTMAS DYNASTY',
+    items: [
+      'DYNASTY GOT THE CHRISTMAS LOOK TOO: FALLING SNOW, TWINKLING LIGHTS, HOLLY AND A LITTLE TREE BY THE TITLE. BACK TO NORMAL ON JANUARY 1.',
+    ],
+  },
+  {
     id: 'xmas-screens',
     title: 'CHRISTMAS SHOP, INVENTORY, TRAINING AND BLOCK MINE',
     items: [
