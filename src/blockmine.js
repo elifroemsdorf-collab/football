@@ -10,6 +10,7 @@ import { mountBoatRace, createLobby, raceTime, COURSES, COURSE_IDS, drawCourseMa
 import { Renderer } from './game/render.js';
 import { drawPickaxeAt, drawBmBall } from './blockmine-art.js';
 import { drawCapeBack } from './xmas-art.js';
+import { xmasMenuOn } from './menu-fx.js';
 
 const T = 16;                 // tile size in world pixels (a player is about 2 tiles tall)
 const W = 72, H = 86;         // world size in tiles
@@ -119,8 +120,9 @@ function makeApi(sb, configured, profile) {
 // ------------------------------------------------------------------ the screen
 export function mountBlockMine(root, { sb, configured, profile, onExit, onProfile }) {
   const api = makeApi(sb, configured, profile);
+  const xm = xmasMenuOn();   // December: a snowy Christmas village
   root.innerHTML = `
-    <div class="bm-wrap">
+    <div class="bm-wrap ${xm ? 'xmas' : ''}">
       <canvas class="bm-cv"></canvas>
       <div class="bm-hud">
         <div class="bm-stats">
@@ -128,7 +130,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
           <span class="bm-pick"></span>
           <span class="bm-today"></span>
         </div>
-        <div class="bm-title">BLOCK MINE EVENT<span class="bm-sub"><span class="bm-ends"></span></span></div>
+        <div class="bm-title">${xm ? 'CHRISTMAS ' : ''}BLOCK MINE EVENT<span class="bm-sub"><span class="bm-ends"></span></span></div>
         <div class="bm-btns">
           <button class="btn small ghost bm-home" title="Back to the village">HOME</button>
           <button class="btn small ghost bm-help" title="How to play">?</button>
@@ -167,7 +169,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   let mouse = null;           // { x, y, down } in screen pixels
   const parts = [], floats = [];
   const others = new Map();   // id -> { n, s, x, y, f, dx, dy, m, a, at }
-  let zoom = 3, camX = 0, camY = 0;
+  let zoom = 3, camX = 0, camY = 0, xmT = 0;
 
   const say = (text, ms = 2200) => { msgEl.textContent = text; msgEl.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => msgEl.classList.remove('on'), ms); };
   const daysLeft = () => Math.max(0, Math.ceil((BM_END - Date.now()) / 86400000));
@@ -560,6 +562,7 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
   const drawTile = (x, y, v, t) => {
     const X = x * T, Y = y * T, n = hash(x, y);
     if (!seen[y * W + x]) { r(X, Y, T, T, '#141418'); if (n > 0.8) r(X + 5, Y + 7, 2, 2, '#1c1c22'); return; }
+    if (v === GRASS && xm) { r(X, Y, T, T, '#7a5232'); r(X, Y, T, 5, '#f4f8ff'); r(X, Y + 5, T, 1, '#b9d3ea'); r(X + (n * 12) | 0, Y + 6, 2, 2, '#f4f8ff'); r(X + 3, Y + 9, 2, 2, '#6b4529'); return; }
     if (v === GRASS) { r(X, Y, T, T, '#7a5232'); r(X, Y, T, 5, '#4fae3a'); r(X + (n * 12) | 0, Y + 5, 2, 2, '#4fae3a'); r(X + 3, Y + 9, 2, 2, '#6b4529'); return; }
     if (v === DIRT) { r(X, Y, T, T, '#7a5232'); r(X + (n * 12) | 0, Y + 3, 2, 2, '#6b4529'); r(X + 9, Y + ((n * 10) | 0) + 3, 2, 2, '#8d623d'); return; }
     if (v === PATH) { r(X, Y, T, T, '#8a8478'); r(X, Y, 8, 8, '#9a9488'); r(X + 8, Y + 8, 8, 8, '#9a9488'); r(X, Y + 7, T, 1, '#6e695f'); r(X + 7, Y, 1, T, '#6e695f'); return; }
@@ -582,15 +585,45 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     r(X + w / 2 - 5, Y - 18, 10, 18, '#4a3018'); r(X + w / 2 + 2, Y - 10, 2, 2, '#ffd23f'); // door
     r(X + 4, Y - h + 8, 8, 8, '#ffe9a0'); r(X + w - 12, Y - h + 8, 8, 8, '#ffe9a0');        // windows
     r(X + 7, Y - h + 8, 2, 8, '#4a3018'); r(X + w - 9, Y - h + 8, 2, 8, '#4a3018');
+    if (xm) {
+      // snow on every step of the roof, a wreath on the door and a string of lights under the roof
+      for (let i = 0; i < w / 2 + 4; i += 2) r(X - 4 + i, Y - h - 5 - i / 2, w + 8 - i * 2, 1, '#ffffff');
+      r(X - 5, Y - h - 5, w + 10, 2, '#ffffff');
+      r(X + w / 2 - 3, Y - 16, 6, 6, '#1f9d4a'); r(X + w / 2 - 1, Y - 14, 2, 2, '#4a3018'); r(X + w / 2 - 1, Y - 11, 2, 2, '#e53935');
+      const cols = ['#e53935', '#ffd54f', '#43d36b', '#42a5f5'];
+      for (let i = 0, k = 0; i <= w; i += 6, k++) {
+        const on = Math.sin(xmT * 5 + k * 1.7) > -0.3;
+        r(X + i - 1, Y - h + 1 + (k % 2), 2, 3, on ? cols[k % 4] : '#3a3a3a');
+      }
+    }
   };
-  const tree = (x) => { const X = x * T, Y = GROUND * T; r(X + 6, Y - 22, 4, 22, '#6b4529'); r(X - 4, Y - 40, 24, 20, '#3f8f3a'); r(X, Y - 46, 16, 8, '#4fae3a'); r(X - 2, Y - 34, 6, 4, '#2f7a2a'); };
+  const tree = (x, star = false) => {
+    const X = x * T, Y = GROUND * T;
+    if (!xm) { r(X + 6, Y - 22, 4, 22, '#6b4529'); r(X - 4, Y - 40, 24, 20, '#3f8f3a'); r(X, Y - 46, 16, 8, '#4fae3a'); r(X - 2, Y - 34, 6, 4, '#2f7a2a'); return; }
+    // a snowy pine with ornaments (the middle one has a star)
+    r(X + 6, Y - 8, 4, 8, '#6b4529');
+    [[-6, 28, 12], [-3, 22, 20], [0, 16, 28], [3, 10, 36]].forEach(([dx, w, up]) => { r(X + 8 - w / 2, Y - up, w, 8, '#1f7a3a'); r(X + 8 - w / 2, Y - up, w, 2, '#ffffff'); });
+    const orn = [[1, -14, '#e53935'], [12, -16, '#ffd54f'], [5, -22, '#42a5f5'], [10, -28, '#e53935'], [6, -33, '#ffd54f']];
+    for (const [ox, oy, c] of orn) r(X + ox, Y + oy, 2, 2, c);
+    if (star) { const g = Math.sin(xmT * 3) > 0 ? '#fff3a0' : '#ffd54f'; r(X + 7, Y - 42, 2, 6, g); r(X + 5, Y - 40, 6, 2, g); }
+  };
+  const snowman = (x) => {
+    const X = x * T + 8, Y = GROUND * T;
+    r(X - 7, Y - 12, 14, 12, '#ffffff'); r(X - 5, Y - 21, 10, 9, '#ffffff'); r(X - 7, Y - 2, 14, 2, '#d9e6f2');
+    r(X - 2, Y - 18, 1, 1, '#111'); r(X + 2, Y - 18, 1, 1, '#111'); r(X, Y - 16, 3, 1, '#ff8a00');      // eyes + carrot
+    r(X - 5, Y - 13, 10, 2, '#e53935'); r(X + 3, Y - 13, 2, 5, '#e53935');                          // scarf
+    r(X - 1, Y - 9, 1, 1, '#111'); r(X - 1, Y - 6, 1, 1, '#111');                                  // buttons
+    r(X - 5, Y - 23, 10, 2, '#222'); r(X - 3, Y - 29, 6, 6, '#222');                               // top hat
+    r(X - 12, Y - 14, 6, 1, '#6b4529'); r(X + 6, Y - 14, 6, 1, '#6b4529');                         // stick arms
+  };
   const npc = (x, kind, t) => {
     const X = x * T + 8, Y = GROUND * T, bob = Math.sin(t * 2 + x) > 0 ? 0 : 1;
     const skin = '#c68e64';
     // stall behind them
     const awn = kind === 'skins' ? ['#9b5cff', '#f2f2f2'] : ['#c0392b', '#f2c21b'];
     r(X - 22, Y - 40, 44, 3, '#4a3018'); r(X - 22, Y - 37, 2, 37, '#4a3018'); r(X + 20, Y - 37, 2, 37, '#4a3018');
-    for (let i = 0; i < 6; i++) r(X - 22 + i * 7.3, Y - 46, 7.3, 6, awn[i % 2]);
+    for (let i = 0; i < 6; i++) r(X - 22 + i * 7.3, Y - 46, 7.3, 6, xm ? (i % 2 ? '#ffffff' : '#e53935') : awn[i % 2]);
+    if (xm) r(X - 23, Y - 48, 46, 2, '#ffffff');                                     // snow on the awning
     r(X - 22, Y - 14, 44, 3, '#6b4529');                                           // counter
     if (kind === 'skins') {
       // tailor: purple robe, tall hat with a feather, measuring tape around the neck
@@ -647,17 +680,19 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     camY = Math.max(0, Math.min(H * T - vh, me.y - 16 - vh / 2));
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // sky
+    xmT = t;
+    // sky (a wintry evening blue in December)
     const sky = ctx.createLinearGradient(0, 0, 0, cv.height);
-    sky.addColorStop(0, '#5fb3ff'); sky.addColorStop(1, '#bfe6ff');
+    if (xm) { sky.addColorStop(0, '#24407a'); sky.addColorStop(1, '#9ec0e6'); } else { sky.addColorStop(0, '#5fb3ff'); sky.addColorStop(1, '#bfe6ff'); }
     ctx.fillStyle = sky; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(zoom, 0, 0, zoom, -Math.round(camX * zoom), -Math.round(camY * zoom));
     // sun, clouds and hills (slower = farther away)
     r(camX * 0.9 + vw - 60, 40, 22, 22, '#fff3a0');
     for (let i = 0; i < 6; i++) { const cx = ((i * 197 + t * 6) % (W * T + 200)) - 100 + camX * 0.6; r(cx, 30 + (i % 3) * 22, 40, 10, '#ffffff'); r(cx + 8, 24 + (i % 3) * 22, 22, 8, '#ffffff'); }
-    for (let i = 0; i < 14; i++) { const hx = i * 90 + camX * 0.5 - 60; r(hx, GROUND * T - 40 - (i % 3) * 14, 100, 60 + (i % 3) * 14, '#8fd18a'); }
+    for (let i = 0; i < 14; i++) { const hx = i * 90 + camX * 0.5 - 60; r(hx, GROUND * T - 40 - (i % 3) * 14, 100, 60 + (i % 3) * 14, xm ? (i % 2 ? '#e3eef8' : '#d2e2f1') : '#8fd18a'); }
     // village (behind the tiles' top edge)
-    house(2, 64, 50, '#b48a5a', '#8a3a2a'); tree(7); house(13, 48, 44, '#c9a46a', '#3a5a8a'); tree(19); house(29, 56, 48, '#a87a4a', '#5a7a3a'); tree(34);
+    house(2, 64, 50, '#b48a5a', '#8a3a2a'); tree(7); house(13, 48, 44, '#c9a46a', '#3a5a8a'); tree(19, true); house(29, 56, 48, '#a87a4a', '#5a7a3a'); tree(34);
+    if (xm) snowman(11);
     npc(SKIN_TRADER, 'skins', t); npc(ARMOR_TRADER, 'armor', t); anvilArt(ANVIL);
     sign(VILLAGE_END, 'MINE ▼');
     dockArt(t); sign(16, 'RACE');
@@ -688,6 +723,15 @@ export function mountBlockMine(root, { sb, configured, profile, onExit, onProfil
     }
     if (st) drawMiner(me.x, me.y, st.skin, me.f, Math.abs(me.vx) > 1, t, armorOn && owned.has('armor_wood') ? 1 + (st.armor_level || 0) : 0, !!mining);
     for (const p of parts) r(p.x, p.y, 2, 2, p.c);
+    // falling snow above ground (fades out as you dig down)
+    if (xm && me.y / T - GROUND < 4) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (me.y / T - GROUND) / 4));
+      for (let i = 0; i < 90; i++) {
+        const sp = 10 + (i % 5) * 4, fx = camX + ((i * 73.7 + Math.sin(t * 0.8 + i) * 6) % vw + vw) % vw, fy = camY + ((i * 41.3 + t * sp) % vh);
+        if (fy < GROUND * T) r(Math.round(fx), Math.round(fy), i % 3 ? 1 : 2, i % 3 ? 1 : 2, '#ffffff');
+      }
+      ctx.globalAlpha = 1;
+    }
     // darkness deeper down, with a light around you
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const depth = me.y / T - GROUND;

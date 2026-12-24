@@ -9,7 +9,7 @@ import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
 import { watchReplay, unpackReplay } from './game/replay.js';
 import { mountStadium } from './stadium.js';
-import { pxIcon, teamGlow, menuFxOn, setMenuFx, xmasMenuOn, xmArt, xmasLightsHtml, xmasLine } from './menu-fx.js';
+import { pxIcon, teamGlow, menuFxOn, setMenuFx, xmasMenuOn, xmArt, xmasLightsHtml, xmasLine, xmasScr, xmasCardHtml, xmasTitleTree } from './menu-fx.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
@@ -1553,9 +1553,10 @@ async function shopScreen() {
   const roboOwned = (k) => owned.has('rb_' + k) && owned.has('ball_' + k) && owned.has('cape_' + k);
   const buddyMiss = BUDDY_ORDER.filter((n) => !owned.has(n)).length;
   setScreen(`
-    <div class="screen center">
+    <div class="screen center ${xmasScr()}">
       <div class="card shop">
-        <div class="card-head"><h2>SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        ${xmasCardHtml()}
+        <div class="card-head"><h2>${xmasTitleTree()}SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
         <div class="shop-sections">
         ${passActive() ? sec('#ffd54f', 'CHRISTMAS CRATES', 'UNTIL JAN 10 · A DUPLICATE GIVES HALF THE GOLD BACK', `
           <div class="crate-grid">
@@ -1812,9 +1813,10 @@ async function inventoryScreen() {
   const myEmotes = EMOTE_ORDER.filter((k) => EMOTES[k].free || owned.has('em_' + k));
   let emotes = emotesOf(profile).filter((k) => myEmotes.includes(k));
   setScreen(`
-    <div class="screen center">
+    <div class="screen center ${xmasScr()}">
       <div class="card inventory">
-        <div class="card-head"><h2>INVENTORY</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
+        ${xmasCardHtml()}
+        <div class="card-head"><h2>${xmasTitleTree()}INVENTORY</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
         <div class="inv-top">
           <canvas class="preview" width="160" height="140"></canvas>
           <div class="inv-wearing">

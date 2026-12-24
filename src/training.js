@@ -8,6 +8,7 @@ import { mountTouchControls, isTouchDevice } from './game/touch.js';
 import { gameSounds, soundButton } from './sound.js';
 import { fullscreenButton } from './fullscreen.js';
 import { resolveColors } from './constants.js';
+import { xmasScr, xmasCardHtml, xmasTitleTree } from './menu-fx.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LOCAL_BEST = 'sbr_drill_best';
@@ -26,9 +27,10 @@ const MEDAL = ['BRONZE', 'SILVER', 'GOLD'];
 export async function trainingScreen(ctx, open = null) {
   const { app, setScreen, configured, sb } = ctx;
   setScreen(`
-    <div class="screen center">
+    <div class="screen center ${xmasScr()}">
       <div class="card training">
-        <div class="card-head"><h2>TRAINING</h2><span class="dim small">POCKET PRESENCE</span></div>
+        ${xmasCardHtml()}
+        <div class="card-head"><h2>${xmasTitleTree()}TRAINING</h2><span class="dim small">POCKET PRESENCE</span></div>
         <p class="dim tiny">YOU'RE THE QUARTERBACK. RUSHERS COME AFTER YOU AND GLOWING RINGS POP UP DOWNFIELD: THROW THE BALL INTO THEM.
           FARTHER RINGS ARE SMALLER AND WORTH MORE (1, 2 OR 3), +1 FOR A BULLSEYE AND +1 FOR A THROW UNDER PRESSURE.
           WHEN A RUSHER BREAKS FREE THE GAME SLOWS DOWN FOR A MOMENT: STEP UP INTO THE POCKET (MORE ACCURATE), DON'T DRIFT BACK (WILDER).</p>

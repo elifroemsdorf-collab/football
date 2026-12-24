@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'xmas-screens',
+    title: 'CHRISTMAS SHOP, INVENTORY, TRAINING AND BLOCK MINE',
+    items: [
+      'THE SHOP, INVENTORY AND TRAINING SCREENS HAVE FALLING SNOW, TWINKLING LIGHTS, HOLLY AND A LITTLE CHRISTMAS TREE BY THE TITLE.',
+      'THE BLOCK MINE VILLAGE IS SNOWED IN: SNOWY ROOFS WITH LIGHTS, WREATHS ON THE DOORS, CANDY-CANE STALLS, PINE TREES WITH ORNAMENTS, A SNOWMAN AND FALLING SNOW.',
+      'IT ALL GOES BACK TO NORMAL AT MIDNIGHT ON JANUARY 1.',
+    ],
+  },
+  {
     id: 'xmas-menu',
     title: 'THE MAIN MENU IS READY FOR CHRISTMAS',
     items: [

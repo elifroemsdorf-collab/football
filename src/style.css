@@ -1508,3 +1508,40 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
   .menu.xmas .xm-holly.l { left: -4px; } .menu.xmas .xm-holly.r { right: -4px; }
 }
 @media (prefers-reduced-motion: reduce) { .menu.xmas .xm-lights i, .menu.xmas .xm-art { animation: none !important; } }
+
+/* ---------- CHRISTMAS SHOP / INVENTORY / TRAINING (December only: .screen.xmas-scr) ----------
+   falling snow behind the card; the card gets a red + green frame, snow on top, lights, holly and a tree by the title */
+.xmas-scr { position: relative; background: linear-gradient(180deg, #0b1630 0%, #13284a 70%, #1c3558 100%); }
+.xmas-scr::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(2px 2px at 20px 30px, #fff 50%, transparent 51%), radial-gradient(3px 3px at 90px 110px, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 160px 60px, #dfefff 50%, transparent 51%), radial-gradient(3px 3px at 230px 170px, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 50px 200px, #fff 50%, transparent 51%), radial-gradient(2px 2px at 190px 230px, #dfefff 50%, transparent 51%);
+  background-size: 260px 260px; opacity: 0.8; animation: xm-snowfall 14s linear infinite; }
+.xmas-scr::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 26px; pointer-events: none; z-index: 0;
+  background: radial-gradient(ellipse 40px 18px at 30px 26px, #fff 98%, transparent 100%) 0 0 / 70px 26px repeat-x, linear-gradient(transparent 60%, #fff 60%); }
+@keyframes xm-snowfall { from { background-position: 0 0; } to { background-position: 40px 260px; } }
+.xmas-scr > .card { z-index: 1; }
+.xmas-scr .card { position: relative; border-color: #e53935; box-shadow: 0 0 0 3px #000, 0 0 0 6px #1f9d4a, 0 0 30px rgba(67,211,107,0.25), 8px 8px 0 6px rgba(0,0,0,0.8);
+  margin-top: 22px; padding-top: 34px; }
+.xmas-scr .card::before { content: ''; position: absolute; left: -6px; right: -6px; top: -17px; height: 20px; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle at 11px 20px, #fff 12px, transparent 13px) 0 0 / 28px 20px repeat-x, linear-gradient(#fff, #fff) 0 100% / 100% 6px no-repeat;
+  filter: drop-shadow(0 3px 0 #b9d3ea); }
+.xmas-scr .xm-holly { position: absolute; z-index: 3; top: -26px; width: 54px; height: 36px; filter: drop-shadow(2px 2px 0 #000); }
+.xmas-scr .xm-holly.l { left: -22px; transform: rotate(-14deg); }
+.xmas-scr .xm-holly.r { right: -22px; transform: rotate(14deg) scaleX(-1); }
+.xm-card-lights { position: absolute; left: 10px; right: 10px; top: 6px; height: 22px; display: flex; justify-content: space-around; pointer-events: none;
+  background: radial-gradient(ellipse 46px 12px at 50% 0, transparent 10px, #1d3b1f 11px, #1d3b1f 13px, transparent 14px) repeat-x 0 -2px / 56px 22px; }
+.xm-card-lights i { position: relative; width: 6px; height: 9px; margin-top: 4px; border-radius: 2px 2px 4px 4px; --c: #e53935; background: var(--c); box-shadow: 0 0 8px 1px var(--c); }
+.xm-card-lights i:nth-child(even) { margin-top: 9px; }
+.xm-card-lights i:nth-child(4n+1) { --c: #ffd54f; } .xm-card-lights i:nth-child(4n+2) { --c: #43d36b; } .xm-card-lights i:nth-child(4n+3) { --c: #42a5f5; }
+.xm-card-lights i { animation: xm-twinkle 1.6s steps(2, jump-none) infinite; animation-delay: calc(var(--i) * -0.37s); }
+.xmas-scr .card-head h2 { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-shadow: 3px 3px 0 #b3261e, 5px 5px 0 #000; }
+.xm-h2-tree { width: 22px; height: 27px; filter: drop-shadow(2px 2px 0 #000); }
+@media (max-width: 700px) {
+  .xmas-scr .xm-holly { width: 40px; height: 27px; top: -20px; }
+  .xmas-scr .xm-holly.l { left: -6px; } .xmas-scr .xm-holly.r { right: -6px; }
+  .xm-card-lights i:nth-child(n+13) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .xmas-scr::before, .xm-card-lights i { animation: none; } }
+/* Block Mine in December: Christmas title colors (the snowy village is drawn in src/blockmine.js) */
+.bm-wrap.xmas .bm-title { color: #fff; text-shadow: 2px 2px 0 #b3261e, 4px 4px 0 #0d5c2a; }

@@ -71,3 +71,11 @@ export function xmasLine(d = new Date()) {
   if (c.d === 25) return 'MERRY CHRISTMAS!';
   return 'HAPPY HOLIDAYS! SEE YOU IN THE NEW YEAR';
 }
+// Shop / inventory / training in December: class for the screen + lights, holly and trees for its card
+export const xmasScr = () => (xmasMenuOn() ? 'xmas-scr' : '');
+export function xmasCardHtml() {
+  if (!xmasMenuOn()) return '';
+  return `<div class="xm-card-lights" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`
+    + xmArt('holly', 'xm-holly l') + xmArt('holly', 'xm-holly r');
+}
+export const xmasTitleTree = () => (xmasMenuOn() ? xmArt('tree', 'xm-h2-tree') : '');
