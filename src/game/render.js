@@ -2288,6 +2288,12 @@ export class Renderer {
       px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
       px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
       if (h.camo) { px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim); }     // dark vest straps
+      if (h.ops) {                                                    // NIGHT OPS: sling strap, hip pouches, wrist device, arm tattoo
+        for (let k = 0; k < 5; k++) px(f > 0 ? -5 + k * 2 : 3 - k * 2, -19 + k * 2, 2, 2, h.trim);
+        px(-6, -11, 3, 3, h.pantsD); px(3, -11, 3, 3, h.pantsD); px(-6, -11, 3, 1, h.beltD);
+        px(f > 0 ? -9 : 6, -13 + (f > 0 ? -armOff : armOff), 3, 1, h.beltD);
+        px(f > 0 ? -8 : 7, -16 + (f > 0 ? -armOff : armOff), 1, 2, h.tat);
+      }
       if (h.frost) {                                                  // FROST SENTRY: vest stripes, silver buckles, arm tattoo
         px(-6, -13, 12, 1, h.trim); px(-9, -18 - armOff, 3, 1, h.trim); px(6, -18 + armOff, 3, 1, h.trim);
         px(-4, -10, 1, 1, h.beltD); px(3, -10, 1, 1, h.beltD);
@@ -2313,6 +2319,11 @@ export class Renderer {
         px(f > 0 ? -9 : 6, -13 + (f > 0 ? -armOff : armOff), 3, 1, h.wrapL);
         px(-4, -30, 8, 2, h.hair); px(-5, -28, 1, 4, h.hair); px(4, -28, 1, 4, h.hair);
         px(f > 0 ? -6 : 5, -26, 2, 2, h.hair); px(f > 0 ? -7 : 6, -24, 2, 4, h.hair);
+      }
+      if (h.ops) {                                                    // black beret tilted to one side, silver badge
+        px(-5, -31, 10, 3, h.beret); px(-4, -32, 7, 1, h.beret);
+        px(f > 0 ? 3 : -7, -30, 4, 2, h.beret); px(-5, -29, 10, 1, '#0a0a0c');
+        px(f > 0 ? -3 : 2, -31, 2, 2, h.beretB);
       }
       if (h.frost) {                                                  // spiky black hair + hood behind the neck
         px(-4, -30, 8, 1, h.hair); px(-3, -31, 1, 1, h.hair); px(0, -31, 1, 1, h.hair); px(3, -31, 1, 1, h.hair);
