@@ -2288,6 +2288,11 @@ export class Renderer {
       px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
       px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
       if (h.camo) { px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim); }     // dark vest straps
+      if (h.track) {                                                  // PATHFINDER: dark vest straps + buckles, arm tattoo
+        px(-5, -19, 2, 9, h.trim); px(3, -19, 2, 9, h.trim);
+        px(-5, -15, 2, 1, h.beltD); px(3, -15, 2, 1, h.beltD);
+        px(f > 0 ? -8 : 7, -17 + (f > 0 ? -armOff : armOff), 1, 3, h.tat); px(f > 0 ? -9 : 8, -16 + (f > 0 ? -armOff : armOff), 1, 1, h.tat);
+      }
       if (h.ops) {                                                    // NIGHT OPS: sling strap, hip pouches, wrist device, arm tattoo
         for (let k = 0; k < 5; k++) px(f > 0 ? -5 + k * 2 : 3 - k * 2, -19 + k * 2, 2, 2, h.trim);
         px(-6, -11, 3, 3, h.pantsD); px(3, -11, 3, 3, h.pantsD); px(-6, -11, 3, 1, h.beltD);
@@ -2320,6 +2325,11 @@ export class Renderer {
         px(-4, -30, 8, 2, h.hair); px(-5, -28, 1, 4, h.hair); px(4, -28, 1, 4, h.hair);
         px(f > 0 ? -6 : 5, -26, 2, 2, h.hair); px(f > 0 ? -7 : 6, -24, 2, 4, h.hair);
       }
+      if (h.track) {                                                  // swept-back hair down to the shoulders
+        px(-4, -30, 8, 2, h.hair); px(-3, -31, 6, 1, h.hair);
+        px(-5, -29, 1, 8, h.hair); px(4, -29, 1, 8, h.hair);
+        px(f > 0 ? -6 : 5, -26, 1, 6, h.hair);
+      }
       if (h.ops) {                                                    // black beret tilted to one side, silver badge
         px(-5, -31, 10, 3, h.beret); px(-4, -32, 7, 1, h.beret);
         px(f > 0 ? 3 : -7, -30, 4, 2, h.beret); px(-5, -29, 10, 1, '#0a0a0c');
@@ -2331,6 +2341,7 @@ export class Renderer {
       }
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
       px(-2, -21, 3, 1, skD);                                         // jaw
+      if (h.track) { px(-2, -22, 4, 1, h.hair); px(-1, -21, 2, 1, h.hair); }   // PATHFINDER: mustache + goatee
     } else if (h.grave) {
       // GRAVE TROOPER (original design): undead soldier. Torn field jacket with a bandolier, bony hands,
       // a pale rotting face with glowing eyes and stitches, a dented army helmet with a chin strap
