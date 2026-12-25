@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'presents-daily',
+    title: '3 PRESENTS EVERY DAY!',
+    items: [
+      'YOU NOW GET 3 NEW PRESENTS EVERY DAY ON CHRISTMAS EVE, CHRISTMAS DAY AND THE DAY AFTER. OPENED YOURS YESTERDAY? 3 MORE ARE WAITING TODAY!',
+      'SAME PRIZES: A CHANCE AT THE SANTA SKIN, 100 GOLD OR THE CHRISTMAS BALL, OTHERWISE 10 GOLD.',
+    ],
+  },
+  {
     id: 'night-ops',
     title: 'NEW SKIN OF THE DAY: NIGHT OPS',
     items: [

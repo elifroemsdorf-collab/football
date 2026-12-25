@@ -1895,8 +1895,8 @@ grant execute on function public.concede_ai_game(uuid) to authenticated;
 
 
 -- ============================================================
--- Christmas presents: every player gets 3 presents to open on Christmas Eve, Christmas Day
--- and the day after (game clock). Present 1: 1 in 50 for the exclusive SANTA skin.
+-- Christmas presents: every player gets 3 NEW presents EACH DAY on Christmas Eve, Christmas Day
+-- and the day after (game clock; 9 in all). Present 1: 1 in 50 for the exclusive SANTA skin.
 -- Present 2: 1 in 5 for 100 gold. Present 3: 1 in 10 for the candy-cane CHRISTMAS BALL.
 -- A present that misses (or holds something you already own) gives 10 gold.
 create or replace function public._presents_open(t timestamptz default now()) returns boolean language sql stable as $$
@@ -1914,6 +1914,13 @@ create table if not exists public.xmas_presents (
   opened_at timestamptz not null default now(),
   primary key (user_id, yr, slot)
 );
+-- 3 presents a day: each row belongs to a day (game clock). Older rows get the day they were opened.
+alter table public.xmas_presents add column if not exists dy date;
+update public.xmas_presents set dy = (opened_at at time zone _game_tz())::date where dy is null;
+alter table public.xmas_presents alter column dy set not null;
+alter table public.xmas_presents alter column dy set default (now() at time zone 'America/Chicago')::date;
+alter table public.xmas_presents drop constraint if exists xmas_presents_pkey;
+alter table public.xmas_presents add constraint xmas_presents_pkey primary key (user_id, dy, slot);
 alter table public.xmas_presents enable row level security;
 drop policy if exists "players see their presents" on public.xmas_presents;
 create policy "players see their presents" on public.xmas_presents
@@ -1923,7 +1930,7 @@ grant select on public.xmas_presents to authenticated;  -- opening only through 
 
 create or replace function public.open_present(which int) returns json
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); y int; prize text; g int := 0; roll double precision := random();
+declare me uuid := auth.uid(); y int; today date; prize text; g int := 0; roll double precision := random();
 begin
   if me is null then raise exception 'not signed in'; end if;
   if which is null or which not between 1 and 3 then raise exception 'BAD PRESENT'; end if;
@@ -1931,9 +1938,10 @@ begin
     raise exception 'PRESENTS CAN ONLY BE OPENED ON CHRISTMAS EVE, CHRISTMAS DAY AND THE DAY AFTER';
   end if;
   y := extract(year from now() at time zone _game_tz());
+  today := (now() at time zone _game_tz())::date;
   perform 1 from profiles where id = me for update;
-  if exists (select 1 from xmas_presents p where p.user_id = me and p.yr = y and p.slot = which) then
-    raise exception 'YOU ALREADY OPENED THAT PRESENT';
+  if exists (select 1 from xmas_presents p where p.user_id = me and p.dy = today and p.slot = which) then
+    raise exception 'YOU ALREADY OPENED THAT PRESENT TODAY. 3 NEW ONES TOMORROW!';
   end if;
   if which = 1 and roll < 1.0 / 50 then prize := 'santa';
   elsif which = 2 and roll < 1.0 / 5 then prize := 'gold100'; g := 100;
@@ -1947,7 +1955,7 @@ begin
     insert into owned_items (user_id, item, source) values (me, prize, 'present');
   end if;
   if g > 0 then update profiles set gold = gold + g where id = me; end if;
-  insert into xmas_presents (user_id, yr, slot, prize, gold) values (me, y, which, prize, g);
+  insert into xmas_presents (user_id, yr, dy, slot, prize, gold) values (me, y, today, which, prize, g);
   return json_build_object('slot', which, 'prize', prize, 'gold', g, 'total', (select gold from profiles where id = me));
 end $$;
 revoke execute on function public.open_present(int) from public, anon;

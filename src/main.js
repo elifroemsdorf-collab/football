@@ -17,7 +17,7 @@ import { dynastyScreen } from './dynasty.js';
 import { trainingScreen } from './training.js';
 import { sound, soundButton, songChip } from './sound.js';
 import { tutorialStage, setTutorialStage, createCoach, runMenuTour } from './tutorial.js';
-import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsYear } from './xmas.js';
+import { passPanelHtml, mountPassPanel, announceRewards, inventoryAlert, animateIcons, ITEM_INFO, toast, presentsDay } from './xmas.js';
 import { drawCapeBack, drawSwordAt } from './xmas-art.js';
 import { startSocial, stopSocial, setMyStatus, setMyRank, onOnlineChange, onlinePlayers, showChallengePopup, CHALLENGE_SECONDS, setHidden, isHidden, onHiddenChange } from './social.js';
 
@@ -474,7 +474,7 @@ async function menuScreen() {
   mountMine();
   const stopPass = mountPassPanel(app.querySelector('.menu'), configured ? {
     load: async () => {
-      const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('yr', presentsYear());
+      const { data, error } = await sb.from('xmas_presents').select('slot, prize').eq('user_id', profile.id).eq('dy', presentsDay());
       return error ? null : data || [];
     },
     open: async (n) => {

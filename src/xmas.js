@@ -58,12 +58,14 @@ export function animateIcons(root) {
 const icon = (item, size = 24) => `<canvas class="px-icon" data-icon="${item}" width="${size * 2}" height="${size * 2}" style="width:${size}px;height:${size}px"></canvas>`;
 
 // The pass panel (main menu, middle right)
-// ---- Christmas presents: 3 per player, opened on Christmas Eve, Christmas Day and the day after
+// ---- Christmas presents: 3 new presents every day on Christmas Eve, Christmas Day and the day after
 // (game clock; the server checks too, see open_present() in schema.sql).
 const chicagoDay = (d = new Date()) => gameClock(d);
 export const presentsOpen = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d >= 24 && c.d <= 26; };
 const presentsComing = (d = new Date()) => { const c = chicagoDay(d); return c.m === 12 && c.d < 24; };
 export const presentsYear = () => chicagoDay().y;
+// Today on the game clock as 'YYYY-MM-DD' (each day has its own 3 presents)
+export const presentsDay = () => { const c = chicagoDay(); return `${c.y}-${String(c.m).padStart(2, '0')}-${String(c.d).padStart(2, '0')}`; };
 export const PRESENTS = [
   { n: 1, odds: '1 IN 50', prize: 'SANTA SKIN' },
   { n: 2, odds: '1 IN 5', prize: '100 GOLD' },
@@ -76,7 +78,7 @@ const presentsAd = () => {
   if (presentsOpen()) {
     return `
       <div class="xmas-ad presents" role="group" aria-label="Christmas presents">
-        <p><b>OPEN YOUR PRESENTS!</b><span>CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
+        <p><b>OPEN YOUR PRESENTS!</b><span>3 NEW PRESENTS EVERY DAY: CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
         <div class="gifts">${PRESENTS.map((p) => `
           <button class="gift" data-n="${p.n}" disabled title="${p.odds} CHANCE: ${p.prize} (OTHERWISE 10 GOLD)">
             <span class="gift-box" aria-hidden="true">🎁</span>
@@ -90,7 +92,7 @@ const presentsAd = () => {
   return `
       <div class="xmas-ad" role="note">
         <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
-        <p><b>SPECIAL PRESENTS</b><span>AVAILABLE CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
+        <p><b>SPECIAL PRESENTS</b><span>3 A DAY ON CHRISTMAS EVE, DAY, AND THE DAY AFTER</span></p>
         <span class="xmas-ad-gift" aria-hidden="true">🎁</span>
       </div>`;
 };
@@ -110,8 +112,9 @@ function mountPresents(box, api) {
     if (rows === null) { msg.textContent = 'RE-RUN supabase/schema.sql TO OPEN PRESENTS'; return; }
     const got = Object.fromEntries(rows.map((r) => [r.slot, r.prize]));
     wrap.querySelectorAll('.gift').forEach((b) => { if (got[b.dataset.n]) show(b, got[b.dataset.n]); else b.disabled = false; });
-    if (rows.length >= 3) msg.textContent = 'MERRY CHRISTMAS! SEE YOU NEXT YEAR.';
+    if (rows.length >= 3) msg.textContent = doneText();
   });
+  const doneText = () => (chicagoDay().d >= 26 ? 'MERRY CHRISTMAS! SEE YOU NEXT YEAR.' : 'ALL OPENED! COME BACK TOMORROW FOR 3 MORE.');
   wrap.querySelectorAll('.gift').forEach((b) => b.addEventListener('click', async () => {
     if (b.disabled) return;
     b.disabled = true;
@@ -123,6 +126,7 @@ function mountPresents(box, api) {
     msg.textContent = res.prize === 'santa' ? 'NO WAY! THE EXCLUSIVE SANTA SKIN! WEAR IT IN YOUR INVENTORY.'
       : res.prize === 'ball_xmas' ? 'THE CHRISTMAS BALL! PICK IT IN YOUR INVENTORY.'
       : res.prize === 'gold100' ? '100 GOLD! MERRY CHRISTMAS!' : '10 GOLD. NOT THIS TIME, BUT MERRY CHRISTMAS!';
+    if (wrap.querySelectorAll('.gift.opened').length >= 3) setTimeout(() => { msg.textContent = doneText(); }, 3500);
     if (api.onOpened) api.onOpened(res);
   }));
 }
