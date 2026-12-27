@@ -2277,7 +2277,7 @@ export class Renderer {
       px(-6, -19, 12, 9, h.main);                                     // sleeveless vest
       px(-1, -17, 1, 7, h.trim);                                      // zipper
       px(-5, -15, 3, 2, h.trim); px(3, -15, 3, 2, h.trim);            // chest pockets
-      if (h.dust) px(-3, -20, 6, 1, sk);                              // DUST RUNNER: bare neck, no scarf
+      if (h.dust || h.ridge) px(-3, -20, 6, 1, sk);                   // DUST RUNNER / RIDGE RUNNER: bare neck, no scarf
       else {
         px(-6, -20, 12, 3, h.scarf); px(-5, -17, 4, 2, h.scarf);      // scarf bunched at the neck, tail in front
         px(-4, -20, 3, 1, h.scarfD); px(1, -19, 3, 1, h.scarfD); px(-4, -16, 2, 1, h.scarfD);
@@ -2288,7 +2288,14 @@ export class Renderer {
       px(-9, -12 - armOff, 3, 2, h.wrap); px(6, -12 + armOff, 3, 2, h.wrap);   // wrist wraps
       px(-9, -12 - armOff, 3, 1, h.wrapL); px(6, -12 + armOff, 3, 1, h.wrapL);
       if (h.camo) { px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim); }     // dark vest straps
-      if (h.track) {                                                  // PATHFINDER: dark vest straps + buckles, arm tattoo
+      if (h.ridge) {                                                  // RIDGE RUNNER: knit rows, backpack straps, dog tags, arm band, tattoo
+        px(-6, -16, 12, 1, h.knit); px(-6, -13, 12, 1, h.knit);
+        px(-6, -19, 2, 9, h.trim); px(4, -19, 2, 9, h.trim);
+        px(-2, -19, 1, 1, h.tag); px(-1, -18, 1, 1, h.tag); px(0, -17, 2, 2, h.tag);
+        px(f > 0 ? -9 : 6, -15 + (f > 0 ? -armOff : armOff), 3, 1, h.wrap);
+        px(f > 0 ? 6 : -9, -17 + (f > 0 ? armOff : -armOff), 1, 2, h.tat);
+      }
+      if (h.track) {                                                  // TRAILBLAZER: dark vest straps + buckles, arm tattoo
         px(-5, -19, 2, 9, h.trim); px(3, -19, 2, 9, h.trim);
         px(-5, -15, 2, 1, h.beltD); px(3, -15, 2, 1, h.beltD);
         px(f > 0 ? -8 : 7, -17 + (f > 0 ? -armOff : armOff), 1, 3, h.tat); px(f > 0 ? -9 : 8, -16 + (f > 0 ? -armOff : armOff), 1, 1, h.tat);
@@ -2325,6 +2332,12 @@ export class Renderer {
         px(-4, -30, 8, 2, h.hair); px(-5, -28, 1, 4, h.hair); px(4, -28, 1, 4, h.hair);
         px(f > 0 ? -6 : 5, -26, 2, 2, h.hair); px(f > 0 ? -7 : 6, -24, 2, 4, h.hair);
       }
+      if (h.ridge) {                                                  // copper hair pulled back, ponytail, freckles
+        px(-4, -30, 8, 2, h.hair); px(-3, -31, 6, 1, h.hair); px(-4, -28, 1, 2, h.hair); px(3, -28, 1, 2, h.hair);
+        px(-2, -30, 4, 1, h.hairD); px(-5, -29, 1, 8, h.hair); px(4, -29, 1, 8, h.hair); px(f > 0 ? -5 : 4, -22, 1, 1, h.hairD);
+        px(f > 0 ? -6 : 4, -29, 2, 2, h.hair); px(f > 0 ? -6 : 5, -27, 1, 5, h.hair); px(f > 0 ? -6 : 5, -23, 1, 1, h.hairD);
+        px(f > 0 ? -2 : 1, -23, 1, 1, skD); px(f > 0 ? 3 : -3, -23, 1, 1, skD);
+      }
       if (h.track) {                                                  // swept-back hair down to the shoulders
         px(-4, -30, 8, 2, h.hair); px(-3, -31, 6, 1, h.hair);
         px(-5, -29, 1, 8, h.hair); px(4, -29, 1, 8, h.hair);
@@ -2341,7 +2354,7 @@ export class Renderer {
       }
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
       px(-2, -21, 3, 1, skD);                                         // jaw
-      if (h.track) { px(-2, -22, 4, 1, h.hair); px(-1, -21, 2, 1, h.hair); }   // PATHFINDER: mustache + goatee
+      if (h.track) { px(-2, -22, 4, 1, h.hair); px(-1, -21, 2, 1, h.hair); }   // TRAILBLAZER: mustache + goatee
     } else if (h.grave) {
       // GRAVE TROOPER (original design): undead soldier. Torn field jacket with a bandolier, bony hands,
       // a pale rotting face with glowing eyes and stitches, a dented army helmet with a chin strap
