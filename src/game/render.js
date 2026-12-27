@@ -1,5 +1,6 @@
 import { drawPickaxeAt, drawBmBall, drawArmor, drawBmSkin } from '../blockmine-art.js';
-import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, MYTH_BALLS, capeKind } from '../constants.js';
+import { drawNySkin, drawNyBall } from '../newyear-art.js';
+import { JERSEY_COLORS, MEDAL_COLORS, helmetHex, glowFor, isGrinch, GRINCH_HEX, NEON, metalFor, heroFor, HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, MYTH_BALLS, NY_BALLS, capeKind } from '../constants.js';
 import { drawCrown } from '../crown.js';
 import { drawCapeSide, drawSwordAt } from '../xmas-art.js';
 import { FIELD_H, WEATHER } from './engine.js';
@@ -1392,6 +1393,28 @@ export class Renderer {
       limb(back.x, back.y, back.x - fr * 2 + wv, back.y - 9); hand(back.x - fr * 2 + wv, back.y - 10);
       if (!this.noTitle) for (let k = 0; k < 3; k++) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(X(-16 - k * 5), py - 2 - (k % 2) * 2, 2, 2); }
       title('REINDEER RIDE!', sx, sy - 60, '#ff8080');
+    } else if (em === 'countdown') {
+      // NEW YEAR pass emote: counts 3, 2, 1 with a finger in the air, then a firework bursts over the head
+      shadow();
+      const n = Math.floor(e / 0.55);
+      const hop = n >= 3 ? Math.abs(Math.sin(e * 9)) * 3 : 0;
+      body(sx, sy - hop);
+      if (n < 3) {
+        limb(L.x, L.y, L.x - 3, L.y + 7); hand(L.x - 3, L.y + 8);
+        const hx = R.x + 3 * f, hy = R.y - 12;
+        limb(R.x, R.y, hx, hy); hand(hx, hy);
+        pop(String(3 - n), sx, sy - 40 - ((e % 0.55) / 0.55) * 4);
+      } else {
+        for (const S of [L, R]) { const s = S === L ? -1 : 1; limb(S.x, S.y - hop, S.x + s * 5, S.y - 11 - hop); hand(S.x + s * 5, S.y - 12 - hop); }
+        const u = Math.min(1, (e - 1.65) / 0.7), cy = sy - 50, cols = ['#ff4f9a', '#4fc3ff', '#ffd23f', '#7be36a', '#b388ff'];
+        if (u < 0.25) { ctx.fillStyle = '#ffd23f'; ctx.fillRect(sx - 1, Math.round(sy - 20 - u * 120), 2, 4); }
+        else {
+          const r = (u - 0.25) * 30;
+          for (let a = 0; a < 12; a++) { const an = (a / 12) * Math.PI * 2; ctx.fillStyle = cols[a % cols.length]; ctx.fillRect(Math.round(sx + Math.cos(an) * r), Math.round(cy + Math.sin(an) * r * 0.8), 2, 2); }
+        }
+        if (Math.floor(e * 8) % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 16, sy - 30, 2, 2); ctx.fillRect(sx + 15, sy - 26, 2, 2); }
+        title('HAPPY 2027!', sx, sy - 66, '#ffd23f');
+      }
     } else if (em === 'robot') {
       // stiff, snappy robot moves
       shadow();
@@ -2071,6 +2094,8 @@ export class Renderer {
     const px = (x, y, w, hh, c) => { ctx.fillStyle = c; ctx.fillRect(sx + x, sy + y, w, hh); };
     if (h.bm) {
       drawBmSkin(px, f, h, armOff, this.time || 0);   // Block Mine event skins (blockmine-art.js)
+    } else if (h.ny) {
+      drawNySkin(px, f, h, armOff, this.time || 0);   // New Year + Fireworks Festival skins (newyear-art.js)
     } else if (h.key === 'hero_web') {
       // Red and blue suit with a black web pattern and big white eyes
       px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // blue side panels
@@ -2848,6 +2873,11 @@ export class Renderer {
     if (skin && FOOD_BALLS[skin.k]) return this.foodBall(skin.k, sx, sy, spin);
     if (skin && ROBO_BALLS[skin.k]) return this.roboBall(skin.k, sx, sy, spin);
     if (skin && MYTH_BALLS[skin.k]) return this.mythBall(skin.k, sx, sy, spin, flying);
+    if (skin && NY_BALLS[skin.k]) {
+      const ctx = this.x;
+      ctx.save(); ctx.translate(sx, sy); drawNyBall(ctx, skin.k, spin, this.time || 0, flying); ctx.restore();
+      return;
+    }
     if (skin && skin.k === 'pickaxe') {
       const ctx = this.x;
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(flying ? (this.time || 0) * 14 : -0.7);

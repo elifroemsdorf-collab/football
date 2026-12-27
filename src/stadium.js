@@ -1,7 +1,7 @@
 // Main-menu background: the view from the near sideline of a night game —
 // your team on the bench in front, the field stretching away, and packed stands
 // across the field under the lights. Drawn as low-res pixel art, scaled up.
-import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor, gameClock } from './constants.js';
+import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor, gameClock, nyActive } from './constants.js';
 import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
 const H = 180; // virtual pixel height; width follows the window's shape
@@ -156,7 +156,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   const helmet = hero ? hero.helmet : HELMET_COLORS[helmetColor] || team;
   const metal = metalFor(team); // #2 silver / #3 bronze leaderboard skin
   let W = 320, crowd = [], flashes = [], timer = null, flakes = [], frame = 0;
-  const snowy = holidaySeason();
+  const confetti = nyActive();                 // New Year (Dec 27 - Jan 31): confetti falls instead of snow, more fireworks, no Santa
+  const snowy = holidaySeason() && !confetti;
+  const CONF = ['#ff4f9a', '#4fc3ff', '#ffd23f', '#7be36a', '#b388ff', '#ffffff'];
   // Santa flies across the sky every so often during the holidays (first one soon after you open the menu)
   let santa = null, santaNext = 90 + Math.floor(Math.random() * 90), trail = [];
   let moon = null, gifts = [], pops = []; // some flights pass a big moon; presents he drops; confetti where they land
@@ -196,20 +198,21 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     cv.width = W; cv.height = H;
     ctx.imageSmoothingEnabled = false;
     buildCrowd();
-    if (snowy) buildSnow();
+    if (snowy || confetti) buildSnow();
     draw();
   }
 
   // Falling snow: a few hundred flakes; bigger ones are closer and fall faster
   function buildSnow() {
     flakes = [];
-    const count = Math.round(W * 0.55);
+    const count = Math.round(W * (confetti ? 0.3 : 0.55));
     for (let i = 0; i < count; i++) {
       const near = Math.random() < 0.25;
       flakes.push({
         x: Math.random() * W, y: Math.random() * H,
         vy: near ? 0.9 + Math.random() * 0.6 : 0.35 + Math.random() * 0.35,
         sway: Math.random() * Math.PI * 2, size: near ? 2 : 1, a: near ? 0.95 : 0.55 + Math.random() * 0.3,
+        c: confetti ? CONF[Math.floor(Math.random() * CONF.length)] : null,
       });
     }
   }
@@ -241,6 +244,13 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   }
   function drawFlakes() {
     for (const f of flakes) {
+      if (f.c) {   // confetti: little colored pieces that flip as they fall
+        ctx.globalAlpha = f.a; ctx.fillStyle = f.c;
+        const flip = Math.sin(f.sway * 2) > 0;
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), flip ? f.size + 1 : 1, flip ? 1 : f.size + 1);
+        ctx.globalAlpha = 1;
+        continue;
+      }
       ctx.fillStyle = `rgba(255,255,255,${f.a})`;
       ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
@@ -472,7 +482,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     }
     ctx.restore();
     drawSmoke();
-    if (snowy) drawFlakes();
+    if (snowy || confetti) drawFlakes();
   }
 
   // ---------------------------------------------------------------- the light show
@@ -555,6 +565,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     if (side === 0) {
       if (page === 0) { center('RANK', y + 3, '#9fb3ff'); center(rankStr, y + 10, '#ffe14d', 2); }
       else if (page === 1) { center(tierStr, y + 6, teamLite); center('TIER', y + 14, '#9fb3ff'); }
+      else if (confetti) { center('HAPPY', y + 3, '#ffffff'); center('2027', y + 10, blink ? '#ffd23f' : '#ff4f9a', 2); }
       else { center("LET'S", y + 3, '#ffffff'); center('GO!', y + 10, blink ? '#ffe14d' : teamLite, 2); }
     } else if (page === 0) {
       const msg = `WELCOME ${fanName}   `, tw = textW(msg, 2) + 8, off = (frame * 1.2) % tw;
@@ -661,7 +672,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
         for (const i of pick) flames.push({ x: xs[i], t: 0, len: 15 });
       }
       for (let k = 0; k < crowd.length / 12; k++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = true; } // everybody on their feet
-      if (show.t >= show.len) { show = null; showNext = 440 + Math.floor(Math.random() * 230); } // next one in about 20-30 seconds
+      if (show.t >= show.len) { show = null; showNext = confetti ? 200 + Math.floor(Math.random() * 140) : 440 + Math.floor(Math.random() * 230); } // next one in about 20-30 seconds (10-15 for New Year)
     }
     rockets = rockets.filter((r) => {
       r.x += r.vx; r.y += r.vy; r.vy += 0.03;
@@ -743,6 +754,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   function tick() {
     frame++;
     if (snowy) { moveSnow(); moveSanta(); }
+    else if (confetti) moveSnow();
     moveShow();
     // Crowd stands up and sits down, and phones flash in the stands (about every 180 ms)
     if (frame % 4 === 0) {

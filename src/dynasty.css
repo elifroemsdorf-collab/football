@@ -1,0 +1,244 @@
+/* ---- DYNASTY (redesign) ----
+   Loaded by src/dynasty.js. Everything is scoped under .card.dyn / .dyn-screen so it beats the older
+   .dyn-* rules in style.css. --tc = your team color (set on the card from your jersey color). */
+
+.dyn-screen .card.dyn { --tc: #ffe14d; --dk: #0a0a0a; gap: 16px; border-color: #2a2a2a; box-shadow: 6px 6px 0 #000; }
+.dyn-screen .card.dyn-wide { width: min(900px, 100%); }
+.card.dyn .dyn-top h2 { font-size: 18px; }
+.card.dyn .px-ic { width: 12px; height: 12px; flex: none; }
+
+/* ---------- team header card ---------- */
+.card.dyn .dyn-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 14px; border: 3px solid var(--tc); box-shadow: 6px 6px 0 #000;
+  background: color-mix(in srgb, var(--tc) 14%, #080808);
+  border-left-width: 10px;
+}
+.card.dyn .dyn-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.card.dyn .dyn-crest {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 44px; height: 44px; background: var(--tc); color: #000; font-size: 14px;
+  border: 3px solid #000; box-shadow: 3px 3px 0 #000; text-shadow: 1px 1px 0 rgba(255,255,255,.35);
+}
+.card.dyn .dyn-idtxt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card.dyn .dyn-team { color: #fff; font-size: 16px; text-shadow: 3px 3px 0 #000; overflow-wrap: anywhere; }
+.card.dyn .dyn-sub { color: var(--tc); font-size: 8px; letter-spacing: 1px; }
+.card.dyn .dyn-stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10px; align-items: stretch; }
+.card.dyn .dyn-stat {
+  display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 64px;
+  padding: 7px 9px; background: #000; border: 2px solid #333;
+}
+.card.dyn .dyn-k { font-size: 7px; color: #8a8a8a; letter-spacing: 1px; }
+.card.dyn .dyn-v { font-size: 11px; color: #fff; white-space: nowrap; }
+.card.dyn .dyn-v .dim { font-size: 8px; }
+.card.dyn .dyn-cc { color: #6fd3ff; }
+.card.dyn .dyn-capbox { min-width: 120px; }
+.card.dyn .dyn-cap { display: block; height: 6px; background: #222; border: 1px solid #444; }
+.card.dyn .dyn-cap i { display: block; height: 100%; background: #5ad15a; }
+.card.dyn .dyn-cap.hot i { background: #ff6b6b; }
+
+/* ---------- rating badges ---------- */
+.card.dyn .dyn-rt {
+  display: inline-block; min-width: 28px; padding: 3px 4px; text-align: center; font-size: 9px; line-height: 1;
+  color: #000; border: 2px solid #000; box-shadow: 2px 2px 0 #000; vertical-align: middle;
+}
+.card.dyn .dyn-rt.t-gold { background: #f6c445; }
+.card.dyn .dyn-rt.t-green { background: #5ad15a; }
+.card.dyn .dyn-rt.t-blue { background: #4fa8ff; }
+.card.dyn .dyn-rt.t-gray { background: #a9a9a9; }
+.card.dyn .dyn-rt.t-red { background: #ff6b6b; }
+.card.dyn .dyn-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 8px; }
+.card.dyn .dyn-legend .dyn-rt { font-size: 7px; }
+
+/* ---------- tabs + panel ---------- */
+.card.dyn .dyn-panel { border: 3px solid var(--tc); background: var(--dk); box-shadow: 6px 6px 0 #000; }
+.card.dyn .dyn-panel > .dyn-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 8px 0; background: #000;
+  border-bottom: 3px solid var(--tc);
+}
+.card.dyn .dyn-tab {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-bottom: -3px;
+  padding: 10px 11px; font-size: 9px; letter-spacing: 1px; cursor: pointer;
+  background: #141414; color: #8a8a8a; border: 3px solid #2d2d2d; border-bottom: 3px solid var(--tc);
+}
+.card.dyn .dyn-tab:hover { color: #fff; background: #1d1d1d; }
+.card.dyn .dyn-tab.on {
+  position: relative; z-index: 1; color: #fff; background: var(--dk);
+  border-color: var(--tc); border-bottom-color: var(--dk);
+}
+.card.dyn .dyn-tab.on .px-ic { color: var(--tc); }
+.card.dyn .dyn-body { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+
+/* section headers */
+.card.dyn .dyn-sec { display: flex; align-items: center; gap: 8px; padding-bottom: 7px; border-bottom: 2px dashed #333; margin-top: 4px; }
+.card.dyn .dyn-sec .px-ic { color: var(--tc); }
+.card.dyn .dyn-sec h3 { margin: 0; font-size: 11px; letter-spacing: 1px; color: #fff; }
+.card.dyn .dyn-sec-r { margin-left: auto; font-size: 8px; color: #8a8a8a; }
+.card.dyn .dyn-help { margin: 0; }
+.card.dyn .dyn-empty { padding: 18px; text-align: center; border: 2px dashed #333; color: #aaa; }
+
+/* ---------- home ---------- */
+.card.dyn .dyn-next {
+  text-align: center; border: 3px solid #333; padding: 16px; background: #111; box-shadow: 4px 4px 0 #000;
+  display: flex; flex-direction: column; gap: 10px; align-items: center;
+}
+.card.dyn .dyn-next h3 { margin: 0; font-size: 15px; }
+.card.dyn .dyn-next p { margin: 0; }
+.card.dyn .dyn-lbl { font-size: 8px; color: #000; background: var(--tc); padding: 4px 8px; letter-spacing: 1px; }
+.card.dyn .dyn-vs { display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; max-width: 560px; }
+.card.dyn .dyn-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 6px; background: #000; border: 2px solid #2a2a2a; }
+.card.dyn .dyn-side b { font-size: 11px; overflow-wrap: anywhere; }
+.card.dyn .dyn-vstxt { font-size: 14px; color: var(--hi); text-shadow: 3px 3px 0 #000; }
+.card.dyn .dyn-lvl-easy { color: #5ad15a; }
+.card.dyn .dyn-lvl-medium { color: #f6c445; }
+.card.dyn .dyn-lvl-hard { color: #ff6b6b; }
+.card.dyn .dyn-rew { color: #f6c445; }
+.card.dyn .dyn-grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; }
+.card.dyn .dyn-box { border: 2px solid #2a2a2a; background: #0f0f0f; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.card.dyn .dyn-news { border-left: 3px solid var(--tc); padding-left: 10px; }
+.card.dyn .dyn-news p { margin: 4px 0; }
+.card.dyn .dyn-moodrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card.dyn .dyn-moodbar i { background: #f6c445; }
+.card.dyn .dyn-foot { justify-content: flex-start; }
+
+/* chips */
+.card.dyn .dyn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.card.dyn .dyn-chip { border: 2px solid #444; padding: 5px 7px; font-size: 8px; background: #111; white-space: nowrap; }
+.card.dyn .dyn-chip.gold { border-color: #f6c445; color: #f6c445; }
+
+/* ---------- tables ---------- */
+.card.dyn .dyn-scroll { overflow-x: auto; border: 2px solid #2a2a2a; }
+.card.dyn .dyn-table { width: 100%; border-collapse: collapse; font-size: 9px; }
+.card.dyn .dyn-table th {
+  padding: 8px 6px; text-align: left; font-size: 8px; font-weight: normal; color: #8a8a8a; letter-spacing: 1px;
+  background: #000; border-bottom: 3px solid var(--tc); white-space: nowrap;
+}
+.card.dyn .dyn-table td { padding: 7px 6px; text-align: left; border-bottom: 1px solid #1f1f1f; white-space: nowrap; vertical-align: middle; }
+.card.dyn .dyn-table tbody tr:nth-child(even) td { background: #121212; }
+.card.dyn .dyn-table tbody tr:hover td { background: #1a1a1a; }
+.card.dyn .dyn-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.card.dyn .dyn-table .c-ovr { white-space: nowrap; }
+.card.dyn .dyn-table .c-act { text-align: right; }
+.card.dyn .dyn-table .btn.small { padding: 7px 8px; font-size: 8px; margin: 2px 0 2px 4px; min-height: 30px; }
+.card.dyn .dyn-pos { display: inline-block; min-width: 26px; padding: 3px 4px; text-align: center; font-size: 8px; color: #fff; background: #262626; border: 1px solid #444; }
+.card.dyn .dyn-pname { color: #fff; line-height: 1.5; }
+.card.dyn .dyn-table .c-mood { font-size: 12px; }
+.card.dyn .dyn-tab span { line-height: 1.4; text-align: center; }
+.card.dyn .dyn-st { display: inline-block; margin-left: 4px; padding: 2px 4px; font-size: 7px; color: #000; background: #5ad15a; vertical-align: middle; }
+.card.dyn .warn { color: #ffb36b; font-size: 8px; }
+.card.dyn .dyn-table tr.dyn-star td:first-child { box-shadow: inset 4px 0 0 #f6c445; }
+.card.dyn .dyn-table tr.dyn-inj td { opacity: .55; }
+.card.dyn .dyn-table tr.dyn-me td { background: color-mix(in srgb, var(--tc) 22%, #0a0a0a); color: #fff; }
+.card.dyn .dyn-table tr.dyn-me td:first-child { box-shadow: inset 4px 0 0 var(--tc); }
+.card.dyn .dyn-you { display: inline-block; margin-left: 4px; padding: 2px 4px; font-size: 7px; color: #000; background: var(--tc); vertical-align: middle; }
+.card.dyn .dyn-sw { display: inline-block; width: 10px; height: 10px; margin-right: 7px; background: var(--tc); border: 1px solid #000; box-shadow: 1px 1px 0 #555; vertical-align: middle; }
+.card.dyn .dyn-res { display: inline-block; padding: 3px 5px; font-size: 8px; color: #000; }
+.card.dyn .dyn-res.w { background: #5ad15a; }
+.card.dyn .dyn-res.l { background: #ff6b6b; }
+.card.dyn .dyn-res.t { background: #aaa; }
+.card.dyn .dyn-res.next { background: var(--tc); }
+.card.dyn .dyn-dstats span { margin-right: 6px; }
+.card.dyn .dyn-none { text-align: center; color: #8a8a8a; padding: 16px; }
+
+/* draft */
+.card.dyn .dyn-clock {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 10px; padding: 10px 12px;
+  border: 3px solid #f6c445; background: #1a1505; box-shadow: 4px 4px 0 #000;
+}
+.card.dyn .dyn-clock .px-ic { color: #f6c445; }
+.card.dyn .dyn-clock .dyn-mine { margin-left: auto; animation: dyn-blink 1s steps(2) infinite; }
+@keyframes dyn-blink { 50% { opacity: .35; } }
+.card.dyn .dyn-mine { color: #f6c445; }
+.card.dyn .dyn-filter { display: flex; flex-wrap: wrap; gap: 4px; }
+.card.dyn .dyn-fbtn {
+  min-height: 36px; min-width: 40px; padding: 8px 9px; font-size: 8px; cursor: pointer;
+  background: #111; color: #aaa; border: 2px solid #333;
+}
+.card.dyn .dyn-fbtn:hover { color: #fff; border-color: #666; }
+.card.dyn .dyn-fbtn.on { background: var(--tc); color: #000; border-color: #000; box-shadow: 2px 2px 0 #000; }
+.card.dyn .dyn-board { max-height: 460px; overflow: auto; }
+.card.dyn .dyn-board thead th { position: sticky; top: 0; z-index: 2; }
+.card.dyn .dyn-acts { justify-content: flex-start; }
+.card.dyn .dyn-log { border-left: 3px solid #444; padding-left: 10px; }
+.card.dyn .dyn-log p { margin: 4px 0; }
+.card.dyn .dyn-pk { color: #8a8a8a; }
+
+/* upgrade panel */
+.card.dyn .dyn-up { border: 3px solid #f6c445; background: #0f0d04; padding: 12px; box-shadow: 4px 4px 0 #000; }
+.card.dyn .dyn-uphead { gap: 8px; }
+.card.dyn .dyn-uphead b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.card.dyn .dyn-upbtns { display: inline-flex; align-items: center; gap: 6px; }
+
+/* facilities */
+.card.dyn .dyn-facgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.card.dyn .dyn-facgrid.two { grid-template-columns: repeat(2, 1fr); }
+.card.dyn .dyn-fac {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+  border: 3px solid #2d2d2d; padding: 12px; background: #111; box-shadow: 4px 4px 0 #000;
+}
+.card.dyn .dyn-fac p { margin: 0; }
+.card.dyn .dyn-fac .btn { margin-top: auto; }
+.card.dyn .dyn-fachead { display: flex; align-items: center; gap: 8px; font-size: 10px; }
+.card.dyn .dyn-fachead .px-ic { color: var(--tc); width: 14px; height: 14px; }
+.card.dyn .dyn-coach { color: #6fd3ff; }
+.card.dyn .dyn-max { color: #5ad15a; margin-top: auto; }
+.card.dyn .dyn-pips { display: inline-flex; gap: 3px; }
+.card.dyn .dyn-pips i {
+  display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+  font-style: normal; font-size: 8px; color: #000; background: #222; border: 2px solid #444;
+}
+.card.dyn .dyn-pips i.on { background: #f6c445; border-color: #000; }
+
+/* create screen */
+.card.dyn.dyn-create { width: min(520px, 100%); box-shadow: 6px 6px 0 #000; }
+.card.dyn.dyn-create .dyn-rew { border: 2px dashed #f6c445; padding: 10px; margin: 0; }
+
+/* ---------- phones: tables turn into cards ---------- */
+@media (max-width: 760px) {
+  .dyn-screen { padding: 8px; }
+  .dyn-screen .card.dyn { padding: 12px; gap: 12px; }
+  .card.dyn .dyn-head { padding: 10px; border-left-width: 6px; }
+  .card.dyn .dyn-stats { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .card.dyn .dyn-capbox { grid-column: span 2; min-width: 0; }
+  .card.dyn .dyn-stat { min-width: 0; }
+
+  .card.dyn .dyn-panel > .dyn-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; }
+  .card.dyn .dyn-tab { margin: 0; justify-content: center; padding: 8px 4px; font-size: 8px; border-bottom: 3px solid #2d2d2d; }
+  .card.dyn .dyn-tab.on { background: var(--tc); color: #000; border-color: #000; }
+  .card.dyn .dyn-tab.on .px-ic { color: #000; }
+  .card.dyn .dyn-body { padding: 10px; }
+
+  .card.dyn .dyn-grid2, .card.dyn .dyn-facgrid, .card.dyn .dyn-facgrid.two { grid-template-columns: 1fr; }
+  .card.dyn .dyn-vs { gap: 8px; }
+  .card.dyn .dyn-next .btn.big { font-size: 14px; padding: 14px 18px; }
+
+  /* player tables (roster, contracts, free agents, draft board) */
+  .card.dyn .dyn-scroll { overflow: visible; border: 0; }
+  .card.dyn .dyn-board { max-height: none; }
+  .card.dyn .dyn-ptable, .card.dyn .dyn-ptable tbody { display: block; }
+  .card.dyn .dyn-ptable thead { display: none; }
+  .card.dyn .dyn-ptable tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; padding: 10px;
+    background: #111; border: 2px solid #2d2d2d; box-shadow: 3px 3px 0 #000;
+  }
+  .card.dyn .dyn-ptable tbody tr:nth-child(even) td, .card.dyn .dyn-ptable tbody tr:hover td { background: none; }
+  .card.dyn .dyn-ptable tr.dyn-star { border-color: #f6c445; }
+  .card.dyn .dyn-ptable tr.dyn-star td:first-child { box-shadow: none; }
+  .card.dyn .dyn-ptable td { display: block; padding: 0; border: 0; white-space: normal; text-align: left; }
+  .card.dyn .dyn-ptable td.c-name { flex: 1 1 130px; min-width: 0; font-size: 10px; }
+  .card.dyn .dyn-ptable td[data-l] { font-size: 9px; }
+  .card.dyn .dyn-ptable td[data-l]::before { content: attr(data-l) ' '; color: #8a8a8a; font-size: 7px; }
+  .card.dyn .dyn-ptable td.c-act { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; text-align: left; }
+  .card.dyn .dyn-ptable td.c-act .btn.small { margin: 0; min-height: 36px; flex: 1 1 auto; }
+  .card.dyn .dyn-ptable td.dyn-dstats { flex-basis: 100%; }
+  .card.dyn .dyn-ptable td.dyn-none { flex-basis: 100%; }
+
+  /* small tables stay tables, just tighter */
+  .card.dyn .dyn-stand td, .card.dyn .dyn-sched td, .card.dyn .dyn-stand th, .card.dyn .dyn-sched th { padding: 8px 4px; }
+  .card.dyn .dyn-stand td.c-team, .card.dyn .dyn-sched td.c-team { white-space: normal; }
+
+  .card.dyn .dyn-clock .dyn-mine { margin-left: 0; flex-basis: 100%; }
+  .card.dyn .dyn-filter { display: grid; grid-template-columns: repeat(5, 1fr); }
+  .card.dyn .dyn-acts .btn, .card.dyn .dyn-foot .btn { min-height: 40px; }
+  .card.dyn .dyn-uprow .btn.small { min-height: 36px; }
+}

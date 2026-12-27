@@ -1055,6 +1055,26 @@ $$;
 create or replace function public._bm_capes() returns text[] language sql immutable as $$
   select array['cape_drake','cape_ore','cape_cave']
 $$;
+-- NEW YEAR items (Dec 27 2026 - Feb 1 2027): the pass skin + New Year crate skins + FIREWORKS FESTIVAL skins,
+-- their balls and capes. Items you get stay forever.
+create or replace function public._ny_skins() returns text[] language sql immutable as $$
+  select array['ny_midnight','ny_confetti','ny_horn','ny_sparkler','ny_disco','ny_clock','ny_rocket','fw_pyro','fw_lantern','fw_comet','fw_spark']
+$$;
+create or replace function public._ny_crate_skins() returns text[] language sql immutable as $$
+  select array['ny_confetti','ny_horn','ny_sparkler','ny_disco','ny_clock','ny_rocket']
+$$;
+create or replace function public._ny_crate_balls() returns text[] language sql immutable as $$
+  select array['ball_confetti','ball_streamer','ball_glitter','ball_disco','ball_clockball','ball_yr27']
+$$;
+create or replace function public._ny_crate_capes() returns text[] language sql immutable as $$
+  select array['cape_streamer','cape_sequin','cape_balloon','cape_mirror','cape_nightsky','cape_fireworks']
+$$;
+create or replace function public._ny_balls() returns text[] language sql immutable as $$
+  select array['ball_firework','ball_sparkler','ball_lantern'] || _ny_crate_balls()
+$$;
+create or replace function public._ny_capes() returns text[] language sql immutable as $$
+  select array['cape_confetti','cape_rocket','cape_aurora'] || _ny_crate_capes()
+$$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
 -- The Airborne skins (at_*) are out of the shop; people who bought them keep them.
@@ -1167,7 +1187,8 @@ alter table public.profiles add constraint profiles_jersey_color_check check (
   or jersey_color = any (public._xmas_crate_skins()) or jersey_color = any (public._style_skins())
   or jersey_color = any (public._badge_skins()) or jersey_color = any (public._food_skins())
   or jersey_color = any (public._trooper_skins()) or jersey_color = any (public._bm_skins())
-  or jersey_color = any (public._robo_skins()) or jersey_color = any (public._myth_skins()));
+  or jersey_color = any (public._robo_skins()) or jersey_color = any (public._myth_skins())
+  or jersey_color = any (public._ny_skins()));
 alter table public.profiles drop constraint if exists helmet_color_valid;
 alter table public.profiles add constraint helmet_color_valid check (helmet_color is null
   or helmet_color in ('red','orange','yellow','green','blue','indigo','violet','black','white','gold','silver')
@@ -1196,6 +1217,8 @@ update public.owned_items o set source = case when exists (
 
 -- Christmas pass rewards worn in games (see the Christmas pass section at the end)
 alter table public.profiles add column if not exists xmas_wins int not null default 0;     -- pass tiers reached (0-20)
+alter table public.profiles add column if not exists ny_wins int not null default 0;       -- NEW YEAR pass tiers reached (0-20)
+alter table public.profiles add column if not exists gem_gold int not null default 0;      -- gold you got for your Block Mine gems
 alter table public.profiles add column if not exists sword_wins int not null default 0;    -- wins since getting the sword (0-6)
 alter table public.profiles add column if not exists sword_level int not null default 0;   -- 0 wood .. 6 netherite
 alter table public.profiles add column if not exists neon_ball text;                       -- the one neon ball color picked
@@ -1203,14 +1226,14 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave','shark','rex','gorilla','eagle','bull','wolf','dragon','phoenix','griffin','kraken','minotaur','yeti'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave','shark','rex','gorilla','eagle','bull','wolf','dragon','phoenix','griffin','kraken','minotaur','yeti','confetti','streamer','sequin','balloon','mirror','nightsky','fireworks','rocket','aurora'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
-  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','shuffle','worm','robot','backflip']::text[]);
+  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','shuffle','worm','robot','backflip','countdown']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf','mystic','panther','hex','blaze','justice','surfer','tree','dragon','phoenix','griffin','kraken','minotaur','yeti'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf','mystic','panther','hex','blaze','justice','surfer','tree','dragon','phoenix','griffin','kraken','minotaur','yeti','firework','confetti','streamer','glitter','disco','clockball','yr27','sparkler','lantern'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -1233,7 +1256,8 @@ begin
      and (new.jersey_color = any (_neon_skins()) or new.jersey_color = any (_hero_skins()) or new.jersey_color in ('grinch', 'santa')
           or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins()) or new.jersey_color = any (_xmas_crate_skins()) or new.jersey_color = any (_style_skins())
           or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
-          or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()) or new.jersey_color = any (_myth_skins()))
+          or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()) or new.jersey_color = any (_myth_skins())
+          or new.jersey_color = any (_ny_skins()))
      and not exists (select 1 from owned_items where user_id = new.id and item = new.jersey_color) then
     raise exception 'YOU DON''T OWN THAT SKIN';
   end if;
@@ -1245,7 +1269,8 @@ begin
   if new.jersey_color in ('grinch', 'santa') or new.jersey_color = any (_hero_skins()) or new.jersey_color = any (_xmas_crate_skins())
      or new.jersey_color = any (_style_skins()) or new.jersey_color = any (_buddy_skins()) or new.jersey_color = any (_sunset_skins())
      or new.jersey_color = any (_badge_skins()) or new.jersey_color = any (_food_skins()) or new.jersey_color = any (_trooper_skins())
-     or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()) or new.jersey_color = any (_myth_skins()) then
+     or new.jersey_color = any (_bm_skins()) or new.jersey_color = any (_robo_skins()) or new.jersey_color = any (_myth_skins())
+     or new.jersey_color = any (_ny_skins()) then
     new.helmet_color := null;   -- full costumes come with their own head
   end if;
   if new.ball_skin is distinct from old.ball_skin then
@@ -1253,7 +1278,7 @@ begin
     if new.ball_skin = 'sword' and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_sword') then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
-    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls() || _bm_balls() || _robo_balls() || _myth_balls())
+    if ('ball_' || new.ball_skin) = any (_hero_balls() || array['ball_xmas'] || _xmas_crate_balls() || _style_balls() || _food_balls() || _bm_balls() || _robo_balls() || _myth_balls() || _ny_balls())
        and not exists (select 1 from owned_items where user_id = new.id and item = 'ball_' || new.ball_skin) then
       raise exception 'YOU DON''T OWN THAT BALL';
     end if;
@@ -1543,8 +1568,20 @@ grant execute on function public.admin_sales() to authenticated;
 -- Every win after getting the sword unlocks one sword upgrade:
 --   wood -> stone -> copper -> iron -> gold -> diamond -> netherite (keeps working after the pass ends)
 -- ============================================================
+-- The Christmas pass (and the Christmas crates) ended early when the NEW YEAR update came out (Dec 26 9pm game clock).
 create or replace function public._xmas_pass_end() returns timestamptz language sql immutable as $$
-  select '2027-01-11 06:00:00+00'::timestamptz
+  select '2026-12-27 03:00:00+00'::timestamptz
+$$;
+-- NEW YEAR: the pass, the crates and the FIREWORKS FESTIVAL run until Jan 31 at midnight (game clock)
+create or replace function public._ny_end() returns timestamptz language sql immutable as $$
+  select '2027-02-01 06:00:00+00'::timestamptz
+$$;
+create or replace function public._ny_item(tier int) returns text language sql immutable as $$
+  select case tier when 5 then 'em_countdown' when 10 then 'ball_firework' when 15 then 'cape_confetti' when 20 then 'ny_midnight' end
+$$;
+-- which pass is running: 'xmas', 'ny' or null
+create or replace function public._pass_now() returns text language sql stable as $$
+  select case when now() < _xmas_pass_end() then 'xmas' when now() < _ny_end() then 'ny' end
 $$;
 create or replace function public._xmas_item(tier int) returns text language sql immutable as $$
   select case tier when 5 then 'ball_neon' when 10 then 'cape_xmas' when 15 then 'ball_sword' when 20 then 'grinch' end
@@ -1567,13 +1604,19 @@ begin
   update profiles set armor_wins = armor_wins + 1
    where id = uid and armor_wins < 6
      and exists (select 1 from owned_items where user_id = uid and item = 'armor_wood');
-  if not pass_open then return null; end if;
-  update profiles set xmas_wins = xmas_wins + 1 where id = uid and xmas_wins < 20 returning xmas_wins into t;
+  if not pass_open or _pass_now() is null then return null; end if;
+  if _pass_now() = 'xmas' then
+    update profiles set xmas_wins = xmas_wins + 1 where id = uid and xmas_wins < 20 returning xmas_wins into t;
+  else
+    update profiles set ny_wins = ny_wins + 1 where id = uid and ny_wins < 20 returning ny_wins into t;
+  end if;
   if t is null then return null; end if;
-  if _xmas_item(t) is null then
+  -- same gold amounts on both passes; the item tiers (5, 10, 15, 20) give that pass's reward
+  if t % 5 <> 0 then
     update profiles set gold = gold + _xmas_gold(t) where id = uid;
   else
-    insert into owned_items (user_id, item, source) values (uid, _xmas_item(t), 'pass') on conflict do nothing;
+    insert into owned_items (user_id, item, source)
+      values (uid, case when _pass_now() = 'xmas' then _xmas_item(t) else _ny_item(t) end, 'pass') on conflict do nothing;
   end if;
   return t;
 end $$;
@@ -1583,7 +1626,7 @@ revoke execute on function public._xmas_step(uuid, boolean) from public, anon, a
 create or replace function public._xmas_win(uid uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  perform _xmas_step(uid, now() < _xmas_pass_end());
+  perform _xmas_step(uid, true);
 end $$;
 revoke execute on function public._xmas_win(uuid) from public, anon, authenticated;
 
@@ -1595,7 +1638,8 @@ language plpgsql security definer set search_path = public as $$
 declare t int;
 begin
   if not _is_admin() then raise exception 'not allowed'; end if;
-  select xmas_wins into t from profiles where id = uid for update;
+  if _pass_now() is null then raise exception 'NO PASS IS RUNNING RIGHT NOW'; end if;
+  select case when _pass_now() = 'xmas' then xmas_wins else ny_wins end into t from profiles where id = uid for update;
   if t is null then raise exception 'PLAYER NOT FOUND'; end if;
   if t >= 20 then raise exception 'THEY ALREADY FINISHED THE PASS'; end if;
   loop
@@ -1607,6 +1651,7 @@ end $$;
 revoke execute on function public.admin_skip_pass(uuid, boolean) from public, anon;
 grant execute on function public.admin_skip_pass(uuid, boolean) to authenticated;
 revoke execute on function public._xmas_pass_end() from anon;
+revoke execute on function public._ny_item(int) from anon;
 revoke execute on function public._xmas_item(int) from anon;
 revoke execute on function public._xmas_gold(int) from anon;
 
@@ -1642,15 +1687,22 @@ end $$;
 revoke execute on function public.upgrade_sword() from public, anon;
 grant execute on function public.upgrade_sword() to authenticated;
 
--- Admin only: set a player's pass tier (0-20). Gives the item rewards up to that tier (not the gold).
+-- Admin only: set a player's tier (0-20) on the pass that's running (the New Year pass once Christmas is over).
+-- Gives the item rewards up to that tier (not the gold).
 create or replace function public.admin_set_pass(uid uuid, tier int) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not _is_admin() then raise exception 'not allowed'; end if;
   if tier is null or tier < 0 or tier > 20 then raise exception 'TIER MUST BE 0 TO 20'; end if;
-  update profiles set xmas_wins = tier where id = uid;
-  insert into owned_items (user_id, item, source)
-    select uid, _xmas_item(t), 'pass' from generate_series(5, tier, 5) t on conflict do nothing;
+  if _pass_now() = 'xmas' then
+    update profiles set xmas_wins = tier where id = uid;
+    insert into owned_items (user_id, item, source)
+      select uid, _xmas_item(t), 'pass' from generate_series(5, tier, 5) t on conflict do nothing;
+  else
+    update profiles set ny_wins = tier where id = uid;
+    insert into owned_items (user_id, item, source)
+      select uid, _ny_item(t), 'pass' from generate_series(5, tier, 5) t on conflict do nothing;
+  end if;
 end $$;
 revoke execute on function public.admin_set_pass(uuid, int) from public, anon;
 grant execute on function public.admin_set_pass(uuid, int) to authenticated;
@@ -1814,14 +1866,14 @@ begin
     if res = 'win' and g.level = 'medium' then
       gold_won := 5 * mult;
       update profiles set gold = gold + gold_won where id = g.user_id;
-      tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+      tier := _xmas_step(g.user_id, true);
     elsif res = 'win' and g.level = 'hard' then
       -- same as beating an online player with your own rank (see _settle)
       margin := mine - theirs;
       amt := greatest(1, round(r * least(0.10 + 0.05 * floor(margin / 7.0), 0.40)))::int * mult;
       gold_won := 10 * mult;
       update profiles set rank = rank + amt, wins = wins + 1, gold = gold + gold_won where id = g.user_id;
-      tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+      tier := _xmas_step(g.user_id, true);
     elsif res = 'win' and g.level = 'insane' then
       -- beat the Insane computer: the HACKER skin (10 gold if you already have it)
       insert into owned_items (user_id, item, source) values (g.user_id, 'hk_hacker', 'insane') on conflict do nothing;
@@ -1842,7 +1894,7 @@ begin
         end if;
         if res = 'win' then
           update profiles set rank = rank + amt, gold = gold + gold_won where id = g.user_id;
-          tier := _xmas_step(g.user_id, now() < _xmas_pass_end());
+          tier := _xmas_step(g.user_id, true);
         end if;
       end if;
     elsif g.level = 'hard' and res in ('loss', 'quit') then
@@ -1974,6 +2026,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _food_skins() || _food_balls() || _food_capes() || _trooper_skins()
       || _bm_skins() || _bm_balls() || _bm_capes() || array['armor_wood']
       || _robo_skins() || _robo_balls() || _robo_capes() || _myth_skins() || _myth_balls() || _myth_capes()
+      || _ny_skins() || _ny_balls() || _ny_capes() || array['em_countdown']
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -1998,7 +2051,7 @@ grant execute on function public.admin_give_item(uuid, text) to authenticated;
 create table if not exists public.crate_opens (
   id        bigserial primary key,
   user_id   uuid not null references public.profiles(id) on delete cascade,
-  crate     text not null check (crate in ('skin', 'ball')),
+  crate     text not null,
   item      text not null,
   rarity    text not null,
   refund    int not null default 0,
@@ -2018,9 +2071,13 @@ declare me uuid := auth.uid(); price int; have int; items text[]; roll double pr
 begin
   if me is null then raise exception 'not signed in'; end if;
   if _is_banned(me) then raise exception 'BANNED PLAYERS CAN''T BUY'; end if;
-  if now() >= _xmas_pass_end() then raise exception 'THE CHRISTMAS CRATES ARE GONE UNTIL NEXT YEAR'; end if;
+  if crate in ('skin', 'ball') and now() >= _xmas_pass_end() then raise exception 'THE CHRISTMAS CRATES ARE GONE UNTIL NEXT YEAR'; end if;
+  if crate in ('ny_skin', 'ny_ball', 'ny_cape') and now() >= _ny_end() then raise exception 'THE NEW YEAR CRATES ARE GONE'; end if;
   if crate = 'skin' then price := 40; items := _xmas_crate_skins();
   elsif crate = 'ball' then price := 25; items := _xmas_crate_balls();
+  elsif crate = 'ny_skin' then price := 40; items := _ny_crate_skins();
+  elsif crate = 'ny_ball' then price := 25; items := _ny_crate_balls();
+  elsif crate = 'ny_cape' then price := 30; items := _ny_crate_capes();
   else raise exception 'NO SUCH CRATE'; end if;
   select gold into have from profiles where id = me for update;
   if have < price then raise exception 'NOT ENOUGH GOLD: YOU NEED % MORE', price - have; end if;
@@ -2381,7 +2438,7 @@ revoke all on public.quests, public.quest_totals, public.quest_milestones from a
 grant select on public.quests, public.quest_totals, public.quest_milestones to authenticated;
 -- quest crates are logged with the other crates
 alter table public.crate_opens drop constraint if exists crate_opens_crate_check;
-alter table public.crate_opens add constraint crate_opens_crate_check check (crate in ('skin', 'ball', 'quest'));
+alter table public.crate_opens add constraint crate_opens_crate_check check (crate in ('skin', 'ball', 'quest', 'ny_skin', 'ny_ball', 'ny_cape'));
 
 -- Deal today's and this week's quests if they aren't there yet (3 different ones each)
 create or replace function public._ensure_quests(me uuid) returns void
@@ -2560,8 +2617,10 @@ grant execute on function public.open_quest_crate() to authenticated;
 -- Mining happens in the game; the database checks you can't mine faster than your pickaxe allows
 -- and caps gems at 300 a day.
 -- ============================================================
+-- Block Mine closed early for the FIREWORKS FESTIVAL (Dec 26 9pm game clock). Gems were turned into gold
+-- (2 gems = 1 gold, rounded up; see the end of this section). Items, the pickaxe level and the armor stay.
 create or replace function public._bm_end() returns timestamptz language sql immutable as $$
-  select timestamptz '2027-02-01 06:00:00+00'   -- Jan 31 midnight on the game clock
+  select timestamptz '2026-12-27 03:00:00+00'
 $$;
 create table if not exists public.bm_players (
   user_id     uuid primary key references public.profiles(id) on delete cascade,
@@ -3067,3 +3126,133 @@ begin
 end $$;
 revoke execute on function public.drill_board(text) from public, anon;
 grant execute on function public.drill_board(text) to authenticated;
+
+-- ============================================================
+-- BLOCK MINE -> GOLD: Block Mine closed for the FIREWORKS FESTIVAL. Everyone's leftover gems become gold
+-- (2 gems = 1 gold, rounded up). profiles.gem_gold remembers how much so the game can tell them once.
+-- Safe to re-run: gems are set to 0, so nothing is paid twice.
+-- ============================================================
+do $$
+begin
+  if now() >= _bm_end() then
+    update profiles p set gold = p.gold + (b.gems + 1) / 2, gem_gold = p.gem_gold + (b.gems + 1) / 2
+      from bm_players b where b.user_id = p.id and b.gems > 0;
+    update bm_players set gems = 0 where gems > 0;
+  end if;
+end $$;
+
+-- ============================================================
+-- FIREWORKS FESTIVAL (New Year event, until Jan 31 at midnight on the game clock; replaces Block Mine).
+-- Join for free (you get the SPARKLER BALL). A show lasts 60 seconds: catch falling sparks on the rooftop
+-- to light the fuse, every full fuse launches a firework worth STARS. Spend stars in the STAR SHOP.
+-- The database checks a show really lasted (fw_start -> fw_finish), caps a show at 80 stars and a day at 300.
+-- ============================================================
+create table if not exists public.fw_players (
+  user_id     uuid primary key references public.profiles(id) on delete cascade,
+  stars       int not null default 0 check (stars >= 0),
+  stars_total int not null default 0,
+  stars_day   date,
+  stars_today int not null default 0,
+  best        int not null default 0,
+  shows       int not null default 0,
+  show_start  timestamptz,
+  created_at  timestamptz not null default now()
+);
+alter table public.fw_players enable row level security;
+drop policy if exists "players read their festival" on public.fw_players;
+create policy "players read their festival" on public.fw_players for select to authenticated using (user_id = auth.uid());
+revoke all on public.fw_players from anon, authenticated;
+grant select on public.fw_players to authenticated;
+
+-- STAR SHOP prices (src/constants.js FW_SHOP has the same numbers)
+create or replace function public._fw_price(item text) returns int language sql immutable as $$
+  select p from (values ('fw_pyro', 150), ('fw_lantern', 120), ('fw_comet', 90), ('fw_spark', 60),
+    ('cape_rocket', 70), ('cape_aurora', 45), ('ball_lantern', 40)) v(i, p) where i = item
+$$;
+
+-- Your festival state (null = you haven't joined yet)
+create or replace function public.fw_state() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('stars', f.stars, 'stars_total', f.stars_total, 'best', f.best, 'shows', f.shows,
+           'stars_today', case when f.stars_day = (now() at time zone _game_tz())::date then f.stars_today else 0 end,
+           'cap', 300, 'open', now() < _ny_end())
+    from fw_players f where f.user_id = auth.uid()
+$$;
+
+create or replace function public.fw_join() returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  insert into fw_players (user_id) values (me) on conflict do nothing;
+  insert into owned_items (user_id, item, source) values (me, 'ball_sparkler', 'event') on conflict do nothing;
+  return fw_state();
+end $$;
+
+-- Start a show (the clock the finish is checked against)
+create or replace function public.fw_start() returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  update fw_players set show_start = now() where user_id = me;
+  if not found then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  return fw_state();
+end $$;
+
+-- Finish a show with the stars you earned. Refused if the show was too short; stars are capped.
+create or replace function public.fw_finish(earned int) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); f fw_players; today date := (now() at time zone _game_tz())::date; n int; got int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  select * into f from fw_players where user_id = me for update;
+  if f.user_id is null then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  if f.show_start is null or now() - f.show_start > interval '10 minutes' then raise exception 'START A SHOW FIRST'; end if;
+  if now() - f.show_start < interval '55 seconds' then raise exception 'THAT SHOW WAS TOO SHORT'; end if;
+  n := case when f.stars_day = today then f.stars_today else 0 end;
+  got := least(greatest(coalesce(earned, 0), 0), 80, 300 - n);
+  update fw_players set stars = stars + got, stars_total = stars_total + got, stars_day = today, stars_today = n + got,
+         best = greatest(best, least(greatest(coalesce(earned, 0), 0), 80)), shows = shows + 1, show_start = null
+   where user_id = me;
+  return (fw_state()::jsonb || jsonb_build_object('got', got))::json;
+end $$;
+
+-- Buy from the STAR SHOP
+create or replace function public.fw_buy(item text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); price int := _fw_price(item); s int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  if price is null then raise exception 'NOT IN THE STAR SHOP'; end if;
+  select stars into s from fw_players where user_id = me for update;
+  if s is null then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  if exists (select 1 from owned_items where user_id = me and owned_items.item = fw_buy.item) then raise exception 'YOU ALREADY OWN THAT'; end if;
+  if s < price then raise exception 'NOT ENOUGH STARS: YOU NEED % MORE', price - s; end if;
+  update fw_players set stars = stars - price where user_id = me;
+  insert into owned_items (user_id, item, source) values (me, item, 'event');
+  return fw_state();
+end $$;
+
+-- Festival leaderboard: best shows
+create or replace function public.fw_board() returns table (name text, best int, stars_total int)
+language sql stable security definer set search_path = public as $$
+  select p.display_name, f.best, f.stars_total from fw_players f join profiles p on p.id = f.user_id
+   where f.best > 0 and not _is_banned(f.user_id) order by f.best desc, f.stars_total desc limit 10
+$$;
+revoke execute on function public.fw_state() from public, anon;
+revoke execute on function public.fw_join() from public, anon;
+revoke execute on function public.fw_start() from public, anon;
+revoke execute on function public.fw_finish(int) from public, anon;
+revoke execute on function public.fw_buy(text) from public, anon;
+revoke execute on function public.fw_board() from public, anon;
+grant execute on function public.fw_state() to authenticated;
+grant execute on function public.fw_join() to authenticated;
+grant execute on function public.fw_start() to authenticated;
+grant execute on function public.fw_finish(int) to authenticated;
+grant execute on function public.fw_buy(text) to authenticated;
+grant execute on function public.fw_board() to authenticated;

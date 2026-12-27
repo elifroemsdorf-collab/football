@@ -1,6 +1,12 @@
 // Christmas pass: the panel on the right of the main menu, reward icons, and win notifications.
-import { PASS_ITEMS, passGold, passActive, NEON, SWORD_LEVELS, GRINCH_HEX, gameClock } from './constants.js';
+import { PASS_ITEMS, NY_PASS_ITEMS, passGold, passActive, currentPass, NEON, SWORD_LEVELS, GRINCH_HEX, gameClock, HERO } from './constants.js';
 import { drawSwordAt, drawCapeBack } from './xmas-art.js';
+import { drawNyBall, drawNySkin } from './newyear-art.js';
+
+// The pass that's running: the Christmas pass until Dec 26, then the NEW YEAR pass until Jan 31
+const passCfg = () => (currentPass() === 'ny'
+  ? { items: NY_PASS_ITEMS, field: 'ny_wins', name: 'NEW YEAR', cls: 'nypass', title: '<span class="ng">NEW YEAR</span> <span class="xg">PASS</span>', done: 'PASS COMPLETE! HAPPY NEW YEAR!', ends: 'ENDS JAN 31' }
+  : { items: PASS_ITEMS, field: 'xmas_wins', name: 'CHRISTMAS', cls: '', title: '<span class="xr">CHRISTMAS</span> <span class="xg">PASS</span>', done: 'PASS COMPLETE! MERRY CHRISTMAS!', ends: 'ENDS JAN 10' });
 
 export const PASS_TIERS = 20;
 export const ITEM_INFO = {
@@ -10,8 +16,14 @@ export const ITEM_INFO = {
   grinch: { name: 'GRINCH SKIN', note: 'ONLY FROM THE PASS · COLORS LOCKED' },
   santa: { name: 'SANTA SKIN', note: 'EXCLUSIVE · ONLY FROM A CHRISTMAS PRESENT' },
   ball_xmas: { name: 'CHRISTMAS BALL', note: 'EXCLUSIVE · CANDY-CANE STRIPES' },
+  // NEW YEAR pass
+  em_countdown: { name: 'COUNTDOWN EMOTE', note: '3, 2, 1... HAPPY 2027!' },
+  ball_firework: { name: 'FIREWORK BALL', note: 'FIZZING FUSE · SPARK TRAIL' },
+  cape_confetti: { name: 'GOLDEN CONFETTI CAPE', note: 'GOLD CONFETTI FALLS DOWN IT' },
+  ny_midnight: { name: 'MIDNIGHT SKIN', note: 'ONLY FROM THE PASS · TOP HAT AND TUX' },
 };
-export const rewardText = (tier) => (PASS_ITEMS[tier] ? ITEM_INFO[PASS_ITEMS[tier]].name : `${passGold(tier)} GOLD`);
+export const passItems = () => passCfg().items;
+export const rewardText = (tier, items = passCfg().items) => (items[tier] ? ITEM_INFO[items[tier]].name : `${passGold(tier)} GOLD`);
 
 // Small pixel icon for a pass item, drawn into a canvas
 export function paintItemIcon(cv, item, t = performance.now() / 1000) {
@@ -43,6 +55,23 @@ export function paintItemIcon(cv, item, t = performance.now() / 1000) {
     ctx.fillStyle = '#ffe14d'; ctx.fillRect(7, 9, 3, 3); ctx.fillRect(14, 9, 3, 3);
     ctx.fillStyle = '#c62828'; ctx.fillRect(8, 10, 1, 1); ctx.fillRect(15, 10, 1, 1);
     ctx.fillStyle = '#1b3d0c'; ctx.fillRect(7, 15, 10, 1); ctx.fillRect(16, 14, 1, 1); ctx.fillRect(7, 14, 1, 1);
+  } else if (item === 'em_countdown') {
+    // a gold "3 2 1" over a little firework burst
+    const n = 3 - (Math.floor(t * 1.5) % 4), cols = ['#ff4f9a', '#4fc3ff', '#ffd23f', '#7be36a'];
+    if (n > 0) { ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), 12, 13); }
+    else for (let a = 0; a < 8; a++) { const an = (a / 8) * Math.PI * 2; ctx.fillStyle = cols[a % 4]; ctx.fillRect(Math.round(12 + Math.cos(an) * 7) - 1, Math.round(12 + Math.sin(an) * 7) - 1, 2, 2); ctx.fillRect(11, 11, 2, 2); }
+  } else if (item?.startsWith?.('ball_')) {
+    ctx.save(); ctx.translate(12, 12); ctx.scale(1.4, 1.4); drawNyBall(ctx, item.slice(5), -0.5, t, false); ctx.restore();
+  } else if (item?.startsWith?.('cape_')) {
+    drawCapeBack(ctx, 12, 2, 12, 20, t, 0, item.slice(5));
+  } else if (HERO[item] && HERO[item].ny) {
+    // the costume on a little body (feet at the bottom)
+    const h = { ...HERO[item], key: item };
+    ctx.save(); ctx.translate(12, 23); ctx.scale(0.56, 0.56);
+    const px = (x, y, w, hh, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, hh); };
+    px(-5, -8, 4, 8, h.pants); px(1, -8, 4, 8, h.pants);
+    drawNySkin(px, 1, h, 0, t);
+    ctx.restore();
   }
 }
 
@@ -132,25 +161,26 @@ function mountPresents(box, api) {
 }
 
 export function passPanelHtml(profile) {
-  if (!passActive()) return '';
-  const wins = Math.max(0, Math.min(PASS_TIERS, Number(profile.xmas_wins) || 0));
+  if (!currentPass()) return '';
+  const P = passCfg();
+  const wins = Math.max(0, Math.min(PASS_TIERS, Number(profile[P.field]) || 0));
   const rows = [];
   for (let t = 1; t <= PASS_TIERS; t++) {
-    const item = PASS_ITEMS[t];
+    const item = P.items[t];
     const got = t <= wins, next = t === wins + 1;
     rows.push(`
       <li class="tier ${got ? 'got' : next ? 'next' : 'locked'} ${item ? 'special' : ''}" ${next ? 'data-next' : ''}>
         <span class="t-n">${t}</span>
         <span class="t-icon">${item ? icon(item) : '<i class="coin"></i>'}</span>
-        <span class="t-name">${rewardText(t)}${item ? `<small>${ITEM_INFO[item].note}</small>` : ''}</span>
+        <span class="t-name">${rewardText(t, P.items)}${item ? `<small>${ITEM_INFO[item].note}</small>` : ''}</span>
         <span class="t-state" aria-label="${got ? 'unlocked' : 'locked'}">${got ? '✓' : next ? 'NEXT' : ''}</span>
       </li>`);
   }
   return `
-    <section class="xpass" aria-label="Christmas pass">${presentsAd()}
-      <div class="xpass-head"><h3><span class="xr">CHRISTMAS</span> <span class="xg">PASS</span></h3><span class="xpass-n">${wins}/${PASS_TIERS}</span></div>
+    <section class="xpass ${P.cls}" aria-label="${P.name.toLowerCase()} pass">${passActive() ? presentsAd() : ''}
+      <div class="xpass-head"><h3>${P.title}</h3><span class="xpass-n">${wins}/${PASS_TIERS}</span></div>
       <div class="xpass-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${PASS_TIERS}" aria-valuenow="${wins}"><i style="width:${(wins / PASS_TIERS) * 100}%"></i></div>
-      <p class="xpass-sub">${wins >= PASS_TIERS ? 'PASS COMPLETE! MERRY CHRISTMAS!' : '1 ONLINE WIN = 1 TIER · ENDS JAN 10'}</p>
+      <p class="xpass-sub">${wins >= PASS_TIERS ? P.done : `1 ONLINE WIN = 1 TIER · ${P.ends}`}</p>
       <ol class="xpass-list">${rows.join('')}</ol>
     </section>`;
 }
@@ -189,16 +219,20 @@ export const inventoryAlert = (p, owned) =>
 
 // Show what the last wins unlocked: new pass tiers and sword upgrades
 export function announceRewards(p) {
-  const now = { x: Math.min(PASS_TIERS, p.xmas_wins | 0), s: Math.min(6, p.sword_wins | 0) };
+  const now = { x: Math.min(PASS_TIERS, p.xmas_wins | 0), n: Math.min(PASS_TIERS, p.ny_wins | 0), s: Math.min(6, p.sword_wins | 0) };
   const seen = readSeen(p.id);
   writeSeen(p.id, now);
   if (!seen) return; // first visit on this device: nothing to compare with
-  for (let t = seen.x + 1; t <= now.x; t++) {
-    const item = PASS_ITEMS[t];
-    toast(`${item ? icon(item, 32) : '<i class="coin"></i>'}<div><b>CHRISTMAS PASS · TIER ${t}</b><br>${item
-      ? `${ITEM_INFO[item].name} UNLOCKED! ${item === 'ball_neon' ? 'PICK YOUR COLOR IN THE INVENTORY.' : 'EQUIP IT IN YOUR INVENTORY.'}`
-      : `+${passGold(t)} GOLD`}</div>`);
-  }
+  const tiers = (from, to, items, name) => {
+    for (let t = from + 1; t <= to; t++) {
+      const item = items[t];
+      toast(`${item ? icon(item, 32) : '<i class="coin"></i>'}<div><b>${name} PASS · TIER ${t}</b><br>${item
+        ? `${ITEM_INFO[item].name} UNLOCKED! ${item === 'ball_neon' ? 'PICK YOUR COLOR IN THE INVENTORY.' : 'EQUIP IT IN YOUR INVENTORY.'}`
+        : `+${passGold(t)} GOLD`}</div>`);
+    }
+  };
+  tiers(seen.x, now.x, PASS_ITEMS, 'CHRISTMAS');
+  tiers(seen.n | 0, now.n, NY_PASS_ITEMS, 'NEW YEAR');
   if (now.s > seen.s && (p.sword_level | 0) < now.s) {
     const lvl = Math.min(6, (p.sword_level | 0) + 1);
     toast(`${icon('sword_' + lvl, 32)}<div><b>SWORD UPGRADE READY!</b><br>GO TO YOUR INVENTORY TO UPGRADE TO ${SWORD_LEVELS[lvl].name}.</div>`);

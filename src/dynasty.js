@@ -4,6 +4,8 @@
 // Rules that match the database: 12 regular-season games, 7 wins makes the playoffs, then a semifinal and
 // the championship.
 import { xmasScr, xmasCardHtml, xmasTitleTree } from './menu-fx.js';
+import { pxIcon, teamGlow } from './menu-fx.js';
+import './dynasty.css';
 
 
 const KEY = (uid) => `sbr_dynasty_${uid || 'local'}`;
@@ -170,7 +172,9 @@ function autoPick(d) {
   const best = fits.map((p) => ({ p, v: looks(p) + (need.has(p.pos) ? 8 : 0) })).sort((a, b) => b.v - a.v)[0].p;
   takeProspect(d, best, 'me');
 }
-const ovrColor = (o) => (o >= 85 ? '#f6c445' : o >= 75 ? '#5ad15a' : o >= 62 ? '#e8e8e8' : '#ff6b6b');
+// Rating badges: colored by how good he is (OVR runs 40-99; 85+ is a star)
+const rtTier = (o) => (o >= 85 ? 'gold' : o >= 75 ? 'green' : o >= 65 ? 'blue' : o >= 55 ? 'gray' : 'red');
+const rt = (o) => `<b class="dyn-rt t-${rtTier(o)}">${Math.round(o)}</b>`;
 
 // ---------- franchise ----------
 function newLeague(teamName) {
@@ -434,7 +438,7 @@ export function dynastyScreen(ctx) {
 
   function createScreen() {
     setScreen(`
-      <div class="screen center ${xmasScr()}"><div class="card dyn">
+      <div class="screen center ${xmasScr()}"><div class="card dyn dyn-create">
         ${xmasCardHtml()}
         <h2>${xmasTitleTree()}DYNASTY</h2>
         <p class="small">RUN YOUR OWN FRANCHISE. PLAY A 12-GAME SEASON VS COMPUTER TEAMS, MAKE THE PLAYOFFS AND WIN IT ALL.
@@ -461,24 +465,49 @@ export function dynastyScreen(ctx) {
   }
 
   const draftLive = () => !!(d.draft && !draftDone(d.draft));
+  const TAB_IC = { home: 'house', draft: 'clip', roster: 'list', contracts: 'doc', fa: 'user', standings: 'chart', schedule: 'cal', team: 'set' };
   const tabs = () => {
     const list = d.stage === 'off'
       ? [['home', 'HOME'], ['roster', 'ROSTER'], ['contracts', 'CONTRACTS'], ['draft', 'DRAFT'], ['fa', 'FREE AGENTS'], ['team', 'FACILITIES']]
       : [['home', 'HOME'], ...(draftLive() ? [['draft', 'DRAFT']] : []), ['roster', 'ROSTER'], ['standings', 'STANDINGS'], ['schedule', 'SCHEDULE'], ['team', 'FACILITIES']];
-    return `<div class="dyn-tabs">${list.map(([k, n]) => `<button class="btn small ${tab === k ? '' : 'ghost'}" data-tab="${k}">${n}</button>`).join('')}</div>`;
+    return `<div class="dyn-tabs" role="tablist">${list.map(([k, n]) => `<button class="dyn-tab${tab === k ? ' on' : ''}" role="tab" aria-selected="${tab === k}" data-tab="${k}">${pxIcon(TAB_IC[k])}<span>${n}</span></button>`).join('')}</div>`;
+  };
+  // a section title with a pixel icon (and something on the right, like a count)
+  const sec = (ic, title, right = '') => `<div class="dyn-sec">${pxIcon(ic)}<h3>${title}</h3>${right ? `<span class="dyn-sec-r">${right}</span>` : ''}</div>`;
+  const initials = (n) => String(n || '?').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2) || '?';
+  const crest = (name, color) => `<span class="dyn-crest" style="--tc:${color}">${esc(initials(name))}</span>`;
+  const myColor = () => teamGlow(profile && profile.jersey_color);
+  const teamColor = (t) => (t.id === 'me' ? myColor() : teamGlow(t.color));
+  const stageLabel = () => {
+    if (d.stage === 'off') return 'OFFSEASON';
+    if (d.stage === 'reg') return draftLive() ? 'PRESEASON DRAFT' : `WEEK ${Math.min(d.week + 1, REG_GAMES)} OF ${REG_GAMES}`;
+    if (d.stage === 'semi') return 'PLAYOFF SEMIFINAL';
+    if (d.stage === 'final') return 'CHAMPIONSHIP';
+    return 'SEASON OVER';
   };
   const header = () => {
-    const me = team(d, 'me');
+    const me = team(d, 'me'), pay = payroll(d), ovr = teamOvr(d);
+    const capPct = clamp(Math.round((pay / CAP) * 100), 0, 100);
     return `<div class="dyn-head">
-      <div><b class="dyn-team">${esc(d.name)}</b><span class="dim small"> · SEASON ${d.season}</span></div>
-      <div class="dyn-stats"><span>${me.w}-${me.l}</span><span>OVR <b style="color:${ovrColor(teamOvr(d))}">${teamOvr(d)}</b></span><span class="dyn-cc" title="Coaching credits">CC ${d.cc}</span><span>CAP $${payroll(d)}M / $${CAP}M</span>${d.champs ? `<span>🏆 ${d.champs}</span>` : ''}</div>
+      <div class="dyn-id">${crest(d.name, myColor())}<div class="dyn-idtxt"><b class="dyn-team">${esc(d.name)}</b><span class="dyn-sub">SEASON ${d.season} · ${stageLabel()}</span></div></div>
+      <div class="dyn-stats">
+        <div class="dyn-stat"><span class="dyn-k">RECORD</span><b class="dyn-v">${me.w}-${me.l}</b></div>
+        <div class="dyn-stat"><span class="dyn-k">TEAM OVR</span>${rt(ovr)}</div>
+        <div class="dyn-stat" title="COACHING CREDITS"><span class="dyn-k">CC</span><b class="dyn-v dyn-cc">${d.cc}</b></div>
+        <div class="dyn-stat dyn-capbox"><span class="dyn-k">CAP</span><b class="dyn-v">$${pay}M<span class="dim"> / $${CAP}M</span></b><span class="dyn-cap${capPct >= 90 ? ' hot' : ''}"><i style="width:${capPct}%"></i></span></div>
+        ${d.champs ? `<div class="dyn-stat"><span class="dyn-k">TITLES</span><b class="dyn-v">🏆 ${d.champs}</b></div>` : ''}
+      </div>
     </div>`;
   };
-  const playerRow = (p, extra = '') => `<tr${p.inj ? ' class="dyn-inj"' : ''}>
-      <td>${p.pos}</td><td class="dyn-pname">${esc(p.name)}${p.inj ? ` <span class="warn">INJ ${p.inj}W</span>` : ''}</td>
-      <td>${p.age}</td><td class="dyn-ovr">${starsHtml(starsOf(p.ovr))}<b style="color:${ovrColor(p.ovr)}">${p.ovr}</b></td><td class="dim">${p.pot}</td>
-      <td>$${p.sal}M×${Math.max(p.yrs, 0)}</td><td>${p.mor >= 70 ? '😀' : p.mor >= 40 ? '😐' : '😠'}</td>${extra}</tr>`;
-  const tableHead = (extra = '') => `<tr class="dim"><th>POS</th><th>NAME</th><th>AGE</th><th>OVR</th><th>POT</th><th>CONTRACT</th><th>MOOD</th>${extra}</tr>`;
+  const mood = (m) => (m >= 70 ? '😀' : m >= 40 ? '😐' : '😠');
+  // one player row; on phones every row turns into a card (labels come from data-l)
+  const playerRow = (p, extra = '', tag = '') => `<tr class="${p.inj ? 'dyn-inj' : ''}${p.ovr >= 85 ? ' dyn-star' : ''}">
+      <td class="c-pos"><span class="dyn-pos">${p.pos}</span></td>
+      <td class="c-name dyn-pname">${esc(p.name)}${tag}${p.inj ? ` <span class="warn">INJ ${p.inj}W</span>` : ''}</td>
+      <td class="c-ovr dyn-ovr">${starsHtml(starsOf(p.ovr))}${rt(p.ovr)}</td>
+      <td class="num" data-l="AGE">${p.age}</td><td class="num dim" data-l="POT">${p.pot}</td>
+      <td class="num" data-l="CONTRACT">$${p.sal}M×${Math.max(p.yrs, 0)}</td><td class="c-mood" data-l="MOOD">${mood(p.mor)}</td>${extra}</tr>`;
+  const tableHead = (extra = '') => `<thead><tr><th>POS</th><th>NAME</th><th>OVR</th><th class="num">AGE</th><th class="num">POT</th><th class="num">CONTRACT</th><th>MOOD</th>${extra}</tr></thead>`;
 
   function body() {
     const me = team(d, 'me');
@@ -487,7 +516,7 @@ export function dynastyScreen(ctx) {
       let main;
       if (draftLive()) {
         const dr = d.draft;
-        main = `<div class="dyn-next"><p class="dim small">${d.stage === 'off' ? 'OFFSEASON' : `BEFORE SEASON ${d.season}`}</p>
+        main = `<div class="dyn-next"><p class="dyn-lbl">${d.stage === 'off' ? 'OFFSEASON' : `BEFORE SEASON ${d.season}`}</p>
           <h3>THE DRAFT IS ON</h3>
           <p class="small">ROUND ${draftRound(dr)} OF ${DRAFT_ROUNDS} · YOU'RE ON THE CLOCK</p>
           <button class="btn big" data-tab="draft">GO TO THE DRAFT</button></div>`;
@@ -496,95 +525,115 @@ export function dynastyScreen(ctx) {
         const label = g.stage === 'reg' ? `WEEK ${d.week + 1} OF ${REG_GAMES}` : g.stage === 'semi' ? 'PLAYOFF SEMIFINAL' : 'CHAMPIONSHIP GAME';
         const reward = configured ? (g.stage === 'reg' ? 'WIN: +5 GOLD +1 RANK' : g.stage === 'semi' ? 'WIN: +10 GOLD +2 RANK' : 'WIN: +50 GOLD +5 RANK') : 'OFFLINE · NO GOLD OR RANK';
         main = `<div class="dyn-next">
-          <p class="dim small">${label}</p>
-          <h3>${esc(d.name)} <span class="dim">VS</span> ${esc(g.opp.name)}</h3>
-          <p class="small">THEIR OVR <b style="color:${ovrColor(g.opp.str)}">${Math.round(g.opp.str)}</b> · ${g.opp.w}-${g.opp.l} · COMPUTER: ${lvl.toUpperCase()}</p>
+          <p class="dyn-lbl">${label}</p>
+          <div class="dyn-vs">
+            <div class="dyn-side">${crest(d.name, myColor())}<b>${esc(d.name)}</b><span class="dim small">${me.w}-${me.l}</span>${rt(teamOvr(d))}</div>
+            <span class="dyn-vstxt">VS</span>
+            <div class="dyn-side">${crest(g.opp.name, teamColor(g.opp))}<b>${esc(g.opp.name)}</b><span class="dim small">${g.opp.w}-${g.opp.l}</span>${rt(g.opp.str)}</div>
+          </div>
+          <p class="small">COMPUTER: <b class="dyn-lvl-${lvl}">${lvl.toUpperCase()}</b></p>
           <p class="small dyn-rew">${reward}</p>
           <button class="btn big dyn-play">PLAY GAME</button>
         </div>`;
       } else if (d.stage === 'done') {
-        main = `<div class="dyn-next"><h3>SEASON ${d.season} OVER · ${me.w}-${me.l}</h3>
+        main = `<div class="dyn-next"><p class="dyn-lbl">SEASON ${d.season} OVER</p><h3>${me.w}-${me.l}</h3>
           <p class="small">${d.po === 2 ? '🏆 CHAMPIONS!' : d.elim ? 'KNOCKED OUT OF THE PLAYOFFS' : 'MISSED THE PLAYOFFS'}</p>
           <button class="btn big dyn-off">GO TO OFFSEASON</button></div>`;
       } else {
         const exp = d.roster.filter((p) => p.yrs <= 0).length;
-        main = `<div class="dyn-next"><h3>OFFSEASON</h3>
+        main = `<div class="dyn-next"><p class="dyn-lbl">SEASON ${d.season} DONE</p><h3>OFFSEASON</h3>
           <p class="small">${exp ? `${exp} CONTRACT${exp > 1 ? 'S' : ''} ENDED: RE-SIGN OR RELEASE THEM (CONTRACTS TAB).` : 'ALL CONTRACTS SETTLED.'}<br>
           DRAFT DONE: ${d.draft ? d.draft.mine.length : 0} ROOKIE${d.draft && d.draft.mine.length === 1 ? '' : 'S'} JOINED.</p>
           <button class="btn big dyn-next-season"${exp ? ' disabled' : ''}>START SEASON ${d.season + 1}</button></div>`;
       }
       const morale = Math.round(d.roster.reduce((a, p) => a + p.mor, 0) / Math.max(1, d.roster.length));
-      return `${main}
-        <div class="dyn-news">${d.news.map((n) => `<p class="small">• ${esc(n)}</p>`).join('')}</div>
-        <div class="row wrap"><span class="small">TEAM MOOD: ${morale >= 70 ? '😀' : morale >= 40 ? '😐' : '😠'} ${morale}</span>
-        <button class="btn small alt dyn-dinner" ${d.cc < 1 ? 'disabled' : ''} title="Every player's mood goes up">TEAM DINNER (1 CC)</button></div>
-        ${d.history.length ? `<p class="dim small">HISTORY: ${d.history.slice(0, 6).map((h) => `S${h.season} ${h.w}-${h.l} ${h.res}`).join(' · ')}</p>` : ''}
-        <div class="row"><button class="btn small ghost dyn-reset">NEW FRANCHISE</button></div>`;
+      const hist = d.history.slice(0, 6).map((h) => `<span class="dyn-chip${h.res === 'CHAMPIONS' ? ' gold' : ''}">S${h.season} · ${h.w}-${h.l} · ${h.res}</span>`).join('');
+      return `${sec('ball', 'NEXT UP')}${main}
+        <div class="dyn-grid2">
+          <div class="dyn-box">${sec('flag', 'LATEST NEWS')}<div class="dyn-news">${d.news.map((n) => `<p class="small">${esc(n)}</p>`).join('')}</div></div>
+          <div class="dyn-box">${sec('star', 'LOCKER ROOM')}
+            <div class="dyn-moodrow"><span class="dyn-k">TEAM MOOD</span><b class="dyn-v">${mood(morale)} ${morale}</b></div>
+            <span class="dyn-cap dyn-moodbar"><i style="width:${clamp(morale, 0, 100)}%"></i></span>
+            <button class="btn small alt dyn-dinner" ${d.cc < 1 ? 'disabled' : ''} title="EVERY PLAYER'S MOOD GOES UP">TEAM DINNER (1 CC)</button>
+          </div>
+        </div>
+        ${hist ? `${sec('trophy', 'HISTORY')}<div class="dyn-chips">${hist}</div>` : ''}
+        <div class="row dyn-foot"><button class="btn small ghost dyn-reset">NEW FRANCHISE</button></div>`;
     }
     if (tab === 'roster') {
       const s = new Set(starters(d).map((p) => p.id));
       const up = d.roster.find((p) => p.id === upId);
       const rows = [...d.roster].sort((a, b) => POS_LIST.indexOf(a.pos) - POS_LIST.indexOf(b.pos) || b.ovr - a.ovr)
-        .map((p) => playerRow(p, `<td>${s.has(p.id) ? '<span class="dyn-st">START</span>' : ''}</td>
-          <td><button class="btn small ${p.up ? 'alt' : 'ghost'}" data-upg="${p.id}">UPGRADE${p.up ? ` <span class="dyn-pts">${p.up}</span>` : ''}</button><button class="btn small ghost" data-cut="${p.id}">CUT</button></td>`)).join('');
-      return `<p class="dim small">THE BEST HEALTHY PLAYER AT EACH SPOT STARTS. OVR = HOW GOOD HE IS, POT = HOW GOOD HE CAN GET.
-        PLAYERS EARN UPGRADE POINTS EVERY GAME (MORE FOR STARTERS, WINS AND BIG GAMES): SPEND THEM ON HIS STATS. ${d.roster.length}/${ROSTER_MAX} PLAYERS.</p>
+        .map((p) => playerRow(p, `<td class="c-act"><button class="btn small ${p.up ? 'alt' : 'ghost'}" data-upg="${p.id}">UPGRADE${p.up ? ` <span class="dyn-pts">${p.up}</span>` : ''}</button><button class="btn small ghost" data-cut="${p.id}">CUT</button></td>`,
+          s.has(p.id) ? ' <span class="dyn-st">START</span>' : '')).join('');
+      return `${sec('list', 'ROSTER', `${d.roster.length}/${ROSTER_MAX} PLAYERS`)}
+        <p class="dim small dyn-help">THE BEST HEALTHY PLAYER AT EACH SPOT STARTS. OVR = HOW GOOD HE IS, POT = HOW GOOD HE CAN GET.
+        PLAYERS EARN UPGRADE POINTS EVERY GAME (MORE FOR STARTERS, WINS AND BIG GAMES): SPEND THEM ON HIS STATS.</p>
+        ${legend()}
         ${up ? upgradePanel(up) : ''}
-        <div class="dyn-scroll"><table class="dyn-table">${tableHead('<th></th><th></th>')}${rows}</table></div>`;
+        <div class="dyn-scroll"><table class="dyn-table dyn-ptable">${tableHead('<th></th>')}<tbody>${rows}</tbody></table></div>`;
     }
     if (tab === 'standings') {
       const rows = [...d.league].sort((a, b) => b.w - a.w || a.l - b.l || b.str - a.str)
-        .map((t, i) => `<tr${t.id === 'me' ? ' class="dyn-me"' : ''}><td>${i + 1}</td><td>${esc(t.id === 'me' ? d.name : t.name)}</td><td>${t.w}-${t.l}</td><td>${t.id === 'me' ? teamOvr(d) : Math.round(t.str)}</td></tr>`).join('');
-      return `<p class="dim small">7+ WINS = PLAYOFFS. THE SEMIFINAL IS VS THE BEST OTHER TEAM.</p><table class="dyn-table"><tr class="dim"><th>#</th><th>TEAM</th><th>W-L</th><th>OVR</th></tr>${rows}</table>`;
+        .map((t, i) => `<tr class="${t.id === 'me' ? 'dyn-me' : ''}${t.w >= PLAYOFF_WINS ? ' dyn-in' : ''}"><td class="num c-rank">${i + 1}</td>
+          <td class="c-team"><span class="dyn-sw" style="--tc:${teamColor(t)}"></span>${esc(t.id === 'me' ? d.name : t.name)}${t.id === 'me' ? ' <span class="dyn-you">YOU</span>' : ''}${t.w >= PLAYOFF_WINS ? ' <span class="dyn-st">IN</span>' : ''}</td>
+          <td class="num">${t.w}</td><td class="num">${t.l}</td><td class="c-ovr">${rt(t.id === 'me' ? teamOvr(d) : t.str)}</td></tr>`).join('');
+      return `${sec('chart', 'STANDINGS')}<p class="dim small dyn-help">7+ WINS = PLAYOFFS. THE SEMIFINAL IS VS THE BEST OTHER TEAM.</p>
+        <div class="dyn-scroll"><table class="dyn-table dyn-stand"><thead><tr><th class="num">#</th><th>TEAM</th><th class="num">W</th><th class="num">L</th><th>OVR</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
     if (tab === 'schedule') {
       const rows = d.sched.map((id, i) => {
         const t = team(d, id), r = d.results[i];
-        const res = r ? `<b style="color:${r.mine > r.theirs ? '#5ad15a' : r.mine < r.theirs ? '#ff6b6b' : '#ccc'}">${r.mine > r.theirs ? 'W' : r.mine < r.theirs ? 'L' : 'T'} ${r.mine}-${r.theirs}</b>` : i === d.week ? '<b>NEXT</b>' : '';
-        return `<tr${i === d.week ? ' class="dyn-me"' : ''}><td>WK ${i + 1}</td><td>${esc(t.name)}</td><td>${Math.round(t.str)}</td><td>${res}</td></tr>`;
+        const res = r ? `<span class="dyn-res ${r.mine > r.theirs ? 'w' : r.mine < r.theirs ? 'l' : 't'}">${r.mine > r.theirs ? 'W' : r.mine < r.theirs ? 'L' : 'T'} ${r.mine}-${r.theirs}</span>`
+          : i === d.week && d.stage === 'reg' ? '<span class="dyn-res next">NEXT</span>' : '<span class="dim">-</span>';
+        return `<tr class="${i === d.week && d.stage === 'reg' ? 'dyn-me' : ''}"><td class="c-wk">WK ${i + 1}</td><td class="c-team"><span class="dyn-sw" style="--tc:${teamColor(t)}"></span>${esc(t.name)}</td><td class="c-ovr">${rt(t.str)}</td><td class="c-res">${res}</td></tr>`;
       }).join('');
-      return `<table class="dyn-table"><tr class="dim"><th>WEEK</th><th>OPPONENT</th><th>OVR</th><th>RESULT</th></tr>${rows}</table>`;
+      return `${sec('cal', 'SCHEDULE', `${d.results.length}/${REG_GAMES} PLAYED`)}
+        <div class="dyn-scroll"><table class="dyn-table dyn-sched"><thead><tr><th>WEEK</th><th>OPPONENT</th><th>OVR</th><th>RESULT</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
     if (tab === 'team') {
+      const pips = (lvl, ch) => `<span class="dyn-pips">${Array.from({ length: 5 }, (_, i) => `<i class="${i < lvl ? 'on' : ''}">${ch}</i>`).join('')}</span>`;
       const fac = [
-        ['train', 'TRAINING', 'PLAYERS EARN MORE XP AND GET BETTER FASTER'],
-        ['rehab', 'REHAB', 'FEWER INJURIES AND FASTER HEALING'],
-        ['stadium', 'STADIUM', 'HAPPIER PLAYERS AND MORE CC PER WIN'],
-      ].map(([k, n, t]) => {
+        ['train', 'TRAINING', 'PLAYERS EARN MORE XP AND GET BETTER FASTER', 'bolt'],
+        ['rehab', 'REHAB', 'FEWER INJURIES AND FASTER HEALING', 'shield'],
+        ['stadium', 'STADIUM', 'HAPPIER PLAYERS AND MORE CC PER WIN', 'house'],
+      ].map(([k, n, t, ic]) => {
         const lvl = d.fac[k], cost = lvl * 4;
-        return `<div class="dyn-fac"><b>${n}</b> <span class="dyn-lvl">${'■'.repeat(lvl)}${'□'.repeat(5 - lvl)}</span><p class="dim small">${t}</p>
-          ${lvl < 5 ? `<button class="btn small" data-fac="${k}" ${d.cc < cost ? 'disabled' : ''}>UPGRADE (${cost} CC)</button>` : '<span class="small">MAXED</span>'}</div>`;
+        return `<div class="dyn-fac"><div class="dyn-fachead">${pxIcon(ic)}<b>${n}</b></div>${pips(lvl, '')}<p class="dim small">${t}</p>
+          ${lvl < 5 ? `<button class="btn small" data-fac="${k}" ${d.cc < cost ? 'disabled' : ''}>UPGRADE (${cost} CC)</button>` : '<span class="small dyn-max">MAXED</span>'}</div>`;
       }).join('');
       const staff = [['oc', 'OFFENSIVE COORDINATOR', 'BOOSTS QB, RB, WR AND LINEMEN'], ['dc', 'DEFENSIVE COORDINATOR', 'BOOSTS THE WHOLE DEFENSE']].map(([k, n, t]) => {
         const c = d[k], cost = c.lvl * 5;
-        return `<div class="dyn-fac"><b>${n}</b>: ${esc(c.name)} <span class="dyn-lvl">${'★'.repeat(c.lvl)}${'☆'.repeat(5 - c.lvl)}</span><p class="dim small">${t}</p>
-          ${c.lvl < 5 ? `<button class="btn small" data-staff="${k}" ${d.cc < cost ? 'disabled' : ''}>HIRE A BETTER ONE (${cost} CC)</button>` : '<span class="small">BEST IN THE LEAGUE</span>'}</div>`;
+        return `<div class="dyn-fac"><div class="dyn-fachead">${pxIcon('whistle')}<b>${n}</b></div><p class="small dyn-coach">${esc(c.name)}</p>${pips(c.lvl, '★')}<p class="dim small">${t}</p>
+          ${c.lvl < 5 ? `<button class="btn small" data-staff="${k}" ${d.cc < cost ? 'disabled' : ''}>HIRE A BETTER ONE (${cost} CC)</button>` : '<span class="small dyn-max">BEST IN THE LEAGUE</span>'}</div>`;
       }).join('');
-      return `<p class="dim small">SPEND COACHING CREDITS (CC). YOU EARN CC FOR EVERY WIN.</p>${fac}${staff}`;
+      return `${sec('set', 'FACILITIES', `<span class="dyn-cc">${d.cc} CC</span>`)}<p class="dim small dyn-help">SPEND COACHING CREDITS (CC). YOU EARN CC FOR EVERY WIN.</p>
+        <div class="dyn-facgrid">${fac}</div>${sec('whistle', 'COACHING STAFF')}<div class="dyn-facgrid two">${staff}</div>`;
     }
     if (tab === 'contracts') {
       const exp = d.roster.filter((p) => p.yrs <= 0);
-      if (!exp.length) return '<p class="small">NO CONTRACTS ENDED. YOU\'RE GOOD.</p>';
+      if (!exp.length) return `${sec('doc', 'CONTRACTS')}<div class="dyn-empty small">NO CONTRACTS ENDED. YOU'RE GOOD.</div>`;
       const rows = exp.map((p) => {
         const ask = askingPrice(p), refuses = p.mor < 30;
-        return playerRow(p, `<td>${refuses ? '<span class="warn">WON\'T RE-SIGN</span>' : `ASKS $${ask}M`}</td><td>${refuses ? '' : `<button class="btn small" data-resign="${p.id}" ${payroll(d) - p.sal + ask > CAP ? 'disabled title="Over the cap"' : ''}>RE-SIGN 3 YRS</button>`}<button class="btn small ghost" data-cut="${p.id}">RELEASE</button></td>`);
+        return playerRow(p, `<td data-l="ASKS">${refuses ? '<span class="warn">WON\'T RE-SIGN</span>' : `$${ask}M`}</td><td class="c-act">${refuses ? '' : `<button class="btn small" data-resign="${p.id}" ${payroll(d) - p.sal + ask > CAP ? 'disabled title="OVER THE CAP"' : ''}>RE-SIGN 3 YRS</button>`}<button class="btn small ghost" data-cut="${p.id}">RELEASE</button></td>`);
       }).join('');
-      return `<p class="dim small">THESE CONTRACTS ENDED. UNHAPPY PLAYERS ASK FOR MORE (OR LEAVE). STAY UNDER THE $${CAP}M CAP.</p>
-        <div class="dyn-scroll"><table class="dyn-table">${tableHead('<th>ASK</th><th></th>')}${rows}</table></div>`;
+      return `${sec('doc', 'CONTRACTS', `${exp.length} ENDED`)}<p class="dim small dyn-help">THESE CONTRACTS ENDED. UNHAPPY PLAYERS ASK FOR MORE (OR LEAVE). STAY UNDER THE $${CAP}M CAP.</p>
+        <div class="dyn-scroll"><table class="dyn-table dyn-ptable">${tableHead('<th>ASKS</th><th></th>')}<tbody>${rows}</tbody></table></div>`;
     }
     if (tab === 'draft') return draftBody();
     if (tab === 'fa') {
       const rows = d.off.fa.map((p) => {
         const cost = Math.max(1, Math.floor((p.ovr - 50) / 10));
-        return playerRow(p, `<td><button class="btn small" data-sign="${p.id}" ${d.cc < cost || d.roster.length >= ROSTER_MAX || payroll(d) + p.sal > CAP ? 'disabled' : ''}>SIGN (${cost} CC)</button></td>`);
+        return playerRow(p, `<td class="c-act"><button class="btn small" data-sign="${p.id}" ${d.cc < cost || d.roster.length >= ROSTER_MAX || payroll(d) + p.sal > CAP ? 'disabled' : ''}>SIGN (${cost} CC)</button></td>`);
       }).join('');
-      return `<p class="dim small">VETERANS LOOKING FOR A TEAM. SIGNING COSTS CC, AND THEIR SALARY COUNTS AGAINST THE CAP. ${d.roster.length}/${ROSTER_MAX} PLAYERS.</p>
-        <div class="dyn-scroll"><table class="dyn-table">${tableHead('<th></th>')}${rows || '<tr><td colspan="8">NO FREE AGENTS LEFT</td></tr>'}</table></div>`;
+      return `${sec('user', 'FREE AGENTS', `${d.roster.length}/${ROSTER_MAX} PLAYERS`)}<p class="dim small dyn-help">VETERANS LOOKING FOR A TEAM. SIGNING COSTS CC, AND THEIR SALARY COUNTS AGAINST THE CAP.</p>
+        ${rows ? `<div class="dyn-scroll"><table class="dyn-table dyn-ptable">${tableHead('<th></th>')}<tbody>${rows}</tbody></table></div>` : '<div class="dyn-empty small">NO FREE AGENTS LEFT</div>'}`;
     }
     return '';
   }
 
   const teamName = (id) => (id === 'me' ? d.name : (team(d, id) || {}).name || '?');
+  const legend = () => `<div class="dyn-legend small"><span class="dim">OVR:</span>${[[85, '85+'], [75, '75+'], [65, '65+'], [55, '55+'], [40, '<55']].map(([o, t]) => `<span class="dyn-rt t-${rtTier(o)}">${t}</span>`).join('')}</div>`;
   const statBar = (pos, k, v) => { const s = STATS[pos].find((x) => x[0] === k); const w = Math.round(((v - s[2]) / (s[3] - s[2])) * 100); return `<span class="dyn-bar"><i style="width:${clamp(w, 3, 100)}%"></i></span>`; };
   function upgradePanel(p) {
     const rows = STATS[p.pos].map(([k, n, lo, hi]) => {
@@ -596,20 +645,20 @@ export function dynastyScreen(ctx) {
         <span class="dim small dyn-tip">${STAT_TIPS[k] || ''}</span></div>`;
     }).join('');
     return `<div class="dyn-up">
-      <div class="row between"><b>${p.pos} ${esc(p.name)} · ${starsHtml(starsOf(p.ovr))} <span style="color:${ovrColor(p.ovr)}">${p.ovr}</span> <span class="dim">/ POT ${p.pot}</span></b>
-      <span><span class="dyn-pts big">${p.up || 0} PTS</span> <button class="btn small ghost dyn-upclose">CLOSE</button></span></div>
+      <div class="row between dyn-uphead"><b><span class="dyn-pos">${p.pos}</span> ${esc(p.name)} ${starsHtml(starsOf(p.ovr))}${rt(p.ovr)} <span class="dim small">POT ${p.pot}</span></b>
+      <span class="dyn-upbtns"><span class="dyn-pts big">${p.up || 0} PTS</span> <button class="btn small ghost dyn-upclose">CLOSE</button></span></div>
       ${rows}
       <p class="dim small">HIGHER STATS COST MORE. A STAT CAN'T GO PAST THE TOP FOR HIS POSITION, AND HIS OVR CAN'T GO PAST HIS POTENTIAL.</p></div>`;
   }
   function draftBody() {
     const dr = d.draft;
-    if (!dr) return '<p class="small">NO DRAFT RIGHT NOW. THE NEXT ONE IS AFTER THE SEASON.</p>';
-    const log = dr.log.slice(0, 10).map((l) => `<p class="small${l.team === 'me' ? ' dyn-mine' : ''}">R${l.r} #${l.n} ${esc(teamName(l.team))}: ${l.pos} ${esc(l.name)} ${l.stars ? starsHtml(l.stars) : ''}</p>`).join('');
+    if (!dr) return `${sec('clip', 'DRAFT')}<div class="dyn-empty small">NO DRAFT RIGHT NOW. THE NEXT ONE IS AFTER THE SEASON.</div>`;
+    const log = dr.log.slice(0, 10).map((l) => `<p class="small${l.team === 'me' ? ' dyn-mine' : ''}"><span class="dyn-pk">R${l.r} #${l.n}</span> ${esc(teamName(l.team))}: ${l.pos} ${esc(l.name)} ${l.stars ? starsHtml(l.stars) : ''}</p>`).join('');
     const mine = dr.mine.map((m) => `<span class="dyn-chip">R${m.r} ${m.pos} ${esc(m.name)} ${starsHtml(m.stars)}</span>`).join('') || '<span class="dim small">NONE YET</span>';
     if (draftDone(dr)) {
-      return `<h3>THE DRAFT IS OVER</h3><p class="small">YOUR ROOKIES:</p><div class="dyn-chips">${mine}</div>
-        <p class="dim small">ROOKIES ARE ON CHEAP 3-YEAR DEALS. UPGRADE THEM WITH POINTS FROM GAMES (ROSTER TAB).</p>
-        <div class="dyn-log">${log}</div>`;
+      return `${sec('clip', 'THE DRAFT IS OVER')}${sec('star', 'YOUR ROOKIES')}<div class="dyn-chips">${mine}</div>
+        <p class="dim small dyn-help">ROOKIES ARE ON CHEAP 3-YEAR DEALS. UPGRADE THEM WITH POINTS FROM GAMES (ROSTER TAB).</p>
+        ${sec('list', 'LATEST PICKS')}<div class="dyn-log">${log}</div>`;
     }
     const round = draftRound(dr);
     const full = d.roster.length >= ROSTER_MAX;
@@ -618,30 +667,31 @@ export function dynastyScreen(ctx) {
     const sal = rookiePay(round);
     const over = payroll(d) + sal > CAP;
     const rows = list.slice(0, 40).map((p) => {
-      const stars = p.scout ? `${starsHtml(starsOf(p.ovr))} <b style="color:${ovrColor(p.ovr)}">${p.ovr}</b>`
+      const stars = p.scout ? `${starsHtml(starsOf(p.ovr))}${rt(p.ovr)}`
         : `${starsHtml(p.srange[1], 'dyn-unknown')} <span class="dim small">${p.srange[0]}-${p.srange[1]}★</span>`;
-      const stats = p.scout ? STATS[p.pos].map(([k]) => `<span title="${STAT_TIPS[k] || ''}">${k} <b>${p.st[k]}</b></span>`).join(' ') : '<span class="dim">?</span>';
-      return `<tr><td>${p.pos}</td><td class="dyn-pname">${esc(p.name)}</td><td>${stars}</td><td class="dyn-dstats small">${stats}</td>
-        <td class="dim">${p.scout ? p.pot : '?'}</td>
-        <td>${p.scout ? '' : `<button class="btn small ghost" data-scout="${p.id}" ${dr.scouts <= 0 && d.cc < 1 ? 'disabled' : ''}>SCOUT (${scoutCost})</button>`}<button class="btn small" data-draft="${p.id}" ${full || over ? `disabled title="${full ? 'Roster full' : 'Over the cap'}"` : ''}>DRAFT</button></td></tr>`;
+      const stats = p.scout ? STATS[p.pos].map(([k]) => `<span title="${STAT_TIPS[k] || ''}">${k} <b>${p.st[k]}</b></span>`).join(' ') : '<span class="dim">? NOT SCOUTED</span>';
+      return `<tr class="${p.scout && p.ovr >= 85 ? 'dyn-star' : ''}"><td class="c-pos"><span class="dyn-pos">${p.pos}</span></td><td class="c-name dyn-pname">${esc(p.name)}</td><td class="c-ovr">${stars}</td><td class="dyn-dstats small" data-l="STATS">${stats}</td>
+        <td class="num dim" data-l="POT">${p.scout ? p.pot : '?'}</td>
+        <td class="c-act">${p.scout ? '' : `<button class="btn small ghost" data-scout="${p.id}" ${dr.scouts <= 0 && d.cc < 1 ? 'disabled' : ''}>SCOUT (${scoutCost})</button>`}<button class="btn small" data-draft="${p.id}" ${full || over ? `disabled title="${full ? 'ROSTER FULL' : 'OVER THE CAP'}"` : ''}>DRAFT</button></td></tr>`;
     }).join('');
-    const posBtns = ['ALL', ...POS_LIST].map((x) => `<button class="btn small ${dpos === x ? '' : 'ghost'}" data-dpos="${x}">${x}</button>`).join('');
-    return `<div class="dyn-clock"><b>ROUND ${round} OF ${DRAFT_ROUNDS}</b> · PICK ${dr.n + 1} OF ${dr.total} · <span class="dyn-mine">YOU'RE ON THE CLOCK</span></div>
-      <p class="dim small">EVERY TEAM PICKS ONCE A ROUND${d.season > 1 || d.stage === 'off' ? ' (WORST RECORD FIRST)' : ''}. A PROSPECT'S REAL STARS ARE HIDDEN: YOU SEE A RANGE UNTIL YOU SCOUT HIM.
+    const posBtns = ['ALL', ...POS_LIST].map((x) => `<button class="dyn-fbtn${dpos === x ? ' on' : ''}" data-dpos="${x}">${x}</button>`).join('');
+    return `<div class="dyn-clock">${pxIcon('clock')}<b>ROUND ${round} OF ${DRAFT_ROUNDS}</b><span>PICK ${dr.n + 1} OF ${dr.total}</span><span class="dyn-mine">YOU'RE ON THE CLOCK</span></div>
+      <p class="dim small dyn-help">EVERY TEAM PICKS ONCE A ROUND${d.season > 1 || d.stage === 'off' ? ' (WORST RECORD FIRST)' : ''}. A PROSPECT'S REAL STARS ARE HIDDEN: YOU SEE A RANGE UNTIL YOU SCOUT HIM.
       SCOUTS LEFT: <b>${dr.scouts}</b> FREE, THEN 1 CC EACH. A ROUND ${round} PICK GETS $${sal}M×3 YRS. ${d.roster.length}/${ROSTER_MAX} PLAYERS · CAP $${payroll(d)}M / $${CAP}M.</p>
-      <p class="small">YOUR PICKS: </p><div class="dyn-chips">${mine}</div>
-      <div class="dyn-tabs">${posBtns}</div>
-      <div class="dyn-scroll"><table class="dyn-table"><tr class="dim"><th>POS</th><th>NAME</th><th>STARS</th><th>STATS</th><th>POT</th><th></th></tr>${rows || '<tr><td colspan="6">NO ONE LEFT AT THIS SPOT</td></tr>'}</table></div>
-      <div class="row wrap"><button class="btn small alt dyn-autopick">AUTO PICK</button><button class="btn small ghost dyn-autorest">AUTO-DRAFT THE REST</button><button class="btn small ghost dyn-pass">PASS THIS PICK (+1 CC)</button></div>
-      <div class="dyn-log"><p class="dim small">LATEST PICKS</p>${log}</div>`;
+      ${sec('star', 'YOUR PICKS', `${dr.mine.length}`)}<div class="dyn-chips">${mine}</div>
+      ${sec('clip', 'DRAFT BOARD', `${list.length} LEFT`)}
+      <div class="dyn-filter">${posBtns}</div>
+      <div class="dyn-scroll dyn-board"><table class="dyn-table dyn-ptable dyn-dtable"><thead><tr><th>POS</th><th>NAME</th><th>STARS</th><th>STATS</th><th class="num">POT</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="dyn-none">NO ONE LEFT AT THIS SPOT</td></tr>'}</tbody></table></div>
+      <div class="row wrap dyn-acts"><button class="btn small alt dyn-autopick">AUTO PICK</button><button class="btn small ghost dyn-autorest">AUTO-DRAFT THE REST</button><button class="btn small ghost dyn-pass">PASS THIS PICK (+1 CC)</button></div>
+      ${sec('list', 'LATEST PICKS')}<div class="dyn-log">${log}</div>`;
   }
 
   function render() {
     if (!d) { createScreen(); return; }
-    setScreen(`<div class="screen dyn-screen ${xmasScr()}"><div class="card dyn dyn-wide">
+    setScreen(`<div class="screen dyn-screen ${xmasScr()}"><div class="card dyn dyn-wide" style="--tc:${myColor()}">
       ${xmasCardHtml()}
-      <div class="row between"><h2>${xmasTitleTree()}DYNASTY</h2><button class="btn small ghost back">MENU</button></div>
-      ${header()}${tabs()}<div class="dyn-body">${body()}</div><p class="err"></p>
+      <div class="row between dyn-top"><h2>${xmasTitleTree()}DYNASTY</h2><button class="btn small ghost back">MENU</button></div>
+      ${header()}<div class="dyn-panel">${tabs()}<div class="dyn-body">${body()}</div></div><p class="err"></p>
     </div></div>`);
     wire();
   }

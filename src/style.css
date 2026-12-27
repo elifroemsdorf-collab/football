@@ -1545,3 +1545,66 @@ button, a, label, [data-go], .tile { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { .xmas-scr::before, .xm-card-lights i { animation: none; } }
 /* Block Mine in December: Christmas title colors (the snowy village is drawn in src/blockmine.js) */
 .bm-wrap.xmas .bm-title { color: #fff; text-shadow: 2px 2px 0 #b3261e, 4px 4px 0 #0d5c2a; }
+
+/* ---------- NEW YEAR (Dec 27 - Jan 31: .menu.newyear and .screen.ny-scr) ----------
+   Confetti streamers across the top, a gold title with a party hat and fireworks, a countdown line,
+   a black + gold panel with party hats and a horn, gold PLAY button; card screens get falling confetti. */
+.menu.newyear > .ny-confetti { flex: none; align-self: stretch; margin: -8px 0 -10px; height: 26px; display: flex; justify-content: space-around; pointer-events: none; overflow: hidden; }
+.ny-confetti i, .ny-card-confetti i { --c: #ff4f9a; width: 6px; height: 10px; background: var(--c); transform: rotate(calc(var(--i) * 37deg)); margin-top: calc(var(--i) * 7px % 14px); box-shadow: 1px 1px 0 rgba(0,0,0,0.4); }
+.ny-confetti i:nth-child(6n+1), .ny-card-confetti i:nth-child(6n+1) { --c: #ffd23f; } .ny-confetti i:nth-child(6n+2), .ny-card-confetti i:nth-child(6n+2) { --c: #4fc3ff; }
+.ny-confetti i:nth-child(6n+3), .ny-card-confetti i:nth-child(6n+3) { --c: #7be36a; } .ny-confetti i:nth-child(6n+4), .ny-card-confetti i:nth-child(6n+4) { --c: #b388ff; }
+.ny-confetti i:nth-child(6n+5), .ny-card-confetti i:nth-child(6n+5) { --c: #ffffff; }
+.menu.newyear.fx .ny-confetti i { animation: ny-flutter 2.2s ease-in-out infinite; animation-delay: calc(var(--i) * -0.29s); }
+@keyframes ny-flutter { 0%, 100% { transform: rotate(calc(var(--i) * 37deg)) translateY(0); } 50% { transform: rotate(calc(var(--i) * 37deg + 160deg)) translateY(6px); } }
+@media (max-width: 700px) { .ny-confetti i:nth-child(n+17) { display: none; } }
+.menu.newyear .game-title { display: flex; align-items: center; justify-content: center; gap: 0.35em; flex-wrap: wrap; margin-top: 0; }
+.menu.newyear .game-title .ny-fw { width: 1.2em; height: 1.2em; filter: drop-shadow(3px 3px 0 #000); }
+.menu.newyear.fx .game-title .ny-fw { animation: ny-pop 1.8s steps(4) infinite; }
+.menu.newyear.fx .game-title .ny-fw:last-child { animation-delay: -0.9s; }
+@keyframes ny-pop { 0% { transform: scale(0.4); opacity: 0.4; } 50% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
+.menu.newyear .game-title .gt-a { position: relative; background: linear-gradient(180deg, #fff6c2 0%, #ffd23f 45%, #c99a10 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(4px 4px 0 #2a1f4f) drop-shadow(3px 3px 0 #000); }
+.menu.newyear .game-title .gt-b { color: #fff; text-shadow: 0 0 18px rgba(255,210,63,0.6), 4px 4px 0 #ff4f9a, 7px 7px 0 #000; }
+.ny-title-hat { position: absolute; left: -0.35em; top: -0.85em; width: 0.8em; height: 0.8em; transform: rotate(-18deg); pointer-events: none; filter: drop-shadow(2px 2px 0 #000); }
+.ny-line { display: flex; align-items: center; gap: 10px; margin: -2px 0 0; padding: 6px 14px; font-size: 10px; color: #ffd23f; text-align: center;
+  background: linear-gradient(180deg, #1c1a2e, #0c0b16); border: 3px solid #ffd23f; box-shadow: 0 0 0 3px #000, 5px 5px 0 3px #ff4f9a; text-shadow: 2px 2px 0 #000; }
+.ny-line .xm-art { width: 14px; height: 14px; }
+.menu.newyear .menu-panel { position: relative; border-color: #ffd23f; margin-top: 14px;
+  box-shadow: 0 0 0 3px #000, 0 0 0 6px #2a1f4f, 0 0 36px rgba(255,210,63,0.3), 8px 8px 0 6px rgba(0,0,0,0.85); }
+.menu.newyear .ny-hat, .ny-scr .ny-hat { position: absolute; z-index: 3; top: -30px; width: 34px; height: 34px; filter: drop-shadow(2px 2px 0 #000); }
+.menu.newyear .ny-hat.l, .ny-scr .ny-hat.l { left: -14px; transform: rotate(-16deg); }
+.menu.newyear .ny-hat.r, .ny-scr .ny-hat.r { right: -14px; transform: rotate(16deg); }
+.menu.newyear .ny-horn { position: absolute; z-index: 3; right: -22px; bottom: -12px; width: 40px; height: 32px; filter: drop-shadow(3px 3px 0 #000); }
+.menu.newyear.fx .ny-horn { animation: xm-hop 2.4s ease-in-out infinite; }
+.menu.newyear .player-card { border-color: #ffd23f; }
+.menu.newyear .menu-buttons .play-btn { border: 5px solid; border-image: repeating-linear-gradient(-45deg, #ffd23f 0 8px, #1c1a2e 8px 16px) 5;
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,0.08) 0 12px, transparent 12px 24px), linear-gradient(180deg, #ffd23f 0%, #e0a810 55%, #b07e08 100%); color: #1c1a2e; text-shadow: 1px 1px 0 #fff3b0; }
+.menu.newyear .menu-tile { box-shadow: inset 0 3px 0 #ffd23f, 3px 3px 0 #000; }
+.menu.newyear .menu-grid .menu-tile:nth-child(odd) { border-color: #ffd23f; }
+.menu.newyear .menu-grid .menu-tile:nth-child(even) { border-color: #ff4f9a; }
+@media (max-width: 700px) {
+  .ny-line { font-size: 7px; padding: 5px 8px; }
+  .menu.newyear .ny-horn { right: -6px; width: 30px; height: 24px; }
+  .menu.newyear .ny-hat.l { left: -4px; } .menu.newyear .ny-hat.r { right: -4px; }
+}
+@media (prefers-reduced-motion: reduce) { .menu.newyear .ny-confetti i, .menu.newyear .xm-art { animation: none !important; } }
+/* card screens (shop, inventory, training, dynasty) */
+.ny-scr { position: relative; background: radial-gradient(ellipse at 50% 0, #2a1f4f 0%, #12102a 55%, #07060f 100%); }
+.ny-scr::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(3px 4px at 20px 30px, #ff4f9a 50%, transparent 51%), radial-gradient(4px 3px at 90px 110px, #ffd23f 50%, transparent 51%),
+    radial-gradient(3px 3px at 160px 60px, #4fc3ff 50%, transparent 51%), radial-gradient(4px 3px at 230px 170px, #7be36a 50%, transparent 51%),
+    radial-gradient(3px 4px at 50px 200px, #b388ff 50%, transparent 51%), radial-gradient(3px 3px at 190px 230px, #ffffff 50%, transparent 51%);
+  background-size: 260px 260px; opacity: 0.75; animation: xm-snowfall 16s linear infinite; }
+.ny-scr > .card { z-index: 1; }
+.ny-scr .card { position: relative; border-color: #ffd23f; box-shadow: 0 0 0 3px #000, 0 0 0 6px #2a1f4f, 0 0 30px rgba(255,210,63,0.22), 8px 8px 0 6px rgba(0,0,0,0.8);
+  margin-top: 22px; padding-top: 30px; }
+.ny-card-confetti { position: absolute; left: 12px; right: 12px; top: 6px; height: 18px; display: flex; justify-content: space-around; pointer-events: none; overflow: hidden; }
+.ny-card-confetti i { width: 5px; height: 8px; }
+.ny-scr .card-head h2, .ny-scr .dyn h2 { display: inline-flex; align-items: center; gap: 10px; color: #ffd23f; text-shadow: 3px 3px 0 #ff4f9a, 5px 5px 0 #000; }
+.ny-h2-fw { width: 24px; height: 24px; filter: drop-shadow(2px 2px 0 #000); }
+@media (max-width: 700px) { .ny-scr .ny-hat { width: 26px; height: 26px; top: -22px; } .ny-scr .ny-hat.l { left: -4px; } .ny-scr .ny-hat.r { right: -4px; } .ny-card-confetti i:nth-child(n+13) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ny-scr::before { animation: none; } }
+/* New Year pass panel and crates */
+.xpass.nypass { border-color: #ffd23f; }
+.xpass.nypass .ng { color: #ffd23f; text-shadow: 2px 2px 0 #ff4f9a; }
+.crate-grid.three { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }

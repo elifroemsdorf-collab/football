@@ -1,5 +1,5 @@
 // Main menu look: pixel icons for the buttons, the team-color glow, and the MENU EFFECTS setting.
-import { JERSEY_COLORS, HERO, gameClock } from './constants.js';
+import { JERSEY_COLORS, HERO, gameClock, nyActive } from './constants.js';
 
 // 8x8 pixel icons (X = filled). Drawn as crisp SVG squares in the button's text color.
 const ICONS = {
@@ -16,6 +16,14 @@ const ICONS = {
   trophy: ['XXXXXXXX', 'X.XXXX.X', 'X.XXXX.X', '.XXXXXX.', '..XXXX..', '...XX...', '..XXXX..', '.XXXXXX.'],
   swords: ['X......X', '.X....X.', '..X..X..', '...XX...', '...XX...', '..X..X..', 'XX....XX', 'XX....XX'],
   ball: ['..XXXX..', '.XXXXXX.', 'XX.XX.XX', 'X.XXXX.X', 'XX.XX.XX', '.XXXXXX.', '..XXXX..', '........'],
+  house: ['...XX...', '..XXXX..', '.XXXXXX.', 'XXXXXXXX', '.X....X.', '.X.XX.X.', '.X.XX.X.', '.XXXXXX.'],
+  list: ['XX.XXXXX', '........', 'XX.XXXXX', '........', 'XX.XXXXX', '........', 'XX.XXXXX', '........'],
+  cal: ['.X....X.', 'XXXXXXXX', 'XXXXXXXX', 'X......X', 'X.X.X.XX', 'X......X', 'X.X.X..X', 'XXXXXXXX'],
+  chart: ['......XX', '......XX', '...XX.XX', '...XX.XX', 'XX.XX.XX', 'XX.XX.XX', 'XX.XX.XX', 'XXXXXXXX'],
+  doc: ['XXXXXX..', 'X....XX.', 'X.XX..X.', 'X.....X.', 'X.XXX.X.', 'X.....X.', 'X.XXX.X.', 'XXXXXXX.'],
+  user: ['..XXXX..', '..XXXX..', '..XXXX..', '...XX...', '.XXXXXX.', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX'],
+  clip: ['..XXXX..', 'XXX..XXX', 'X.XXXX.X', 'X......X', 'X.XX.X.X', 'X......X', 'X.XXX..X', 'XXXXXXXX'],
+  whistle: ['........', '.....XXX', '.XXXXX..', 'XX..XX..', 'X....X..', 'X....X..', 'XX..XX..', '.XXXX...'],
 };
 export function pxIcon(name) {
   const rows = ICONS[name];
@@ -44,14 +52,23 @@ export const menuFxOn = () => localStorage.getItem('menu-fx') !== 'off';
 export const setMenuFx = (on) => localStorage.setItem('menu-fx', on ? 'on' : 'off');
 
 // ---------- Christmas menu (all of December on the game's clock; gone at midnight Jan 1) ----------
-export const xmasMenuOn = (d = new Date()) => gameClock(d).m === 12;
+// (Christmas ends early in 2026: the New Year look takes over on Dec 26 at 9pm game clock)
+export const xmasMenuOn = (d = new Date()) => gameClock(d).m === 12 && !nyActive(d);
+// ---------- New Year look (Dec 27 - Jan 31): gold and black, confetti, party hats and fireworks ----------
+export const nyMenuOn = (d = new Date()) => nyActive(d);
 // Multi-color pixel art: one letter per pixel ('.' = empty)
-const PAL = { G: '#1f9d4a', g: '#137a36', Y: '#ffd54f', R: '#e53935', B: '#42a5f5', W: '#ffffff', T: '#7a4a24', P: '#ab47bc', w: '#d9e6f2' };
+const PAL = { G: '#1f9d4a', g: '#137a36', Y: '#ffd54f', R: '#e53935', B: '#42a5f5', W: '#ffffff', T: '#7a4a24', P: '#ab47bc', w: '#d9e6f2',
+  K: '#ff4f9a', C: '#4fc3ff', O: '#ff8a3d', L: '#7be36a', S: '#c9ced6', D: '#c99a10' };
 const ART = {
   tree: ['....Y....', '...YYY...', '....G....', '...GRG...', '..GGGGG..', '..GBGGY..', '.GGGGGGG.', '.GYGGGRG.', 'GGGGBGGGG', '....T....', '...TTT...'],
   gift: ['..R...R..', '...R.R...', 'YYYYRYYYY', 'GGGGRGGGG', 'GGGGRGGGG', 'RRRRRRRRR', 'GGGGRGGGG', 'GGGGRGGGG', 'GGGGRGGGG'],
   holly: ['.gg...gg.', 'gGGg.gGGg', '.gGGgGGg.', '..gGRGg..', '...RRR...', '....R....'],
   flake: ['....W....', '..W.W.W..', '...WWW...', 'W.WwWwW.W', '.WWWWWWW.', 'W.WwWwW.W', '...WWW...', '..W.W.W..', '....W....'],
+  // New Year
+  firework: ['....Y....', '.K..Y..C.', '..K.Y.C..', '...KYC...', 'YYYYWYYYY', '...CYK...', '..C.Y.K..', '.C..Y..K.', '....Y....'],
+  hat: ['....W....', '....Y....', '...YKY...', '...KYK...', '..YKYKY..', '..KYKYK..', '.YKYKYKY.', '.KYKYKYK.', 'DDDDDDDDD'],
+  horn: ['.........', 'K.......Y', 'KK....YYY', 'KKYYYYYYY', 'KK....YYY', 'K.......Y', '.........'],
+  clock: ['..DDDDD..', '.DWWWWWD.', 'DWWWRWWWD', 'DWWWRWWWD', 'DWWWRWWWD', 'DWWWWWWWD', 'DWWWWWWWD', '.DWWWWWD.', '..DDDDD..'],
 };
 export function xmArt(name, cls = '') {
   const rows = ART[name];
@@ -71,11 +88,24 @@ export function xmasLine(d = new Date()) {
   if (c.d === 25) return 'MERRY CHRISTMAS!';
   return 'HAPPY HOLIDAYS! SEE YOU IN THE NEW YEAR';
 }
-// Shop / inventory / training in December: class for the screen + lights, holly and trees for its card
-export const xmasScr = () => (xmasMenuOn() ? 'xmas-scr' : '');
+// New Year menu: confetti streamers across the top and the countdown line
+export function nyConfettiHtml(n = 28, cls = 'ny-confetti') {
+  return `<div class="${cls}" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`;
+}
+export function nyLine(d = new Date()) {
+  const c = gameClock(d);
+  if (c.m === 12 && c.d < 31) { const n = 32 - c.d; return `${n} DAYS TILL 2027!`; }
+  if (c.m === 12) return "NEW YEAR'S EVE! COUNTDOWN TO MIDNIGHT";
+  if (c.d === 1) return 'HAPPY NEW YEAR! WELCOME TO 2027';
+  return 'HAPPY NEW YEAR 2027!';
+}
+// Shop / inventory / training / dynasty: class for the screen + lights, holly and trees for its card
+// (December = Christmas; from Dec 27 to Jan 31 = New Year: confetti, party hats and a firework)
+export const xmasScr = () => (xmasMenuOn() ? 'xmas-scr' : nyMenuOn() ? 'ny-scr' : '');
 export function xmasCardHtml() {
+  if (nyMenuOn()) return nyConfettiHtml(18, 'ny-card-confetti') + xmArt('hat', 'ny-hat l') + xmArt('hat', 'ny-hat r');
   if (!xmasMenuOn()) return '';
   return `<div class="xm-card-lights" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`
     + xmArt('holly', 'xm-holly l') + xmArt('holly', 'xm-holly r');
 }
-export const xmasTitleTree = () => (xmasMenuOn() ? xmArt('tree', 'xm-h2-tree') : '');
+export const xmasTitleTree = () => (xmasMenuOn() ? xmArt('tree', 'xm-h2-tree') : nyMenuOn() ? xmArt('firework', 'ny-h2-fw') : '');

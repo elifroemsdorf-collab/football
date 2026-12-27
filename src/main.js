@@ -1,15 +1,15 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, RIDGE_ORDER, RIDGE_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
-import { mountBlockMine } from './blockmine.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, RIDGE_ORDER, RIDGE_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, NY_BALLS, NY_CRATES, ALL_CRATES, NY_SKIN_ORDER, NY_CAPE_ORDER, NY_BALL_ORDER, NY_CAPES, NY_PASS_ITEMS, nyActive, currentPass, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { mountFireworks } from './fireworks.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
 import { startMatch } from './game/match.js';
 import { watchMatch } from './game/spectate.js';
 import { watchReplay, unpackReplay } from './game/replay.js';
 import { mountStadium } from './stadium.js';
-import { pxIcon, teamGlow, menuFxOn, setMenuFx, xmasMenuOn, xmArt, xmasLightsHtml, xmasLine, xmasScr, xmasCardHtml, xmasTitleTree } from './menu-fx.js';
+import { pxIcon, teamGlow, menuFxOn, setMenuFx, xmasMenuOn, xmArt, xmasLightsHtml, xmasLine, xmasScr, xmasCardHtml, xmasTitleTree, nyMenuOn, nyConfettiHtml, nyLine } from './menu-fx.js';
 import { mountChat } from './chat.js';
 import { fullscreenButton } from './fullscreen.js';
 import { showUpdates, hasNewUpdates } from './updates.js';
@@ -411,8 +411,9 @@ async function menuScreen() {
   const tier = rankTier(profile.rank);
   if (configured) setMyRank(profile.rank);   // others see your rank (in its color) in the online list
   const xm = xmasMenuOn();                   // Christmas decorations: December only (game clock)
+  const nyM = !xm && nyMenuOn();             // New Year decorations: Dec 27 - Jan 31
   setScreen(`
-    <div class="screen menu ${menuFxOn() ? 'fx' : ''} ${xm ? 'xmas' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
+    <div class="screen menu ${menuFxOn() ? 'fx' : ''} ${xm ? 'xmas' : ''} ${nyM ? 'newyear' : ''}" style="--team:${teamGlow(profile.jersey_color)}">
       <div class="topline">
         ${configured ? `<div class="online-wrap">
           <button type="button" class="online-btn" aria-expanded="false" title="Players online right now"><i class="online-dot"></i><span class="online-n">1</span> ONLINE</button>
@@ -420,11 +421,13 @@ async function menuScreen() {
         </div>` : ''}
         ${configured ? '' : `<span class="dim small offline-note">OFFLINE MODE · ${esc(configProblem || 'ONLINE PLAY NOT SET UP')}</span>`}
       </div>
-      ${xm ? xmasLightsHtml() : ''}
-      <h1 class="game-title">${xm ? xmArt('tree', 'xm-tree') : ''}<span class="gt-a">${xm ? '<i class="xm-hat" aria-hidden="true"></i>' : ''}SUPERBOWL</span> <span class="gt-b">RIVALS</span>${xm ? xmArt('tree', 'xm-tree') : ''}</h1>
+      ${xm ? xmasLightsHtml() : ''}${nyM ? nyConfettiHtml() : ''}
+      <h1 class="game-title">${xm ? xmArt('tree', 'xm-tree') : ''}${nyM ? xmArt('firework', 'ny-fw') : ''}<span class="gt-a">${xm ? '<i class="xm-hat" aria-hidden="true"></i>' : ''}${nyM ? xmArt('hat', 'ny-title-hat') : ''}SUPERBOWL</span> <span class="gt-b">RIVALS</span>${xm ? xmArt('tree', 'xm-tree') : ''}${nyM ? xmArt('firework', 'ny-fw') : ''}</h1>
       ${xm ? `<div class="xm-merry">${xmArt('flake')}<span>${xmasLine()}</span>${xmArt('flake')}</div>` : ''}
+      ${nyM ? `<div class="ny-line">${xmArt('clock')}<span>${nyLine()}</span>${xmArt('clock')}</div>` : ''}
       <div class="menu-panel">
         ${xm ? `${xmArt('holly', 'xm-holly l')}${xmArt('holly', 'xm-holly r')}${xmArt('gift', 'xm-gift')}` : ''}
+        ${nyM ? `${xmArt('hat', 'ny-hat l')}${xmArt('hat', 'ny-hat r')}${xmArt('horn', 'ny-horn')}` : ''}
         <div class="player-card">
           <div class="pc-who"><i class="swatch" style="background:${JERSEY_COLORS[profile.jersey_color]}"></i><span class="pc-name">${esc(profile.display_name)}</span></div>
           <span class="gold pc-gold" title="Gold: +10 for every online win. Spend it in the shop."><i class="coin"></i>${Math.max(0, Math.floor(Number(profile.gold) || 0)).toLocaleString()}<span class="gold-label">GOLD</span></span>
@@ -443,7 +446,7 @@ async function menuScreen() {
             ${configured ? `<button class="btn alt challenge-btn" data-go="challenge">${pxIcon('swords')}CHALLENGE A FRIEND</button>` : ''}
           </div>
           <button class="btn training-btn" data-go="training" title="Pocket Presence minigames with leaderboards and badges">${pxIcon('ball')}TRAINING<span>POCKET PRESENCE · 3 MINIGAMES · LEADERBOARDS</span></button>
-          ${bmActive() ? `<button class="btn bm-event-btn" data-go="blockmine" title="Mine ores for gems, trade for skins and armor">⛏ BLOCK MINE EVENT<span>MINE GEMS · NEW SKINS · UNTIL JAN 31</span>${localStorage.getItem('bm-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
+          ${nyActive() ? `<button class="btn bm-event-btn fw-event-btn" data-go="fireworks" title="Catch sparks, launch fireworks, earn stars for event skins">🎆 FIREWORKS FESTIVAL<span>LAUNCH FIREWORKS · EARN STARS · UNTIL JAN 31</span>${localStorage.getItem('fw-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
           <div class="menu-grid">
             <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
             <button class="btn small menu-tile t-inv" data-go="inventory">${pxIcon('inv')}INVENTORY</button>
@@ -534,8 +537,9 @@ async function menuScreen() {
   app.querySelector('[data-go=vote]').onclick = votingScreen;
   app.querySelector('[data-go=badges]').onclick = badgesScreen;
   app.querySelector('[data-go=quests]').onclick = questsScreen;
-  const bmBtn = app.querySelector('[data-go=blockmine]');
-  if (bmBtn) bmBtn.onclick = blockMineScreen;
+  const fwBtn = app.querySelector('[data-go=fireworks]');
+  if (fwBtn) fwBtn.onclick = fireworksScreen;
+  gemGoldNotice();
   if (configured) claimWinBadges().then(syncBadgeRewards);
   // a dot on QUESTS when there's something to claim or a crate to open
   if (configured) sb.rpc('my_quests').then(({ data }) => {
@@ -1244,7 +1248,7 @@ function saleName(id) {
   if (id.startsWith('cape_')) return CAPES[id.slice(5)]?.name || id.toUpperCase();
   if (id.startsWith('ball_')) {
     const k = id.slice(5);
-    return (HERO_BALLS[k] || STYLE_BALLS[k] || FOOD_BALLS[k] || ROBO_BALLS[k] || MYTH_BALLS[k] || XMAS_BALLS[k] || BM_BALLS[k])?.name || id.toUpperCase();
+    return (HERO_BALLS[k] || STYLE_BALLS[k] || FOOD_BALLS[k] || ROBO_BALLS[k] || MYTH_BALLS[k] || XMAS_BALLS[k] || BM_BALLS[k] || NY_BALLS[k])?.name || id.toUpperCase();
   }
   return id.replace(/_/g, ' ').toUpperCase();
 }
@@ -1329,7 +1333,8 @@ function drawCapePreview(c, kind, t, phase = 0) {
 function drawCrate(c, kind, t) {
   const g = c.getContext('2d'), s = c.width / 48;
   g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, s, 0, 0);
-  const body = kind === 'quest' ? '#5e35b1' : kind === 'skin' ? '#c62828' : '#1b7a3a', dark = kind === 'quest' ? '#311b92' : kind === 'skin' ? '#8e1b1b' : '#0f5226', rib = '#ffd54f';
+  const ny = kind.startsWith('ny_');   // New Year crates: black and gold with confetti
+  const body = ny ? '#22222e' : kind === 'quest' ? '#5e35b1' : kind === 'skin' ? '#c62828' : '#1b7a3a', dark = ny ? '#101018' : kind === 'quest' ? '#311b92' : kind === 'skin' ? '#8e1b1b' : '#0f5226', rib = '#ffd54f';
   const lift = Math.max(0, Math.sin(t * 3)) * 2;
   g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(8, 37, 32, 3);
   g.fillStyle = dark; g.fillRect(9, 17, 30, 21);
@@ -1344,6 +1349,12 @@ function drawCrate(c, kind, t) {
   const tw = 0.5 + 0.5 * Math.sin(t * 6);                                              // sparkle
   g.fillStyle = `rgba(255,255,255,${tw})`; g.fillRect(40, 8, 1, 5); g.fillRect(38, 10, 5, 1);
   g.fillStyle = `rgba(255,255,255,${1 - tw})`; g.fillRect(6, 22, 1, 3); g.fillRect(5, 23, 3, 1);
+  if (ny) {
+    const cols = ['#ff4f9a', '#4fc3ff', '#7be36a', '#b388ff', '#ff8a3d'];
+    for (let k = 0; k < 9; k++) { g.fillStyle = cols[k % cols.length]; g.fillRect(11 + ((k * 7) % 26), 21 + ((k * 5) % 14), 1, 1); }
+    const sym = kind === 'ny_skin' ? '#ffd54f' : kind === 'ny_ball' ? '#ffffff' : '#ff4f9a';   // a little mark per crate on the lid
+    g.fillStyle = sym; g.fillRect(12, 14 - lift, 2, 2); g.fillRect(34, 14 - lift, 2, 2);
+  }
 }
 
 // Draws one crate item (a skin on a player, or a ball) into a canvas
@@ -1374,7 +1385,7 @@ function drawCrateItem(c, id, t) {
 }
 
 // Opening animation: names spin past and slow down, then the prize shows up
-function crateReveal(kind, res, done, crate = CRATES[kind]) {
+function crateReveal(kind, res, done, crate = ALL_CRATES[kind]) {
   const ov = document.createElement('div');
   ov.className = 'crate-open';
   ov.innerHTML = `<div class="crate-box-reveal">
@@ -1558,9 +1569,9 @@ async function shopScreen() {
         ${xmasCardHtml()}
         <div class="card-head"><h2>${xmasTitleTree()}SHOP</h2><span class="gold"><i class="coin"></i>${goldText()}<span class="gold-label">GOLD</span></span></div>
         <div class="shop-sections">
-        ${passActive() ? sec('#ffd54f', 'CHRISTMAS CRATES', 'UNTIL JAN 10 · A DUPLICATE GIVES HALF THE GOLD BACK', `
-          <div class="crate-grid">
-            ${['skin', 'ball'].map((kind) => { const cr = CRATES[kind], have = cr.items.filter((it) => owned.has(it.id)).length; return `
+        ${passActive() || nyActive() ? sec('#ffd54f', passActive() ? 'CHRISTMAS CRATES' : 'NEW YEAR CRATES', `${passActive() ? 'UNTIL JAN 10' : 'UNTIL JAN 31'} · A DUPLICATE GIVES HALF THE GOLD BACK`, `
+          <div class="crate-grid ${passActive() ? '' : 'three'}">
+            ${(passActive() ? ['skin', 'ball'] : ['ny_skin', 'ny_ball', 'ny_cape']).map((kind) => { const cr = ALL_CRATES[kind], have = cr.items.filter((it) => owned.has(it.id)).length; return `
               <div class="crate">
                 <canvas class="crate-art" data-crate="${kind}" width="144" height="126" aria-label="${cr.name}"></canvas>
                 <h4>${cr.name}</h4>
@@ -1677,7 +1688,7 @@ async function shopScreen() {
   app.querySelector('.sales-open')?.addEventListener('click', () => { history.pushState({}, '', '/admin'); adminScreen('sales'); });
   app.querySelectorAll('.open-crate').forEach((b) => b.addEventListener('click', async () => {
     if (!configured) { err.textContent = 'OPENING CRATES NEEDS ONLINE MODE'; return; }
-    const kind = b.dataset.crate, cr = CRATES[kind];
+    const kind = b.dataset.crate, cr = ALL_CRATES[kind];
     if (!confirm(`Open a ${cr.name} for ${cr.price} gold?`)) return;
     app.querySelectorAll('.open-crate').forEach((x) => { x.disabled = true; });
     const { data, error } = await sb.rpc('open_crate', { crate: kind });
@@ -1694,7 +1705,7 @@ async function shopScreen() {
   const buy = async (b) => {
     if (!configured) { err.textContent = 'BUYING NEEDS ONLINE MODE'; return; }
     const item = b.dataset.item, price = Number(b.dataset.price);
-    const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk] || ROBO_BALLS[bk] || MYTH_BALLS[bk];
+    const bk = item.replace(/^ball_/, ''), hb = HERO_BALLS[bk] || STYLE_BALLS[bk] || FOOD_BALLS[bk] || ROBO_BALLS[bk] || MYTH_BALLS[bk] || NY_BALLS[bk];
     const what = item === 'pack_buddy' ? 'the EARTH BUDDY PACK (every Earth Buddy you don\'t have yet)'
       : item.startsWith('pack_food_') ? `the ${HERO['ff_' + item.slice(10)].name} SET (skin + ball + cape)`
       : item.startsWith('pack_myth_') ? `the ${HERO['mb_' + item.slice(10)].name} SET (skin + ball + cape)`
@@ -1723,16 +1734,23 @@ async function shopScreen() {
   });
 }
 
-// ------------------------------------------------------------------ BLOCK MINE EVENT (src/blockmine.js)
-function blockMineScreen() {
-  localStorage.setItem('bm-seen', '1');
-  setScreen('<div class="screen bm-screen"></div>', 'black');
+// ------------------------------------------------------------------ FIREWORKS FESTIVAL (src/fireworks.js; replaced Block Mine)
+function fireworksScreen() {
+  localStorage.setItem('fw-seen', '1');
+  setScreen('<div class="screen fw-screen"></div>', 'black');
   if (configured) setMyStatus('menu');
-  current = mountBlockMine(app.querySelector('.bm-screen'), {
+  current = mountFireworks(app.querySelector('.fw-screen'), {
     sb, configured, profile, onExit: () => menuScreen(),
-    // picking a miner, buying and upgrades change what you own: reload your profile for the menu/inventory
+    // joining and buying change what you own: reload your profile for the menu/inventory
     onProfile: async () => { if (!configured) return; const { data } = await sb.from('profiles').select('*').eq('id', profile.id).single(); if (data) profile = data; },
   });
+}
+// Block Mine closed: tell each player once how much gold their gems turned into (profiles.gem_gold)
+function gemGoldNotice() {
+  const g = Number(profile && profile.gem_gold) || 0, key = `sbr-gemgold-${profile && profile.id}`;
+  if (!configured || g <= 0 || localStorage.getItem(key)) return;
+  localStorage.setItem(key, '1');
+  toast(`<i class="coin"></i><div><b>BLOCK MINE IS CLOSED</b><br>YOUR GEMS TURNED INTO ${g} GOLD (2 GEMS = 1 GOLD). YOU KEEP EVERYTHING YOU GOT THERE. TRY THE NEW FIREWORKS FESTIVAL!</div>`, 12000);
 }
 
 // ------------------------------------------------------------------ inventory
@@ -1768,12 +1786,14 @@ async function inventoryScreen() {
   const hasSanta = owned.has('santa'), hasXmasBall = owned.has('ball_xmas');
   const myXSkins = XMAS_SKIN_ORDER.filter((n) => owned.has(n));          // from the Christmas skin crate
   const myXBalls = XMAS_BALL_ORDER.filter((k) => owned.has('ball_' + k)); // from the Christmas ball crate
+  const myNySkins = Object.keys(HERO).filter((k) => HERO[k].ny && owned.has(k));   // New Year pass, crate and festival
+  const myNyBalls = NY_BALL_ORDER.filter((k) => owned.has('ball_' + k));
   const myBmBalls = Object.keys(BM_BALLS).filter((k) => owned.has('ball_' + k));   // Block Mine event
   const myBmSkins = BM_SKINS.filter((n) => owned.has(n));
   const hasArmor = owned.has('armor_wood');
   let armorOn = !!profile.armor_on && hasArmor;
   const armorLvl = Math.min(6, profile.armor_level | 0), armorWins = Math.min(6, profile.armor_wins | 0);
-  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall || myXBalls.length > 0 || myStyleBalls.length > 0 || myFoodBalls.length > 0 || myBmBalls.length > 0;
+  const anyBall = hasNeonBall || hasSword || myBalls.length > 0 || hasXmasBall || myXBalls.length > 0 || myStyleBalls.length > 0 || myFoodBalls.length > 0 || myBmBalls.length > 0 || myNyBalls.length > 0;
   const passItems = ['ball_neon', 'cape_xmas', 'ball_sword', 'grinch'].filter((i) => owned.has(i));
   let color = profile.jersey_color;
   let helmet = profile.helmet_color || null; // null = matches the jersey
@@ -1800,6 +1820,7 @@ async function inventoryScreen() {
     ...myMythSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myRoboSkins.map((n) => ({ key: n, name: HERO[n].name })),
     ...myXSkins.map((n) => ({ key: n, name: HERO[n].name })),
+    ...myNySkins.map((n) => ({ key: n, name: HERO[n].name + (HERO[n].fw ? ' (EVENT)' : HERO[n].pass ? ' (PASS)' : '') })),
     ...(owned.has('bg_legend') ? [{ key: 'bg_legend', name: HERO.bg_legend.name + ' (BADGE)' }] : []),
     ...(owned.has('hk_hacker') ? [{ key: 'hk_hacker', name: HERO.hk_hacker.name + ' (INSANE)' }] : []),
     ...QUEST_SKINS.filter((k) => owned.has(k)).map((k) => ({ key: k, name: HERO[k].name + ' (QUEST)' })),
@@ -1862,6 +1883,7 @@ async function inventoryScreen() {
             ${myBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${HERO_BALLS[k].name}</button>`).join('')}
             ${hasXmasBall ? `<button class="ball-opt" data-b="xmas">${ballPv('xmas')}CHRISTMAS BALL</button>` : ''}
             ${myXBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${XMAS_BALLS[k].name}</button>`).join('')}
+            ${myNyBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${NY_BALLS[k].name}</button>`).join('')}
             ${myStyleBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${STYLE_BALLS[k].name}</button>`).join('')}
             ${myFoodBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${FOOD_BALLS[k].name}</button>`).join('')}
             ${myMythBalls.map((k) => `<button class="ball-opt" data-b="${k}">${ballPv(k)}${MYTH_BALLS[k].name}</button>`).join('')}
@@ -2104,6 +2126,12 @@ const GIVE_ITEMS = () => [
   ...Object.keys(BM_BALLS).map((k) => ['ball_' + k, `${BM_BALLS[k].name}${k === 'pickaxe' ? ' BALL' : ''} (EVENT)`]),
   ...BM_CAPES.map((k) => ['cape_' + k, `${CAPES[k].name} (EVENT)`]),
   ['armor_wood', 'WOODEN ARMOR (EVENT)'],
+  ...Object.values(NY_PASS_ITEMS).map((k) => [k, `${ITEM_INFO[k].name} (NEW YEAR PASS)`]),
+  ...NY_SKIN_ORDER.map((n) => [n, `${HERO[n].name} SKIN (NEW YEAR CRATE)`]),
+  ...['confetti', 'streamer', 'glitter', 'disco', 'clockball', 'yr27'].map((k) => ['ball_' + k, `${NY_BALLS[k].name} (NEW YEAR CRATE)`]),
+  ...NY_CAPE_ORDER.map((k) => ['cape_' + k, `${CAPES[k].name} (NEW YEAR CRATE)`]),
+  ...['fw_pyro', 'fw_lantern', 'fw_comet', 'fw_spark'].map((n) => [n, `${HERO[n].name} SKIN (FIREWORKS)`]),
+  ...['ball_sparkler', 'ball_lantern', 'cape_rocket', 'cape_aurora'].map((k) => [k, `${k.startsWith('ball_') ? NY_BALLS[k.slice(5)].name : CAPES[k.slice(5)].name} (FIREWORKS)`]),
 ];
 
 // ------------------------------------------------------------------ suggestions
@@ -2453,9 +2481,11 @@ const ADMIN_SORTS = {
   gold: ['MOST GOLD', 'gold', false],
   wins: ['MOST WINS', 'wins', false],
   losses: ['MOST LOSSES', 'losses', false],
-  pass: ['HIGHEST PASS TIER', 'xmas_wins', false],
+  pass: ['HIGHEST PASS TIER', currentPass() === 'xmas' ? 'xmas_wins' : 'ny_wins', false],
 };
 let adminSort = 'rank';
+// the pass the admin tools work on: the Christmas pass until Dec 26, then the New Year pass
+const PASS_COL = currentPass() === 'xmas' ? 'xmas_wins' : 'ny_wins', PASS_NAME = currentPass() === 'xmas' ? 'CHRISTMAS' : 'NEW YEAR';
 const agoText = (t) => {
   const m = Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
   if (m < 60) return `${m}M AGO`;
@@ -2508,7 +2538,7 @@ function adminPlayers(body) {
       <div class="prow ${isBanned ? 'banned' : ''}" data-id="${p.id}" data-banned="${isBanned ? 1 : ''}" data-warned="${isWarned ? 1 : ''}">
         <div class="pinfo">
           <div><b>${esc(p.display_name)}</b> <span class="dim">@${esc(p.username)}</span> ${tags}</div>
-          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD · PASS ${p.xmas_wins || 0} · JOINED ${p.created_at ? `${gameDateText(p.created_at)} (${agoText(p.created_at)})` : '?'}</div>
+          <div class="dim small">RANK ${formatRank(p.rank)} · ${p.wins}W ${p.losses}L · ${p.gold ?? 0} GOLD · PASS ${p[PASS_COL] || 0} · JOINED ${p.created_at ? `${gameDateText(p.created_at)} (${agoText(p.created_at)})` : '?'}</div>
         </div>
         <div class="pact">
           <label class="inline">RANK <input class="r" type="number" min="1" step="1" value="${formatRank(p.rank)}"></label>
@@ -2517,7 +2547,7 @@ function adminPlayers(body) {
           <button class="btn small rename">RENAME</button>
           <label class="inline">GOLD <input class="g" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(p.gold) || 0))}"></label>
           <button class="btn small set-gold">SET</button>
-          <label class="inline" title="Christmas pass tier (0-20)">PASS <input class="xp" type="number" min="0" max="20" step="1" value="${Math.max(0, Number(p.xmas_wins) || 0)}"></label>
+          <label class="inline" title="${PASS_NAME.toLowerCase()} pass tier (0-20)">PASS <input class="xp" type="number" min="0" max="20" step="1" value="${Math.max(0, Number(p[PASS_COL]) || 0)}"></label>
           <button class="btn small set-pass">SET</button>
           <button class="btn small skip-tier" title="+1 tier with its reward, like a win">SKIP TIER</button>
           <button class="btn small alt skip-pass" title="Straight to tier 20 with every reward">SKIP PASS</button>
@@ -2562,14 +2592,15 @@ function adminPlayers(body) {
         if (!raw || !Number.isInteger(tier) || tier < 0 || tier > 20) return say('PASS TIER MUST BE 0 TO 20');
         const { error: e } = await sb.rpc('admin_set_pass', { uid: id, tier });
         if (e) return say(/admin_set_pass/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SET PASS TIERS' : e.message.toUpperCase());
-        say(`${name.toUpperCase()} IS NOW ON CHRISTMAS PASS TIER ${tier}`, true); load();
+        say(`${name.toUpperCase()} IS NOW ON ${PASS_NAME} PASS TIER ${tier}`, true); load();
       };
       const skip = async (whole) => {
-        if (whole && !confirm(`Skip ${name}'s whole Christmas pass? They get every reward up to tier 20, including all the gold.`)) return;
+        if (whole && !confirm(`Skip ${name}'s whole ${PASS_NAME.toLowerCase()} pass? They get every reward up to tier 20, including all the gold.`)) return;
         const { data: t, error: e } = await sb.rpc('admin_skip_pass', { uid: id, whole });
         if (e) return say(/admin_skip_pass/.test(e.message) ? 'RE-RUN supabase/schema.sql TO SKIP PASSES' : e.message.toUpperCase());
-        const reward = PASS_ITEMS[t] ? ITEM_INFO[PASS_ITEMS[t]].name : `${passGold(t)} GOLD`;
-        say(whole ? `${name.toUpperCase()} FINISHED THE CHRISTMAS PASS WITH EVERY REWARD` : `${name.toUpperCase()} SKIPPED TO TIER ${t} AND GOT ${reward}`, true);
+        const PI = currentPass() === 'xmas' ? PASS_ITEMS : NY_PASS_ITEMS;
+        const reward = PI[t] ? ITEM_INFO[PI[t]].name : `${passGold(t)} GOLD`;
+        say(whole ? `${name.toUpperCase()} FINISHED THE ${PASS_NAME} PASS WITH EVERY REWARD` : `${name.toUpperCase()} SKIPPED TO TIER ${t} AND GOT ${reward}`, true);
         load();
       };
       row.querySelector('.give').onclick = async () => {

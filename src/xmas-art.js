@@ -1,6 +1,7 @@
 // Pixel art for the Christmas pass rewards: the cape, the sword ball and the Grinch's back.
 // Shared by the game renderer, the menu's sideline and the inventory/pass previews.
 import { SWORD_LEVELS, GRINCH_HEX, CAPES } from './constants.js';
+import { drawNyCape } from './newyear-art.js';
 
 const CAPE = '#c62828', CAPE_DARK = '#8e1b1b', TRIM = '#f5f5f5', SKIN = '#f1c27d';
 
@@ -54,6 +55,7 @@ function capeColor(kind, C, i, t) {
   if (C.myth === 'feather') return i % 3 === 2 ? C.trim : i % 2 ? C.dark : C.main;
   if (C.myth === 'fur') return i % 4 === 1 ? C.spot : i % 3 === 0 ? C.dark : C.main;
   if (C.robo) return i === Math.floor(t * 8) % 14 ? C.trim : i % 4 === 2 ? C.spot : i % 3 === 0 ? C.dark : C.main;   // ROBO: glow runs down the panels   // Food Fight: sprinkles/toppings
+  if (C.ny) return i === Math.floor(t * 9) % 14 ? C.spot : i % 4 === 1 ? C.trim : i % 3 === 0 ? C.dark : C.main;     // NEW YEAR: a sparkle runs down
   return i % 3 === 0 ? C.dark : C.main;
 }
 
@@ -104,7 +106,10 @@ function drawStyleCapeBack(ctx, cx, top, w, len, t, phase, kind, C, sway) {
     ctx.fillRect(cx - half + dx, top + row, half * 2, 1);
   }
   const dot = (row, f, c, s = 1) => { if (row < 1 || row >= len - 1) return; const [x0, wd] = rows[row]; ctx.fillStyle = c; ctx.fillRect(x0 + Math.floor(f * (wd - s)), top + row, s, s); };
-  if (kind === 'lava') {
+  const fill = (row, c) => { if (row < 1 || row >= len - 1) return; const [x0, wd] = rows[row]; ctx.fillStyle = c; ctx.fillRect(x0, top + row, wd, 1); };
+  if (C.ny) {
+    drawNyCape(C.ny, { dot, fill, len, t, phase, C });
+  } else if (kind === 'lava') {
     // glowing cracks that pulse
     const glow = Math.sin(t * 4 + phase) > 0 ? C.spot : C.trim;
     for (let row = 2; row < len - 1; row += 2) { dot(row, ((row * 37) % 10) / 10, glow, 2); dot(row + 1, ((row * 37) % 10) / 10 + 0.08, C.trim); }

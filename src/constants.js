@@ -77,6 +77,19 @@ export const HERO = {
   xs_snowman: { name: 'SNOWMAN', hex: '#eef3f8', helmet: '#eef3f8', main: '#eef3f8', alt: '#ff8a1e', trim: '#1a1a1a', eye: '#1a1a1a', pants: '#dfe6ee', crate: true },
   xs_reindeer: { name: 'REINDEER', hex: '#7b4a27', helmet: '#7b4a27', main: '#7b4a27', alt: '#d8b48a', trim: '#c9a06a', eye: '#1a1a1a', pants: '#5e3519', crate: true },
   xs_nutcracker: { name: 'NUTCRACKER', hex: '#c3262a', helmet: '#c3262a', main: '#c3262a', alt: '#f2c21b', trim: '#111111', eye: '#1a1a1a', pants: '#1d3e9e', crate: true },
+  // NEW YEAR (Dec 27 2026 - Feb 1 2027): pass skin, New Year Skin Crate and FIREWORKS FESTIVAL star-shop skins.
+  // Drawn by drawNySkin() in newyear-art.js (h.ny picks the design).
+  ny_midnight: { name: 'MIDNIGHT', hex: '#16161e', helmet: '#16161e', main: '#16161e', alt: '#ffffff', trim: '#ffd23f', eye: '#ffffff', pants: '#101016', ny: 'midnight', pass: true },
+  ny_confetti: { name: 'CONFETTI KID', hex: '#f6f2ff', helmet: '#f6f2ff', main: '#f6f2ff', alt: '#ff4f9a', trim: '#4fc3ff', eye: '#111111', pants: '#3a2a6e', ny: 'confetti', crate: true },
+  ny_horn: { name: 'PARTY HORN', hex: '#2f7de0', helmet: '#2f7de0', main: '#2f7de0', alt: '#ffd23f', trim: '#ff4f9a', eye: '#111111', pants: '#1d4f94', ny: 'horn', crate: true },
+  ny_sparkler: { name: 'SPARKLER', hex: '#3b2e5a', helmet: '#3b2e5a', main: '#3b2e5a', alt: '#ffd23f', trim: '#ff8a3d', eye: '#ffffff', pants: '#231a38', ny: 'sparkler', crate: true },
+  ny_disco: { name: 'DISCO BALL', hex: '#b8c2cc', helmet: '#b8c2cc', main: '#7a3cff', alt: '#c0c8d0', trim: '#ffffff', eye: '#111111', pants: '#4a1fa8', ny: 'disco', crate: true },
+  ny_clock: { name: 'MIDNIGHT CLOCK', hex: '#e8dcb8', helmet: '#e8dcb8', main: '#5a3a1e', alt: '#e8dcb8', trim: '#c99a10', eye: '#111111', pants: '#3e2712', ny: 'clock', crate: true },
+  ny_rocket: { name: 'SKY ROCKET', hex: '#d8262e', helmet: '#d8262e', main: '#d8262e', alt: '#f4f4f4', trim: '#ffd23f', eye: '#111111', pants: '#9c1a20', ny: 'rocket', crate: true },
+  fw_pyro: { name: 'PYRO PRO', hex: '#2a2a33', helmet: '#2a2a33', main: '#e85d1a', alt: '#2a2a33', trim: '#ffd23f', eye: '#ffd23f', pants: '#2a2a33', ny: 'pyro', fw: true },
+  fw_lantern: { name: 'LANTERN KEEPER', hex: '#b81d24', helmet: '#b81d24', main: '#b81d24', alt: '#ffd23f', trim: '#ffd23f', eye: '#111111', pants: '#7a1217', ny: 'lantern', fw: true },
+  fw_comet: { name: 'COMET', hex: '#16224a', helmet: '#16224a', main: '#16224a', alt: '#8fe3ff', trim: '#ffffff', eye: '#8fe3ff', pants: '#0d1530', ny: 'comet', fw: true },
+  fw_spark: { name: 'SPARKY', hex: '#ffb01f', helmet: '#ffb01f', main: '#ffb01f', alt: '#ff5a1f', trim: '#ffffff', eye: '#111111', pants: '#c47a0c', ny: 'spark', fw: true },
   // Style collection (shop, 40 gold each): full outfits with a pattern, helmet included
   sk_lava: { name: 'LAVA', hex: '#2a1812', helmet: '#2a1812', main: '#2a1812', alt: '#ff7a1a', trim: '#ffd23f', eye: '#ffb300', pants: '#1c0f0b', style: true },
   sk_ice: { name: 'ICE', hex: '#a9dcf2', helmet: '#a9dcf2', main: '#a9dcf2', alt: '#ffffff', trim: '#5fb3dd', eye: '#1b4e6e', pants: '#7fc3e6', style: true },
@@ -333,7 +346,39 @@ export const CRATES = {
   skin: { name: 'CHRISTMAS SKIN CRATE', price: 40, items: ['xs_candy', 'xs_ginger', 'xs_elf', 'xs_snowman', 'xs_reindeer', 'xs_nutcracker'].map((id, i) => ({ id, rarity: tiers[i] })) },
   ball: { name: 'CHRISTMAS BALL CRATE', price: 25, items: ['snow', 'ginger', 'present', 'ornament', 'star', 'lights'].map((k, i) => ({ id: 'ball_' + k, rarity: tiers[i] })) },
 };
-export const crateItemName = (id) => (HERO[id] ? HERO[id].name : XMAS_BALLS[id.replace(/^ball_/, '')] ? XMAS_BALLS[id.replace(/^ball_/, '')].name : id);
+// NEW YEAR crates (from Dec 27 2026 until Feb 1 2027; open_crate() in schema.sql rolls 'ny_skin' / 'ny_ball' / 'ny_cape')
+export const NY_BALLS = {
+  firework: { name: 'FIREWORK BALL', trail: true },   // New Year pass tier 10
+  confetti: { name: 'CONFETTI BALL' },
+  streamer: { name: 'STREAMER BALL' },
+  glitter: { name: 'GLITTER BALL' },
+  disco: { name: 'DISCO BALL' },
+  clockball: { name: 'CLOCK BALL' },
+  yr27: { name: '2027 BALL', trail: true },
+  sparkler: { name: 'SPARKLER BALL', trail: true },     // Fireworks Festival (free when you join)
+  lantern: { name: 'LANTERN BALL' },                   // Fireworks Festival star shop
+};
+export const NY_CRATES = {
+  ny_skin: { name: 'NEW YEAR SKIN CRATE', price: 40, items: ['ny_confetti', 'ny_horn', 'ny_sparkler', 'ny_disco', 'ny_clock', 'ny_rocket'].map((id, i) => ({ id, rarity: tiers[i] })) },
+  ny_ball: { name: 'NEW YEAR BALL CRATE', price: 25, items: ['confetti', 'streamer', 'glitter', 'disco', 'clockball', 'yr27'].map((k, i) => ({ id: 'ball_' + k, rarity: tiers[i] })) },
+  ny_cape: { name: 'NEW YEAR CAPE CRATE', price: 30, items: ['streamer', 'sequin', 'balloon', 'mirror', 'nightsky', 'fireworks'].map((k, i) => ({ id: 'cape_' + k, rarity: tiers[i] })) },
+};
+export const ALL_CRATES = { ...CRATES, ...NY_CRATES };
+export const crateItemName = (id) => {
+  if (HERO[id]) return HERO[id].name;
+  const b = id.replace(/^ball_/, ''), c = id.replace(/^cape_/, '');
+  if (id.startsWith('ball_') && (XMAS_BALLS[b] || NY_BALLS[b])) return (XMAS_BALLS[b] || NY_BALLS[b]).name;
+  if (id.startsWith('cape_') && CAPES[c]) return CAPES[c].name;
+  return id;
+};
+export const NY_SKIN_ORDER = NY_CRATES.ny_skin.items.map((i) => i.id);
+export const NY_CAPE_ORDER = NY_CRATES.ny_cape.items.map((i) => i.id.slice(5));
+export const NY_BALL_ORDER = Object.keys(NY_BALLS);
+// FIREWORKS FESTIVAL star shop (replaces Block Mine; ff_buy() in schema.sql has the same prices)
+export const FW_SHOP = [
+  { id: 'fw_pyro', price: 150 }, { id: 'fw_lantern', price: 120 }, { id: 'fw_comet', price: 90 }, { id: 'fw_spark', price: 60 },
+  { id: 'cape_rocket', price: 70 }, { id: 'cape_aurora', price: 45 }, { id: 'ball_lantern', price: 40 },
+];
 export const XMAS_SKIN_ORDER = CRATES.skin.items.map((i) => i.id);
 export const XMAS_BALL_ORDER = Object.keys(XMAS_BALLS);
 
@@ -413,11 +458,22 @@ export const CAPES = {
   kraken: { name: 'KRAKEN CAPE', main: '#2e6b7a', dark: '#1d4a55', trim: '#7fd6c6', spot: '#ffe14d', myth: 'scale' },
   minotaur: { name: 'MINOTAUR HIDE CAPE', main: '#6b3e22', dark: '#4a2814', trim: '#efe4c8', spot: '#3e2210', myth: 'fur' },
   yeti: { name: 'YETI FUR CAPE', main: '#eef3f7', dark: '#c9d6e0', trim: '#5fd0ff', spot: '#ffffff', myth: 'fur' },
+  // NEW YEAR capes (newyear-art.js drawNyCape): pass tier 15, the New Year Cape Crate, Fireworks Festival
+  confetti: { name: 'GOLDEN CONFETTI CAPE', main: '#17171f', dark: '#0c0c12', trim: '#ffd23f', spot: '#e8e8f0', ny: 'confetti' },
+  streamer: { name: 'STREAMER CAPE', main: '#2a2350', dark: '#1a1535', trim: '#ff4f9a', spot: '#ffd23f', ny: 'streamer' },
+  sequin: { name: 'SEQUIN CAPE', main: '#7a1f6e', dark: '#561550', trim: '#c2449f', spot: '#ffffff', ny: 'sequin' },
+  balloon: { name: 'BALLOON CAPE', main: '#8fd0ff', dark: '#5fb0e8', trim: '#ffffff', spot: '#ff4f9a', ny: 'balloon' },
+  mirror: { name: 'MIRROR BALL CAPE', main: '#c4ccd4', dark: '#9aa4ae', trim: '#ffffff', spot: '#ffffff', ny: 'mirror' },
+  nightsky: { name: 'MIDNIGHT SKY CAPE', main: '#141a3c', dark: '#0b0f26', trim: '#fff3b0', spot: '#ffffff', ny: 'nightsky' },
+  fireworks: { name: 'FIREWORKS CAPE', main: '#0d0d18', dark: '#06060c', trim: '#ffd23f', spot: '#ffffff', ny: 'fireworks' },
+  rocket: { name: 'ROCKET TRAIL CAPE', main: '#2c2c36', dark: '#1c1c24', trim: '#ff6a1a', spot: '#ffd23f', ny: 'rocket' },
+  aurora: { name: 'AURORA CAPE', main: '#0f1d2e', dark: '#08121e', trim: '#4fffa8', spot: '#b46bff', ny: 'aurora' },
 };
+export const NY_CAPES = ['confetti', 'streamer', 'sequin', 'balloon', 'mirror', 'nightsky', 'fireworks', 'rocket', 'aurora'];
 export const BM_CAPES = ['drake', 'ore', 'cave'];
 export const QUEST_CAPES = ['allstar', 'mvp', 'champ', 'hawk'];
 export const QUEST_SKINS = ['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon'];
-export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, ...ROBO_ORDER, ...MYTH_ORDER, 'hof', ...QUEST_CAPES, ...BM_CAPES];
+export const CAPE_ORDER = ['xmas', ...STYLE_ORDER, ...FOOD_ORDER, ...ROBO_ORDER, ...MYTH_ORDER, 'hof', ...QUEST_CAPES, ...BM_CAPES, ...NY_CAPES];
 
 // ---- Touchdown celebrations (emotes). Spike and Flex are free; 67 and the Griddy are in the shop;
 // Robot and Backflip only come from badges. Equip up to 4 (profiles.emotes); owned as 'em_67' etc.
@@ -432,8 +488,9 @@ export const EMOTES = {
   worm: { name: 'THE WORM', price: 30 },
   robot: { name: 'ROBOT', badge: true },
   backflip: { name: 'BACKFLIP', badge: true },
+  countdown: { name: 'COUNTDOWN', pass: true },   // New Year pass tier 5
 };
-export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm', 'robot', 'backflip'];
+export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm', 'robot', 'backflip', 'countdown'];
 export const EMOTE_SHOP = ['67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm'];
 export const MAX_EMOTES = 4;
 export const emotesOf = (p) => {
@@ -551,12 +608,20 @@ export function ballSkinOf(p) {
   if (FOOD_BALLS[p.ball_skin]) return { k: p.ball_skin };  // Food Fight
   if (ROBO_BALLS[p.ball_skin]) return { k: p.ball_skin };  // ROBO BEASTS
   if (MYTH_BALLS[p.ball_skin]) return { k: p.ball_skin };  // MYTHIC BEASTS
+  if (NY_BALLS[p.ball_skin]) return { k: p.ball_skin };    // NEW YEAR
   return null;
 }
-// The pass ends Jan 10 at midnight (game clock); rewards you earned stay forever.
-export const PASS_END = new Date('2027-01-11T06:00:00Z');
+// NEW YEAR: everything limited (look, pass, crates, Fireworks Festival) runs until Feb 1 2027 (midnight game clock).
+export const NY_START = new Date('2026-12-27T03:00:00Z');
+export const NY_END = new Date('2027-02-01T06:00:00Z');
+export const nyActive = (d = new Date()) => d >= NY_START && d < NY_END;
+// The Christmas pass and crates ended when the New Year update came out; rewards you earned stay forever.
+export const PASS_END = NY_START;
 export const passActive = (d = new Date()) => d < PASS_END;
 export const PASS_ITEMS = { 5: 'ball_neon', 10: 'cape_xmas', 15: 'ball_sword', 20: 'grinch' };
+export const NY_PASS_ITEMS = { 5: 'em_countdown', 10: 'ball_firework', 15: 'cape_confetti', 20: 'ny_midnight' };
+// whichever pass is running right now (null when none)
+export const currentPass = (d = new Date()) => (passActive(d) ? 'xmas' : nyActive(d) ? 'ny' : null);
 export const passGold = (tier) => (tier % 5 === 0 ? 0 : tier < 5 ? 10 : tier < 10 ? 15 : tier < 15 ? 20 : 25);
 
 // Helmets can be any jersey color, plus gold and silver.
@@ -636,7 +701,7 @@ export function randomBotLook(mine) {
   const skins = Object.keys(JERSEY_COLORS).filter((k) => k !== mine);
   const balls = [null, { k: 'xmas' }, ...Object.keys(NEON).map((c) => ({ k: 'neon', c })),
     { k: 'sword', l: Math.floor(Math.random() * 7) }, { k: 'pickaxe', l: Math.floor(Math.random() * 6) },
-    ...[HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, MYTH_BALLS].flatMap((o) => Object.keys(o)),
+    ...[HERO_BALLS, XMAS_BALLS, STYLE_BALLS, FOOD_BALLS, ROBO_BALLS, MYTH_BALLS, NY_BALLS].flatMap((o) => Object.keys(o)),
     ...Object.keys(BM_BALLS).filter((k) => k !== 'pickaxe')].map((b) => (typeof b === 'string' ? { k: b } : b));
   return { color: pick(skins), cape: Math.random() < 1 / 3 ? pick(CAPE_ORDER) : 0, ball: pick(balls) };
 }
@@ -648,7 +713,7 @@ export function resolveColors(a, b) {
 
 // ------------------------------------------------------------------ BLOCK MINE EVENT
 // Until Jan 31 at midnight (game clock). Items stay forever. Same numbers as schema.sql.
-export const BM_END = new Date('2027-02-01T06:00:00Z');
+export const BM_END = NY_START;   // Block Mine closed for the Fireworks Festival (gems turned into gold, 2 gems = 1 gold)
 export const bmActive = (d = new Date()) => d < BM_END;
 export const BM_STARTERS = ['bm_pip', 'bm_dot'];
 export const BM_SKINS = ['bm_pip', 'bm_dot', 'bm_drake', 'bm_lurker', 'bm_boneking', 'bm_golem', 'bm_shroom', 'bm_shambler', 'bm_cow', 'bm_sheep'];
