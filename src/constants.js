@@ -169,6 +169,10 @@ export const HERO = {
   // pulled back into a ponytail, a green knit tank top with dog tags, backpack straps, a dark arm band, a shoulder
   // tattoo, brown cargo pants with knee pads
   rg_runner: { name: 'RIDGE RUNNER', hex: '#3f6a4a', helmet: '#a5532a', main: '#3f6a4a', alt: '#3a3a36', knit: '#34583d', trim: '#3a3a36', eye: '#2a4a3a', pants: '#5a4e3c', pantsD: '#3e3528', scarf: '#3f6a4a', scarfD: '#3f6a4a', belt: '#3e3528', beltD: '#9a9a90', knee: '#33302a', kneeD: '#22201c', wrap: '#2a2a28', wrapL: '#3a3a36', boot: '#2e2a24', hair: '#a5532a', hairD: '#7a3a1c', skin: '#e8b48e', skinD: '#c08c68', tat: '#6a5040', tag: '#c8ccd2', recon: true, ridge: true },
+  // Daily skin (from Dec 27 2026, 4pm): LOOKOUT (original design, same body as RECON RUNNER): a teal cap with amber
+  // goggles pushed up on it, a headset with a mic, a patterned teal bandana, a dark vest with brown straps, an arm
+  // tattoo, gray-green cargo pants with knee pads
+  lk_lookout: { name: 'LOOKOUT', hex: '#2f3b3a', helmet: '#45605b', main: '#2f3b3a', alt: '#6a4e32', trim: '#6a4e32', eye: '#1e2a3a', pants: '#4e5a52', pantsD: '#343d37', scarf: '#64908a', scarfD: '#3f625d', belt: '#3a2e22', beltD: '#9a9a90', knee: '#2c3430', kneeD: '#1c2220', wrap: '#2c3430', wrapL: '#3c4642', boot: '#26241f', hair: '#9c7638', cap: '#45605b', capD: '#33474a', gog: '#d88a1a', gogL: '#ffd27a', gogF: '#9aa0a6', phone: '#1c1c20', skin: '#d9a078', skinD: '#b07c58', tat: '#4a3424', recon: true, look: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -257,6 +261,7 @@ export const DUST_ORDER = ['du_runner'];
 export const OPS_ORDER = ['nt_ops'];
 export const PATH_ORDER = ['pf_finder'];
 export const RIDGE_ORDER = ['rg_runner'];
+export const LOOK_ORDER = ['lk_lookout'];
 // At 4pm Dec 19 2026 (game clock) the SCOUT SPECIALISTs leave and the 5 BONE SOLDIERs take over (owners keep the scouts).
 // At 4pm Dec 20 2026 the BONE SOLDIERs leave and RECON RUNNER is the skin of the day (owners keep the bones).
 // At 4pm Dec 21 2026 RECON RUNNER leaves and TRAIL RANGER is the skin of the day.
@@ -274,10 +279,12 @@ export const OPS_START = Date.parse('2026-12-24T22:00:00Z');    // 4:00pm Centra
 export const PATH_START = Date.parse('2026-12-25T22:00:00Z');   // 4:00pm Central
 // At 4pm Dec 26 2026 TRAILBLAZER leaves and RIDGE RUNNER is the skin of the day.
 export const RIDGE_START = Date.parse('2026-12-26T22:00:00Z');  // 4:00pm Central
-export const dailyPool = (d = new Date()) => (d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
-export const DAILY_POOL = RIDGE_ORDER;
+// At 4pm Dec 27 2026 RIDGE RUNNER leaves and LOOKOUT is the skin of the day.
+export const LOOK_START = Date.parse('2026-12-27T22:00:00Z');   // 4:00pm Central
+export const dailyPool = (d = new Date()) => (d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = LOOK_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = [...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 5;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);

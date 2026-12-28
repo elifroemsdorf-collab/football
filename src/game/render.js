@@ -2303,7 +2303,11 @@ export class Renderer {
       px(-1, -17, 1, 7, h.trim);                                      // zipper
       px(-5, -15, 3, 2, h.trim); px(3, -15, 3, 2, h.trim);            // chest pockets
       if (h.dust || h.ridge) px(-3, -20, 6, 1, sk);                   // DUST RUNNER / RIDGE RUNNER: bare neck, no scarf
-      else {
+      else if (h.look) {                                              // LOOKOUT: brown straps, then a big patterned bandana tied at the neck
+        px(-5, -19, 2, 9, h.trim); px(3, -19, 2, 9, h.trim); px(-5, -15, 2, 1, h.pantsD); px(3, -15, 2, 1, h.pantsD);
+        px(-6, -20, 12, 2, h.scarf); px(-5, -18, 10, 1, h.scarf); px(-4, -17, 8, 1, h.scarf); px(-3, -16, 6, 1, h.scarf); px(-2, -15, 4, 1, h.scarf); px(-1, -14, 2, 1, h.scarf);
+        for (const [x, y] of [[-5, -20], [-1, -20], [3, -20], [-3, -18], [1, -18], [-1, -16], [4, -19]]) px(x, y, 1, 1, h.scarfD);
+      } else {
         px(-6, -20, 12, 3, h.scarf); px(-5, -17, 4, 2, h.scarf);      // scarf bunched at the neck, tail in front
         px(-4, -20, 3, 1, h.scarfD); px(1, -19, 3, 1, h.scarfD); px(-4, -16, 2, 1, h.scarfD);
       }
@@ -2356,6 +2360,17 @@ export class Renderer {
         px(f > 0 ? -9 : 6, -13 + (f > 0 ? -armOff : armOff), 3, 1, h.wrapL);
         px(-4, -30, 8, 2, h.hair); px(-5, -28, 1, 4, h.hair); px(4, -28, 1, 4, h.hair);
         px(f > 0 ? -6 : 5, -26, 2, 2, h.hair); px(f > 0 ? -7 : 6, -24, 2, 4, h.hair);
+      }
+      if (h.look) {                                                   // teal cap, amber goggles up on it, headset with a mic, arm tattoo
+        px(f > 0 ? 6 : -9, -17 + (f > 0 ? armOff : -armOff), 2, 3, h.tat); px(f > 0 ? 8 : -7, -16 + (f > 0 ? armOff : -armOff), 1, 1, h.tat);
+        px(-4, -28, 8, 1, h.hair); px(f > 0 ? -4 : 3, -27, 1, 3, h.hair);   // a little hair under the cap
+        px(-5, -32, 10, 4, h.cap); px(-4, -33, 8, 1, h.cap); px(-5, -29, 10, 1, h.capD);
+        px(-5, -31, 10, 1, h.phone);                                  // goggle strap around the cap
+        px(-5, -35, 10, 3, h.gogF); px(-4, -34, 3, 2, h.gog); px(1, -34, 3, 2, h.gog);   // goggles pushed up on top
+        px(-3, -34, 1, 1, h.gogL); px(2, -34, 1, 1, h.gogL);
+        px(-6, -27, 2, 4, h.phone); px(4, -27, 2, 4, h.phone); px(-5, -29, 1, 2, h.phone); px(4, -29, 1, 2, h.phone);   // headset
+        const mx = f > 0 ? 4 : -5;
+        px(mx, -23, 1, 2, h.phone); px(f > 0 ? 2 : -3, -21, 3, 1, h.phone); px(f > 0 ? 1 : -2, -21, 1, 1, '#555');  // mic boom
       }
       if (h.ridge) {                                                  // copper hair pulled back, ponytail, freckles
         px(-4, -30, 8, 2, h.hair); px(-3, -31, 6, 1, h.hair); px(-4, -28, 1, 2, h.hair); px(3, -28, 1, 2, h.hair);

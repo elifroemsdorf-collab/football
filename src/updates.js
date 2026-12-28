@@ -4,6 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'lookout',
+    title: 'NEW SKIN OF THE DAY: LOOKOUT',
+    items: [
+      'LOOKOUT IS THE DAILY SKIN NOW: A TEAL CAP WITH AMBER GOGGLES PUSHED UP ON IT, A HEADSET WITH A MIC, A PATTERNED TEAL BANDANA, A DARK VEST WITH BROWN STRAPS AND AN ARM TATTOO. REPLACES RIDGE RUNNER.',
+    ],
+  },
+  {
     id: 'new-year-2027',
     title: 'HAPPY NEW YEAR! THE NEW YEAR UPDATE',
     items: [
