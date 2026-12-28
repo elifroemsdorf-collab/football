@@ -159,8 +159,39 @@ export function drawNySkin(px, f, h, armOff, t = 0) {
       }
       return;
     }
+    case 'maestro': {
+      // SHOW MAESTRO (Fireworks Festival): a purple tailcoat with gold epaulettes and buttons, white gloves,
+      // slick dark hair, a curled mustache, and a conductor's baton with a twinkling tip
+      torso('#5b2a8a'); px(-1, -19, 2, 11, '#f4f0ff'); px(-2, -19, 1, 4, '#3d1a60'); px(1, -19, 1, 4, '#3d1a60');
+      px(-4, -16, 1, 1, GOLD); px(3, -16, 1, 1, GOLD); px(-4, -13, 1, 1, GOLD); px(3, -13, 1, 1, GOLD);
+      px(-1, -19, 2, 2, '#d81e5b');                                    // bow tie
+      sleeves('#5b2a8a'); px(-9, -19 - armOff, 3, 2, GOLD); px(6, -19 + armOff, 3, 2, GOLD); hands(WHITE);
+      px(f > 0 ? -7 : 5, -9, 2, 5, '#5b2a8a');                         // coat tail
+      head(); eyes(); px(-5, -29, 10, 3, '#1c1420'); px(f > 0 ? -5 : 4, -27, 1, 3, '#1c1420'); px(-2, -29, 3, 1, '#4a3a55');
+      px(-3, -22, 2, 1, '#1c1420'); px(1, -22, 2, 1, '#1c1420'); px(-4, -23, 1, 1, '#1c1420'); px(3, -23, 1, 1, '#1c1420');
+      const p = front(-12);
+      for (let i = 0; i < 5; i++) px(p.x + f * i, p.y - 2 - i, 1, 1, '#f4f0ff');
+      if (Math.sin(t * 7) > -0.3) twinkle(px, p.x + f * 5, p.y - 8, Math.sin(t * 7) > 0.4 ? WHITE : GOLD);
+      return;
+    }
+    case 'nova': {
+      // NOVA (Fireworks Festival): a night-sky body with glowing constellation lines and a bright star for a head
+      torso('#0e1030'); sleeves('#0e1030'); hands('#fff3a0');
+      const lit = Math.sin(t * 3) > 0 ? '#9fd0ff' : '#5f8fe0';
+      for (const [x, y] of [[-4, -17], [-1, -15], [3, -16], [1, -12], [-3, -11]]) px(x, y, 1, 1, WHITE);
+      px(-3, -16, 2, 1, lit); px(0, -15, 3, 1, lit); px(2, -14, 1, 2, lit); px(-2, -12, 3, 1, lit);
+      const g1 = Math.sin(t * 5) > 0 ? WHITE : '#fff3a0';
+      px(-3, -28, 6, 7, '#ffd23f'); px(-2, -27, 4, 5, g1);                                   // star core
+      px(-1, -33, 2, 5, '#ffd23f'); px(-1, -21, 2, 2, '#ffd23f');                             // top + bottom points
+      px(-7, -26, 4, 2, '#ffd23f'); px(3, -26, 4, 2, '#ffd23f');                              // side points
+      px(-5, -30, 2, 2, '#ffb300'); px(3, -30, 2, 2, '#ffb300'); px(-5, -22, 2, 1, '#ffb300'); px(3, -22, 2, 1, '#ffb300');
+      eyes('#0e1030', -25);
+      for (let k = 0; k < 3; k++) { const a = t * 2 + k * 2.1; px(Math.round(Math.cos(a) * 9), -25 + Math.round(Math.sin(a) * 6), 1, 1, k % 2 ? WHITE : '#9fd0ff'); }
+      return;
+    }
     case 'spark': {
-      // SPARK SPIRIT (Fireworks Festival): a body made of light with a flickering white core, flame hair and
+      // SPARK SPIRIT (Fireworks Festival)
+      // a body made of light with a flickering white core, flame hair and
       // little sparks floating up around it
       const fl = Math.sin(t * 12) > 0;
       torso('#ffb300'); px(-4, -18, 8, 9, '#ffd54f'); px(-2, -16, 4, 5, fl ? WHITE : '#fff3a0');
@@ -243,6 +274,12 @@ export function drawNyBall(ctx, k, spin, t = 0, flying = false) {
       r(-4.5, -3, 1, 6, GOLD); r(3.5, -3, 1, 6, GOLD);
       break;
     }
+    case 'comet': {      // COMET BALL (Fireworks Festival): an icy blue-white ball with a bright core and a frosty tail
+      ctx.shadowColor = '#7fd6ff'; ctx.shadowBlur = 4; oval('#3a7bd5'); ctx.shadowBlur = 0;
+      oval('#bfe8ff', 4.5, 2.6); oval(Math.sin(t * 6) > 0 ? WHITE : '#e8f8ff', 2.2, 1.3);
+      r(-7.5, -0.5, 2, 1, '#7fd6ff'); r(-9.5, 0, 2, 1, '#3a7bd5');
+      break;
+    }
     default: oval('#8a5a2b'); laces();
   }
   ctx.restore();
@@ -279,6 +316,12 @@ export function drawNyCape(kind, { dot, fill, len, t, phase, C }) {
     const n = Math.floor(len * 0.4);
     for (let row = len - n; row < len - 1; row++) { const v = (row - (len - n)) / n; fill(row, v > 0.6 ? C.spot : C.trim); }
     for (let k = 0; k < 6; k++) { const ph = (t * 2 + k / 6) % 1, row = len - 2 - Math.floor(ph * n * 1.4); dot(row, ((k * 37) % 80) / 100 + 0.1, k % 2 ? C.spot : '#ffffff'); }
+  } else if (kind === 'starfall') {   // STARFALL (Fireworks Festival): shooting stars streak down across a night sky
+    for (let k = 0; k < 6; k++) { const row = 1 + ((k * 7) % (len - 2)); dot(row, ((k * 43) % 90) / 100 + 0.05, Math.sin(t * 3 + k * 1.7) > 0.2 ? C.spot : C.dark); }
+    for (let s = 0; s < 3; s++) {
+      const ph = (t * 0.8 + s / 3 + phase * 0.07) % 1, row = 1 + Math.floor(ph * (len + 4)), fr = 0.85 - ph * 0.7 - s * 0.04;
+      dot(row, fr, '#ffffff', 2); dot(row - 1, fr + 0.07, C.trim); dot(row - 2, fr + 0.14, C.trim); dot(row - 3, fr + 0.2, C.dark);
+    }
   } else if (kind === 'aurora') {     // AURORA (Fireworks Festival): green and purple light bands that shift
     for (let row = 1; row < len - 1; row++) { const w = Math.sin(row * 0.5 + t * 1.6 + phase); if (w > 0.3) dot(row, 0.25 + w * 0.15, C.trim, 3); else if (w < -0.4) dot(row, 0.6 - w * 0.1, C.spot, 3); }
   }

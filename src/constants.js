@@ -89,6 +89,8 @@ export const HERO = {
   fw_pyro: { name: 'PYRO PRO', hex: '#2a2a33', helmet: '#2a2a33', main: '#e85d1a', alt: '#2a2a33', trim: '#ffd23f', eye: '#ffd23f', pants: '#2a2a33', ny: 'pyro', fw: true },
   fw_lantern: { name: 'LANTERN KEEPER', hex: '#b81d24', helmet: '#b81d24', main: '#b81d24', alt: '#ffd23f', trim: '#ffd23f', eye: '#111111', pants: '#7a1217', ny: 'lantern', fw: true },
   fw_comet: { name: 'COMET', hex: '#16224a', helmet: '#16224a', main: '#16224a', alt: '#8fe3ff', trim: '#ffffff', eye: '#8fe3ff', pants: '#0d1530', ny: 'comet', fw: true },
+  fw_maestro: { name: 'SHOW MAESTRO', hex: '#5b2a8a', helmet: '#5b2a8a', main: '#5b2a8a', alt: '#ffd23f', trim: '#f4f0ff', eye: '#111111', pants: '#2a1440', ny: 'maestro', fw: true },
+  fw_nova: { name: 'NOVA', hex: '#0e1030', helmet: '#0e1030', main: '#0e1030', alt: '#ffd23f', trim: '#9fd0ff', eye: '#0e1030', pants: '#090a22', ny: 'nova', fw: true },
   fw_spark: { name: 'SPARKY', hex: '#ffb01f', helmet: '#ffb01f', main: '#ffb01f', alt: '#ff5a1f', trim: '#ffffff', eye: '#111111', pants: '#c47a0c', ny: 'spark', fw: true },
   // Style collection (shop, 40 gold each): full outfits with a pattern, helmet included
   sk_lava: { name: 'LAVA', hex: '#2a1812', helmet: '#2a1812', main: '#2a1812', alt: '#ff7a1a', trim: '#ffd23f', eye: '#ffb300', pants: '#1c0f0b', style: true },
@@ -364,6 +366,7 @@ export const NY_BALLS = {
   yr27: { name: '2027 BALL', trail: true },
   sparkler: { name: 'SPARKLER BALL', trail: true },     // Fireworks Festival (free when you join)
   lantern: { name: 'LANTERN BALL' },                   // Fireworks Festival star shop
+  comet: { name: 'COMET BALL', trail: true },          // Fireworks Festival star shop
 };
 export const NY_CRATES = {
   ny_skin: { name: 'NEW YEAR SKIN CRATE', price: 40, items: ['ny_confetti', 'ny_horn', 'ny_sparkler', 'ny_disco', 'ny_clock', 'ny_rocket'].map((id, i) => ({ id, rarity: tiers[i] })) },
@@ -383,9 +386,18 @@ export const NY_CAPE_ORDER = NY_CRATES.ny_cape.items.map((i) => i.id.slice(5));
 export const NY_BALL_ORDER = Object.keys(NY_BALLS);
 // FIREWORKS FESTIVAL star shop (replaces Block Mine; ff_buy() in schema.sql has the same prices)
 export const FW_SHOP = [
+  { id: 'fw_maestro', price: 200 }, { id: 'fw_nova', price: 170 },
   { id: 'fw_pyro', price: 150 }, { id: 'fw_lantern', price: 120 }, { id: 'fw_comet', price: 90 }, { id: 'fw_spark', price: 60 },
-  { id: 'cape_rocket', price: 70 }, { id: 'cape_aurora', price: 45 }, { id: 'ball_lantern', price: 40 },
+  { id: 'cape_starfall', price: 80 }, { id: 'cape_rocket', price: 70 }, { id: 'cape_aurora', price: 45 },
+  { id: 'ball_comet', price: 55 }, { id: 'ball_lantern', price: 40 }, { id: 'em_sparklers', price: 60 },
 ];
+// FIREWORKS FESTIVAL upgrades (fw_upgrade() in schema.sql has the same prices): 3 levels each
+export const FW_UPGRADES = {
+  shoes: { name: 'ROCKET SHOES', note: 'RUN FASTER', cost: [20, 45, 80] },
+  net: { name: 'WIDE TUBE', note: 'CATCH SPARKS FROM FARTHER AWAY', cost: [20, 45, 80] },
+  fuse: { name: 'QUICK FUSE', note: 'ONE FEWER SPARK PER FIREWORK', cost: [30, 60, 100] },
+  shield: { name: 'DUD SHIELD', note: 'BLOCKS ONE MORE DUD EVERY SHOW', cost: [25, 50, 90] },
+};
 export const XMAS_SKIN_ORDER = CRATES.skin.items.map((i) => i.id);
 export const XMAS_BALL_ORDER = Object.keys(XMAS_BALLS);
 
@@ -475,8 +487,9 @@ export const CAPES = {
   fireworks: { name: 'FIREWORKS CAPE', main: '#0d0d18', dark: '#06060c', trim: '#ffd23f', spot: '#ffffff', ny: 'fireworks' },
   rocket: { name: 'ROCKET TRAIL CAPE', main: '#2c2c36', dark: '#1c1c24', trim: '#ff6a1a', spot: '#ffd23f', ny: 'rocket' },
   aurora: { name: 'AURORA CAPE', main: '#0f1d2e', dark: '#08121e', trim: '#4fffa8', spot: '#b46bff', ny: 'aurora' },
+  starfall: { name: 'STARFALL CAPE', main: '#10143a', dark: '#1c2258', trim: '#7fd6ff', spot: '#fff3a0', ny: 'starfall' },
 };
-export const NY_CAPES = ['confetti', 'streamer', 'sequin', 'balloon', 'mirror', 'nightsky', 'fireworks', 'rocket', 'aurora'];
+export const NY_CAPES = ['confetti', 'streamer', 'sequin', 'balloon', 'mirror', 'nightsky', 'fireworks', 'rocket', 'aurora', 'starfall'];
 export const BM_CAPES = ['drake', 'ore', 'cave'];
 export const QUEST_CAPES = ['allstar', 'mvp', 'champ', 'hawk'];
 export const QUEST_SKINS = ['qs_allstar', 'qs_mvp', 'qs_endzone', 'qs_marathon'];
@@ -496,8 +509,9 @@ export const EMOTES = {
   robot: { name: 'ROBOT', badge: true },
   backflip: { name: 'BACKFLIP', badge: true },
   countdown: { name: 'COUNTDOWN', pass: true },   // New Year pass tier 5
+  sparklers: { name: 'SPARKLER SPIN', event: true },   // Fireworks Festival star shop
 };
-export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm', 'robot', 'backflip', 'countdown'];
+export const EMOTE_ORDER = ['spike', 'flex', '67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm', 'robot', 'backflip', 'countdown', 'sparklers'];
 export const EMOTE_SHOP = ['67', 'griddy', 'takel', 'reindeer', 'shuffle', 'worm'];
 export const MAX_EMOTES = 4;
 export const emotesOf = (p) => {

@@ -1415,6 +1415,27 @@ export class Renderer {
         if (Math.floor(e * 8) % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 16, sy - 30, 2, 2); ctx.fillRect(sx + 15, sy - 26, 2, 2); }
         title('HAPPY 2027!', sx, sy - 66, '#ffd23f');
       }
+    } else if (em === 'sparklers') {
+      // FIREWORKS FESTIVAL emote: spin a sparkler in each hand in big circles, leaving glowing trails
+      shadow();
+      const hop = Math.abs(Math.sin(e * 5)) * 2;
+      body(sx, sy - hop);
+      const cols = ['#ffffff', '#fff3a0', '#ffd23f', '#ff8a3d', '#ff4f9a'];
+      for (const S of [L, R]) {
+        const s = S === L ? -1 : 1, a = e * 9 * s + (s < 0 ? Math.PI : 0);
+        const hx = S.x + s * 5 + Math.cos(a) * 5, hy = S.y - 4 - hop + Math.sin(a) * 7;
+        limb(S.x, S.y - hop, hx, hy); hand(hx, hy);
+        const tx = hx + Math.cos(a) * 5, ty = hy + Math.sin(a) * 5;
+        ctx.fillStyle = '#8a8a90'; ctx.fillRect(Math.round((hx + tx) / 2), Math.round((hy + ty) / 2), 1, 1);
+        for (let k = 0; k < 9; k++) {                                   // the trail behind the tip
+          const b = a - k * 0.32 * s, px2 = S.x + s * 5 + Math.cos(b) * 10, py2 = S.y - 4 - hop + Math.sin(b) * 12;
+          ctx.globalAlpha = 1 - k / 10; ctx.fillStyle = cols[Math.min(4, k >> 1)];
+          ctx.fillRect(Math.round(px2), Math.round(py2), k < 2 ? 2 : 1, k < 2 ? 2 : 1);
+        }
+        ctx.globalAlpha = 1;
+        if (Math.floor(e * 20) % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(tx) + s * 2, Math.round(ty) - 2, 1, 1); ctx.fillRect(Math.round(tx) - s, Math.round(ty) + 2, 1, 1); }
+      }
+      title('SPARKLE!', sx, sy - 52, '#ffd23f');
     } else if (em === 'robot') {
       // stiff, snappy robot moves
       shadow();

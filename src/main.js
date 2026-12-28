@@ -446,7 +446,7 @@ async function menuScreen() {
             ${configured ? `<button class="btn alt challenge-btn" data-go="challenge">${pxIcon('swords')}CHALLENGE A FRIEND</button>` : ''}
           </div>
           <button class="btn training-btn" data-go="training" title="Pocket Presence minigames with leaderboards and badges">${pxIcon('ball')}TRAINING<span>POCKET PRESENCE · 3 MINIGAMES · LEADERBOARDS</span></button>
-          ${nyActive() ? `<button class="btn bm-event-btn fw-event-btn" data-go="fireworks" title="Catch sparks, launch fireworks, earn stars for event skins">🎆 FIREWORKS FESTIVAL<span>LAUNCH FIREWORKS · EARN STARS · UNTIL JAN 31</span>${localStorage.getItem('fw-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
+          ${nyActive() ? `<button class="btn bm-event-btn fw-event-btn" data-go="fireworks" title="Run, jump and dash to catch sparks, launch fireworks, earn stars for upgrades and event skins">🎆 FIREWORKS FESTIVAL<span>3 SHOWS · UPGRADES · GRAND FINALE · UNTIL JAN 31</span>${localStorage.getItem('fw-seen') ? '' : '<i class="new-dot"></i>'}</button>` : ''}
           <div class="menu-grid">
             <button class="btn small menu-tile t-shop" data-go="shop"><i class="coin"></i>SHOP</button>
             <button class="btn small menu-tile t-inv" data-go="inventory">${pxIcon('inv')}INVENTORY</button>
@@ -2130,8 +2130,9 @@ const GIVE_ITEMS = () => [
   ...NY_SKIN_ORDER.map((n) => [n, `${HERO[n].name} SKIN (NEW YEAR CRATE)`]),
   ...['confetti', 'streamer', 'glitter', 'disco', 'clockball', 'yr27'].map((k) => ['ball_' + k, `${NY_BALLS[k].name} (NEW YEAR CRATE)`]),
   ...NY_CAPE_ORDER.map((k) => ['cape_' + k, `${CAPES[k].name} (NEW YEAR CRATE)`]),
-  ...['fw_pyro', 'fw_lantern', 'fw_comet', 'fw_spark'].map((n) => [n, `${HERO[n].name} SKIN (FIREWORKS)`]),
-  ...['ball_sparkler', 'ball_lantern', 'cape_rocket', 'cape_aurora'].map((k) => [k, `${k.startsWith('ball_') ? NY_BALLS[k.slice(5)].name : CAPES[k.slice(5)].name} (FIREWORKS)`]),
+  ...['fw_maestro', 'fw_nova', 'fw_pyro', 'fw_lantern', 'fw_comet', 'fw_spark'].map((n) => [n, `${HERO[n].name} SKIN (FIREWORKS)`]),
+  ...['ball_sparkler', 'ball_lantern', 'ball_comet', 'cape_rocket', 'cape_aurora', 'cape_starfall'].map((k) => [k, `${k.startsWith('ball_') ? NY_BALLS[k.slice(5)].name : CAPES[k.slice(5)].name} (FIREWORKS)`]),
+  ['em_sparklers', 'SPARKLER SPIN EMOTE (FIREWORKS)'],
 ];
 
 // ------------------------------------------------------------------ suggestions

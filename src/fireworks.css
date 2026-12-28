@@ -14,8 +14,15 @@
 .fw-fuse { width: min(40vw, 220px); height: 10px; background: #2a2833; border: 2px solid #000; }
 .fw-fuse i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a3d, #ffd23f, #fff3a0); transition: width .1s; }
 .fw-earn { color: #ffd23f; min-width: 44px; }
+.fw-fuse.finale { border-color: #ffd23f; }
+.fw-fuse.finale i { background: linear-gradient(90deg, #ff4f9a, #ffd23f, #7be36a, #4fc3ff, #b388ff); }
+.fw-shield { color: #7fd6ff; min-width: 0; }
 .fw-touch { position: absolute; bottom: 58px; left: 0; right: 0; display: none; justify-content: space-between; padding: 0 12px; pointer-events: none; }
-.fw-touch button { pointer-events: auto; width: 64px; height: 64px; font-size: 22px; background: rgba(255,255,255,0.12); color: #fff; border: 2px solid rgba(255,255,255,0.4); border-radius: 10px; touch-action: none; }
+.fw-touch > div { display: flex; gap: 8px; }
+.fw-touch button { pointer-events: auto; width: 64px; height: 64px; font-size: 22px; background: rgba(255,255,255,0.12); color: #fff; border: 2px solid rgba(255,255,255,0.4); border-radius: 10px; touch-action: none; font-family: inherit; }
+.fw-touch .fw-tjump, .fw-touch .fw-tdash { font-size: 9px; border-radius: 50%; }
+.fw-touch .fw-tjump { border-color: #ffd23f; color: #ffd23f; }
+.fw-touch .fw-tdash { border-color: #7fd6ff; color: #7fd6ff; }
 @media (pointer: coarse) { .fw-touch:not(.hidden) { display: flex; } }
 .fw-msg { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 11px; text-shadow: 2px 2px 0 #000; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; }
 .fw-msg.on { opacity: 1; }
@@ -32,10 +39,31 @@
 .fw-play small { font-size: 7px; opacity: .85; }
 .fw-statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .fw-statrow div { background: #1d1d40; border: 2px solid #34346a; padding: 8px 4px; display: flex; flex-direction: column; gap: 5px; }
+.fw-statrow.four { grid-template-columns: repeat(4, 1fr); }
 .fw-statrow b { color: #ffd23f; font-size: 13px; }
+.fw-p.dim { color: #aab; }
+.fw-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fw-stage { background: #1d1d40; border: 2px solid #34346a; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; font-family: inherit; font-size: 9px; cursor: pointer; }
+.fw-stage:hover:not(.locked), .fw-stage:focus-visible { border-color: #ffd23f; transform: translateY(-2px); }
+.fw-stage.on { border-color: #ff4f9a; }
+.fw-stage.locked { cursor: not-allowed; }
+.fw-stage.locked .fw-thumb { filter: grayscale(1) brightness(0.45); }
+.fw-stage small { font-size: 6px; color: #aab; line-height: 1.6; }
+.fw-mult { font-size: 7px; color: #ffd23f; }
+.fw-thumb { width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; border: 1px solid #000; }
+.fw-ups { display: flex; flex-direction: column; gap: 6px; }
+.fw-up { display: flex; align-items: center; gap: 10px; background: #1d1d40; border: 2px solid #34346a; padding: 8px; text-align: left; }
+.fw-up.max { border-color: #7be36a; }
+.fw-upicon { font-size: 20px; width: 28px; text-align: center; }
+.fw-upinfo { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 9px; }
+.fw-upinfo small { font-size: 6px; color: #aab; line-height: 1.5; }
+.fw-pips { display: flex; gap: 4px; }
+.fw-pips i { width: 16px; height: 6px; background: #0c0c22; border: 1px solid #000; }
+.fw-pips i.on { background: #ffd23f; }
+@media (max-width: 520px) { .fw-stages { grid-template-columns: 1fr; } .fw-statrow.four { grid-template-columns: repeat(2, 1fr); } }
 .fw-statrow span { font-size: 7px; color: #aab; }
 .fw-list { text-align: left; font-size: 8px; line-height: 1.8; margin: 0; padding-left: 18px; }
-.fw-list .c1 { color: #4fc3ff; } .fw-list .c2 { color: #ffd23f; } .fw-list .c3 { color: #9aa0a6; }
+.fw-list .c1 { color: #4fc3ff; } .fw-list .c2 { color: #ffd23f; } .fw-list .c3 { color: #9aa0a6; } .fw-list .c4 { color: #ff7a5c; }
 .fw-board-list { list-style: none; padding: 0; margin: 0; font-size: 9px; }
 .fw-board-list li { display: flex; justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid #2a2a50; }
 .fw-board-list b { color: #ffd23f; }

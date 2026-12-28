@@ -1058,7 +1058,7 @@ $$;
 -- NEW YEAR items (Dec 27 2026 - Feb 1 2027): the pass skin + New Year crate skins + FIREWORKS FESTIVAL skins,
 -- their balls and capes. Items you get stay forever.
 create or replace function public._ny_skins() returns text[] language sql immutable as $$
-  select array['ny_midnight','ny_confetti','ny_horn','ny_sparkler','ny_disco','ny_clock','ny_rocket','fw_pyro','fw_lantern','fw_comet','fw_spark']
+  select array['ny_midnight','ny_confetti','ny_horn','ny_sparkler','ny_disco','ny_clock','ny_rocket','fw_pyro','fw_lantern','fw_comet','fw_spark','fw_maestro','fw_nova']
 $$;
 create or replace function public._ny_crate_skins() returns text[] language sql immutable as $$
   select array['ny_confetti','ny_horn','ny_sparkler','ny_disco','ny_clock','ny_rocket']
@@ -1070,10 +1070,10 @@ create or replace function public._ny_crate_capes() returns text[] language sql 
   select array['cape_streamer','cape_sequin','cape_balloon','cape_mirror','cape_nightsky','cape_fireworks']
 $$;
 create or replace function public._ny_balls() returns text[] language sql immutable as $$
-  select array['ball_firework','ball_sparkler','ball_lantern'] || _ny_crate_balls()
+  select array['ball_firework','ball_sparkler','ball_lantern','ball_comet'] || _ny_crate_balls()
 $$;
 create or replace function public._ny_capes() returns text[] language sql immutable as $$
-  select array['cape_confetti','cape_rocket','cape_aurora'] || _ny_crate_capes()
+  select array['cape_confetti','cape_rocket','cape_aurora','cape_starfall'] || _ny_crate_capes()
 $$;
 -- Today's 3 daily skins: day k (days since Jan 1 2026, game clock) shows pool[(3k + i) % 5]
 -- The skins the DAILY SKINS shop picks from (must match DAILY_POOL in src/constants.js).
@@ -1227,14 +1227,14 @@ alter table public.profiles add column if not exists ball_skin text;            
 alter table public.profiles add column if not exists cape_on boolean not null default false;
 alter table public.profiles add column if not exists cape_skin text;                       -- which cape (null = Christmas cape)
 alter table public.profiles drop constraint if exists cape_skin_valid;
-alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave','shark','rex','gorilla','eagle','bull','wolf','dragon','phoenix','griffin','kraken','minotaur','yeti','confetti','streamer','sequin','balloon','mirror','nightsky','fireworks','rocket','aurora'));
+alter table public.profiles add constraint cape_skin_valid check (cape_skin is null or cape_skin in ('xmas','lava','ice','galaxy','camo','chrome','zebra','hof','taco','donut','pizza','burger','hotdog','icecream','allstar','mvp','champ','hawk','drake','ore','cave','shark','rex','gorilla','eagle','bull','wolf','dragon','phoenix','griffin','kraken','minotaur','yeti','confetti','streamer','sequin','balloon','mirror','nightsky','fireworks','rocket','aurora','starfall'));
 -- Up to 4 celebration emotes picked for the touchdown wheel
 alter table public.profiles add column if not exists emotes text[] not null default '{spike,flex}';
 alter table public.profiles drop constraint if exists emotes_valid;
 alter table public.profiles add constraint emotes_valid check (cardinality(emotes) <= 4
-  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','shuffle','worm','robot','backflip','countdown']::text[]);
+  and emotes <@ array['spike','flex','67','griddy','takel','reindeer','shuffle','worm','robot','backflip','countdown','sparklers']::text[]);
 alter table public.profiles drop constraint if exists ball_skin_valid;
-alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf','mystic','panther','hex','blaze','justice','surfer','tree','dragon','phoenix','griffin','kraken','minotaur','yeti','firework','confetti','streamer','glitter','disco','clockball','yr27','sparkler','lantern'));
+alter table public.profiles add constraint ball_skin_valid check (ball_skin is null or ball_skin in ('neon','sword','web','iron','claw','thunder','merc','xmas','snow','ginger','present','ornament','star','lights','lava','ice','galaxy','camo','chrome','zebra','taco','donut','pizza','burger','hotdog','icecream','pickaxe','gem','dyn','magma','boat','brute','shield','shark','rex','gorilla','eagle','bull','wolf','mystic','panther','hex','blaze','justice','surfer','tree','dragon','phoenix','griffin','kraken','minotaur','yeti','firework','confetti','streamer','glitter','disco','clockball','yr27','sparkler','lantern','comet'));
 alter table public.profiles drop constraint if exists neon_ball_valid;
 alter table public.profiles add constraint neon_ball_valid check (neon_ball is null or neon_ball = any (public._neon_skins()));
 alter table public.profiles drop constraint if exists sword_level_valid;
@@ -2027,7 +2027,7 @@ create or replace function public._all_items() returns text[] language sql immut
       || _food_skins() || _food_balls() || _food_capes() || _trooper_skins()
       || _bm_skins() || _bm_balls() || _bm_capes() || array['armor_wood']
       || _robo_skins() || _robo_balls() || _robo_capes() || _myth_skins() || _myth_balls() || _myth_capes()
-      || _ny_skins() || _ny_balls() || _ny_capes() || array['em_countdown']
+      || _ny_skins() || _ny_balls() || _ny_capes() || array['em_countdown','em_sparklers']
 $$;
 create or replace function public.admin_give_item(uid uuid, item_id text) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -3146,7 +3146,7 @@ end $$;
 -- FIREWORKS FESTIVAL (New Year event, until Jan 31 at midnight on the game clock; replaces Block Mine).
 -- Join for free (you get the SPARKLER BALL). A show lasts 60 seconds: catch falling sparks on the rooftop
 -- to light the fuse, every full fuse launches a firework worth STARS. Spend stars in the STAR SHOP.
--- The database checks a show really lasted (fw_start -> fw_finish), caps a show at 80 stars and a day at 300.
+-- The database checks a show really lasted (fw_start -> fw_finish), caps a show at 100 stars and a day at 400.
 -- ============================================================
 create table if not exists public.fw_players (
   user_id     uuid primary key references public.profiles(id) on delete cascade,
@@ -3159,6 +3159,10 @@ create table if not exists public.fw_players (
   show_start  timestamptz,
   created_at  timestamptz not null default now()
 );
+alter table public.fw_players add column if not exists up_shoes int not null default 0;    -- upgrades, levels 0-3
+alter table public.fw_players add column if not exists up_net int not null default 0;
+alter table public.fw_players add column if not exists up_fuse int not null default 0;
+alter table public.fw_players add column if not exists up_shield int not null default 0;
 alter table public.fw_players enable row level security;
 drop policy if exists "players read their festival" on public.fw_players;
 create policy "players read their festival" on public.fw_players for select to authenticated using (user_id = auth.uid());
@@ -3167,8 +3171,14 @@ grant select on public.fw_players to authenticated;
 
 -- STAR SHOP prices (src/constants.js FW_SHOP has the same numbers)
 create or replace function public._fw_price(item text) returns int language sql immutable as $$
-  select p from (values ('fw_pyro', 150), ('fw_lantern', 120), ('fw_comet', 90), ('fw_spark', 60),
-    ('cape_rocket', 70), ('cape_aurora', 45), ('ball_lantern', 40)) v(i, p) where i = item
+  select p from (values ('fw_maestro', 200), ('fw_nova', 170), ('fw_pyro', 150), ('fw_lantern', 120), ('fw_comet', 90), ('fw_spark', 60),
+    ('cape_starfall', 80), ('cape_rocket', 70), ('cape_aurora', 45), ('ball_comet', 55), ('ball_lantern', 40),
+    ('em_sparklers', 60)) v(i, p) where i = item
+$$;
+-- UPGRADES (src/constants.js FW_UPGRADES has the same numbers): the price of the NEXT level (1-3), null = not an upgrade / maxed
+create or replace function public._fw_up_price(kind text, lvl int) returns int language sql immutable as $$
+  select (case kind when 'shoes' then array[20, 45, 80] when 'net' then array[20, 45, 80]
+                    when 'fuse' then array[30, 60, 100] when 'shield' then array[25, 50, 90] end)[lvl]
 $$;
 
 -- Your festival state (null = you haven't joined yet)
@@ -3176,7 +3186,8 @@ create or replace function public.fw_state() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('stars', f.stars, 'stars_total', f.stars_total, 'best', f.best, 'shows', f.shows,
            'stars_today', case when f.stars_day = (now() at time zone _game_tz())::date then f.stars_today else 0 end,
-           'cap', 300, 'open', now() < _ny_end())
+           'cap', 400, 'show_cap', 100, 'open', now() < _ny_end(),
+           'ups', json_build_object('shoes', f.up_shoes, 'net', f.up_net, 'fuse', f.up_fuse, 'shield', f.up_shield))
     from fw_players f where f.user_id = auth.uid()
 $$;
 
@@ -3191,15 +3202,40 @@ begin
   return fw_state();
 end $$;
 
--- Start a show (the clock the finish is checked against)
-create or replace function public.fw_start() returns json
+-- Start a show (the clock the finish is checked against). stage: 0 city rooftop, 1 harbor pier (after 3 shows),
+-- 2 snowy peak (after 8 shows); src/fireworks.js FW_STAGES has the same numbers.
+drop function if exists public.fw_start();
+create or replace function public.fw_start(stage int default 0) returns json
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid();
+declare me uuid := auth.uid(); n int;
 begin
   if me is null then raise exception 'not signed in'; end if;
   if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  select shows into n from fw_players where user_id = me for update;
+  if n is null then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  if coalesce(stage, 0) not in (0, 1, 2) or n < (array[0, 3, 8])[coalesce(stage, 0) + 1] then raise exception 'THAT SHOW IS STILL LOCKED'; end if;
   update fw_players set show_start = now() where user_id = me;
-  if not found then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  return fw_state();
+end $$;
+
+-- Buy the next level of an upgrade with stars
+create or replace function public.fw_upgrade(kind text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); f fw_players; lvl int; price int;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if now() >= _ny_end() then raise exception 'THE FIREWORKS FESTIVAL IS OVER'; end if;
+  select * into f from fw_players where user_id = me for update;
+  if f.user_id is null then raise exception 'JOIN THE FESTIVAL FIRST'; end if;
+  lvl := case kind when 'shoes' then f.up_shoes when 'net' then f.up_net when 'fuse' then f.up_fuse when 'shield' then f.up_shield end;
+  if lvl is null then raise exception 'NOT AN UPGRADE'; end if;
+  if lvl >= 3 then raise exception 'THAT UPGRADE IS MAXED'; end if;
+  price := _fw_up_price(kind, lvl + 1);
+  if f.stars < price then raise exception 'NOT ENOUGH STARS: YOU NEED % MORE', price - f.stars; end if;
+  update fw_players set stars = stars - price,
+         up_shoes = up_shoes + (kind = 'shoes')::int, up_net = up_net + (kind = 'net')::int,
+         up_fuse = up_fuse + (kind = 'fuse')::int, up_shield = up_shield + (kind = 'shield')::int
+   where user_id = me;
   return fw_state();
 end $$;
 
@@ -3215,9 +3251,9 @@ begin
   if f.show_start is null or now() - f.show_start > interval '10 minutes' then raise exception 'START A SHOW FIRST'; end if;
   if now() - f.show_start < interval '55 seconds' then raise exception 'THAT SHOW WAS TOO SHORT'; end if;
   n := case when f.stars_day = today then f.stars_today else 0 end;
-  got := least(greatest(coalesce(earned, 0), 0), 80, 300 - n);
+  got := greatest(least(greatest(coalesce(earned, 0), 0), 100, 400 - n), 0);
   update fw_players set stars = stars + got, stars_total = stars_total + got, stars_day = today, stars_today = n + got,
-         best = greatest(best, least(greatest(coalesce(earned, 0), 0), 80)), shows = shows + 1, show_start = null
+         best = greatest(best, least(greatest(coalesce(earned, 0), 0), 100)), shows = shows + 1, show_start = null
    where user_id = me;
   return (fw_state()::jsonb || jsonb_build_object('got', got))::json;
 end $$;
@@ -3247,13 +3283,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.fw_state() from public, anon;
 revoke execute on function public.fw_join() from public, anon;
-revoke execute on function public.fw_start() from public, anon;
+revoke execute on function public.fw_start(int) from public, anon;
+revoke execute on function public.fw_upgrade(text) from public, anon;
 revoke execute on function public.fw_finish(int) from public, anon;
 revoke execute on function public.fw_buy(text) from public, anon;
 revoke execute on function public.fw_board() from public, anon;
 grant execute on function public.fw_state() to authenticated;
 grant execute on function public.fw_join() to authenticated;
-grant execute on function public.fw_start() to authenticated;
+grant execute on function public.fw_start(int) to authenticated;
+grant execute on function public.fw_upgrade(text) to authenticated;
 grant execute on function public.fw_finish(int) to authenticated;
 grant execute on function public.fw_buy(text) to authenticated;
 grant execute on function public.fw_board() to authenticated;
