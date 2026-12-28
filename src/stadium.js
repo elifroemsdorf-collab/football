@@ -1,6 +1,6 @@
-// Main-menu background: low-angle end-zone view looking down the field —
-// camera at turf level, lights blazing overhead, packed stands on both sides,
-// goal post at the far end. Drawn as low-res pixel art, scaled up.
+// Main-menu background: the view from the near sideline of a night game —
+// your team on the bench in front, the field stretching away, and packed stands
+// across the field under the lights. Drawn as low-res pixel art, scaled up.
 import { JERSEY_COLORS, HELMET_COLORS, glowFor, metalFor, heroFor, gameClock, nyActive } from './constants.js';
 import { drawCapeBack, drawGrinchBack } from './xmas-art.js';
 
@@ -145,699 +145,709 @@ function drawGift(ctx, x, y, [box, ribbon]) {
 }
 
 export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cape = null, crown = false, name = '', rank = '', tier = '' } = {}) {
+  const grinch = teamColor === 'grinch';
   const cv = document.createElement('canvas');
   cv.className = 'stadium-bg';
   cv.setAttribute('aria-hidden', 'true');
   host.prepend(cv);
   const ctx = cv.getContext('2d');
   const team = JERSEY_COLORS[teamColor] || JERSEY_COLORS.blue;
-
-  let W = 320, VP_X = 160, frame = 0, timer = null;
-  const ny = nyActive();
-  const snowy = holidaySeason() && !ny;
+  const hero = heroFor(team); // hero costume (shop)
+  const helmet = hero ? hero.helmet : HELMET_COLORS[helmetColor] || team;
+  const metal = metalFor(team); // #2 silver / #3 bronze leaderboard skin
+  let W = 320, crowd = [], flashes = [], timer = null, flakes = [], frame = 0;
+  const confetti = nyActive();                 // New Year (Dec 27 - Jan 31): confetti falls instead of snow, more fireworks, no Santa
+  const snowy = holidaySeason() && !confetti;
   const CONF = ['#ff4f9a', '#4fc3ff', '#ffd23f', '#7be36a', '#b388ff', '#ffffff'];
-
-  // Perspective: camera at near end zone, VP at top-center, K=3 foreshortening
-  // FY(d): depth d [0=near/bottom, 1=far/top] → screen y. FY(0)=180, FY(1)≈62
-  const VP_Y = 22;
-  const K = 3;
-  const FY  = (d) => VP_Y + (H - VP_Y) / (1 + d * K);
-  const FT  = (y) => Math.max(0, (y - VP_Y) / (H - VP_Y));
-  const FHW = (y) => VP_X * FT(y);               // half-width of field at screen y
-  const FLX = (y) => VP_X - FHW(y);              // left sideline x
-  const FRX = (y) => VP_X + FHW(y);              // right sideline x
-
-  const G1 = '#1e5c22', G2 = '#24692a';
-  const STAND_BG = '#12141f';
-  const teamRgb = hexToRgb(team);
-  const teamLite = rgb(...mixRgb(team, 0.5));
-  const fanName = fontSafe(name) || 'FAN';
-  const rankStr = fontSafe(rank) || '1';
-  const tierStr = fontSafe(tier) || 'ROOKIE';
-
-  let crowd = [], flakes = [];
-  let santa = null, santaNext = 90 + Math.floor(Math.random() * 110), trail = [], moon = null;
-  let gifts = [], pops = [];
-  let show = null, showNext = 70;
+  // Santa flies across the sky every so often during the holidays (first one soon after you open the menu)
+  let santa = null, santaNext = 90 + Math.floor(Math.random() * 90), trail = [];
+  let moon = null, gifts = [], pops = []; // some flights pass a big moon; presents he drops; confetti where they land
+  // The big show: now and then fireworks over the roof and/or flame cannons along the sideline
+  let show = null, showNext = 70;                     // first show about 3 seconds after the menu opens
   let rockets = [], sparks = [], skyFlash = 0, flashRgb = [255, 255, 255];
-  let flames = [], smoke = [], flashes = [];
-  let waveActive = false, wavePhase = 0, waveNext = 220;
-  let spotT = 0;
+  let flames = [], smoke = [];
+  let waveX = null, waveNext = 120;                   // the crowd does the wave every so often
+  let fieldPlayers = [];                              // animated players warming up on the field
+  let spotT = 0;                                      // spotlights sweeping the sky
+  const teamRgb = mixRgb(team, 0), teamLite = rgb(...mixRgb(team, 0.45));
+  const fanName = fontSafe(name) || 'PLAYER';
+  const rankStr = fontSafe(rank) || '1', tierStr = fontSafe(tier) || 'ROOKIE';
 
-  // ---- Crowd ----
+  // Horizon layout (virtual pixels)
+  const SKY_END = 46, UPPER_TOP = 34, UPPER_END = 60, BAND_END = 65, LOWER_END = 92, WALL_END = 98;
+  const NEAR_LINE = 160;
+
   function buildCrowd() {
-    const r = rng(7421 + W);
-    const pal = [team, team, '#f5f5f5', '#c62828', '#fdd835', '#1565c0', '#1b1b1b', '#e65100', '#6a1b9a', '#2e7d32', '#795548'];
+    const r = rng(1234 + W);
+    const palette = [team, team, '#f5f5f5', '#e53935', '#fdd835', '#1e88e5', '#151515', '#fb8c00', '#8e24aa', '#2e7d32'];
     crowd = [];
-    // Side stands: outside the sidelines, y=60 to y=130
-    for (let sy = 60; sy < 130; sy += 2) {
-      const lx = Math.round(FLX(sy)), rx = Math.round(FRX(sy));
-      const step = sy < 90 ? 2 : 3;
-      for (let x = 2; x < lx - 1; x += step) {
-        if (r() < 0.11) continue;
-        crowd.push({ x, y: sy, c: pal[Math.floor(r() * pal.length)], up: false, side: -1 });
-      }
-      for (let x = rx + 2; x < W - 2; x += step) {
-        if (r() < 0.11) continue;
-        crowd.push({ x, y: sy, c: pal[Math.floor(r() * pal.length)], up: false, side: 1 });
-      }
-    }
-    // Far end stands: horseshoe crowd, y=26 to y=56
-    for (let sy = 26; sy < 56; sy += 2) {
-      const spread = Math.round(W * 0.44 * Math.pow((57 - sy) / 32, 0.45));
-      const step = sy < 42 ? 3 : 2;
-      for (let x = VP_X - spread; x < VP_X + spread; x += step) {
-        if (r() < 0.13) continue;
-        crowd.push({ x: Math.round(x), y: sy, c: pal[Math.floor(r() * pal.length)], up: false, side: 0 });
+    for (const [y0, y1, rows] of [[UPPER_TOP + 2, UPPER_END - 1, 0], [BAND_END + 1, LOWER_END - 1, 1]]) {
+      for (let y = y0; y < y1; y += 2) {
+        // Upper deck is drawn smaller/denser to feel farther away
+        const step = rows === 0 ? 2 : 3;
+        for (let x = (y % 4 === 0 ? 0 : 1); x < W; x += step) {
+          if (r() < 0.08) continue; // empty seat
+          crowd.push({ x, y, c: palette[Math.floor(r() * palette.length)], up: false, big: rows === 1 });
+        }
       }
     }
   }
 
-  // ---- Snow / confetti ----
+  function resize() {
+    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    W = Math.round(H * aspect);
+    cv.width = W; cv.height = H;
+    ctx.imageSmoothingEnabled = false;
+    buildCrowd();
+    buildFieldPlayers();
+    if (snowy || confetti) buildSnow();
+    draw();
+  }
+
+  // Falling snow: a few hundred flakes; bigger ones are closer and fall faster
   function buildSnow() {
     flakes = [];
-    const count = Math.round(W * (ny ? 0.28 : 0.52));
+    const count = Math.round(W * (confetti ? 0.3 : 0.55));
     for (let i = 0; i < count; i++) {
-      const big = Math.random() < 0.22;
+      const near = Math.random() < 0.25;
       flakes.push({
         x: Math.random() * W, y: Math.random() * H,
-        vy: big ? 0.8 + Math.random() * 0.5 : 0.3 + Math.random() * 0.3,
-        sway: Math.random() * Math.PI * 2, size: big ? 2 : 1,
-        a: big ? 0.9 : 0.5 + Math.random() * 0.35,
-        c: ny ? CONF[Math.floor(Math.random() * CONF.length)] : null,
+        vy: near ? 0.9 + Math.random() * 0.6 : 0.35 + Math.random() * 0.35,
+        sway: Math.random() * Math.PI * 2, size: near ? 2 : 1, a: near ? 0.95 : 0.55 + Math.random() * 0.3,
+        c: confetti ? CONF[Math.floor(Math.random() * CONF.length)] : null,
       });
     }
   }
-
   function moveSnow() {
-    const wind = Math.sin(frame / 85) * 0.22;
+    const wind = Math.sin(frame / 90) * 0.25;
     for (const f of flakes) {
-      f.sway += 0.055; f.y += f.vy; f.x += wind + Math.sin(f.sway) * 0.22;
-      if (f.y > H + 2) { f.y = -2; f.x = Math.random() * W; }
-      if (f.x < -3) f.x += W + 6; else if (f.x > W + 3) f.x -= W + 6;
+      f.sway += 0.06;
+      f.y += f.vy;
+      f.x += wind + Math.sin(f.sway) * 0.25;
+      if (f.y > H) { f.y = -2; f.x = Math.random() * W; }
+      if (f.x < -2) f.x += W + 4; else if (f.x > W + 2) f.x -= W + 4;
     }
   }
-
+  // Snow settled on the roof, the wall and the grass
+  function drawSnowCover(top) {
+    ctx.fillStyle = 'rgba(240,246,255,0.9)';
+    ctx.fillRect(0, UPPER_TOP - 3, W, 1);
+    ctx.fillRect(0, LOWER_END - 1, W, 1);
+    const r = rng(4242 + W);
+    for (let i = 0; i < W * 2.2; i++) {
+      const y = top + 1 + Math.floor(r() * (H - top - 1));
+      const x = Math.floor(r() * W);
+      ctx.fillStyle = `rgba(240,246,255,${0.35 + r() * 0.45})`;
+      ctx.fillRect(x, y, 1 + Math.floor(r() * 3), 1);
+    }
+    // Drifts along the near sideline
+    ctx.fillStyle = 'rgba(236,243,255,0.85)';
+    for (let x = 0; x < W; x += 9) ctx.fillRect(x, NEAR_LINE + 2, 5 + ((x * 7) % 5), 1 + ((x * 3) % 2));
+  }
   function drawFlakes() {
     for (const f of flakes) {
-      ctx.globalAlpha = f.a;
-      if (f.c) {
-        ctx.fillStyle = f.c;
-        const h = Math.sin(f.sway * 2) > 0;
-        ctx.fillRect(Math.round(f.x), Math.round(f.y), h ? f.size + 1 : 1, h ? 1 : f.size + 1);
-      } else {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
+      if (f.c) {   // confetti: little colored pieces that flip as they fall
+        ctx.globalAlpha = f.a; ctx.fillStyle = f.c;
+        const flip = Math.sin(f.sway * 2) > 0;
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), flip ? f.size + 1 : 1, flip ? 1 : f.size + 1);
+        ctx.globalAlpha = 1;
+        continue;
       }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // ---- Draw routines ----
-
-  function drawSky() {
-    const grd = ctx.createLinearGradient(0, 0, 0, VP_Y + 22);
-    grd.addColorStop(0, '#010210');
-    grd.addColorStop(1, ny ? '#080230' : '#05122a');
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, W, VP_Y + 22);
-    // Horizon glow where sky meets far stands
-    const hor = ctx.createLinearGradient(0, VP_Y - 2, 0, VP_Y + 16);
-    hor.addColorStop(0, 'rgba(8,12,28,0)');
-    hor.addColorStop(1, 'rgba(8,12,28,0.9)');
-    ctx.fillStyle = hor; ctx.fillRect(0, VP_Y - 2, W, 18);
-
-    // Stars
-    const sr = rng(5555);
-    for (let i = 0; i < Math.round(W / 4.2); i++) {
-      const sx = Math.floor(sr() * W);
-      const sy = Math.floor(sr() * (VP_Y + 1));
-      const twink = i % 5 === 0 ? (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(frame * 0.1 + i * 2.1))) : 1;
-      ctx.globalAlpha = (0.3 + sr() * 0.7) * twink;
-      ctx.fillStyle = i % 11 === 0 ? '#fff4d4' : '#b8caff';
-      ctx.fillRect(sx, sy, 1, 1);
-    }
-    ctx.globalAlpha = 1;
-
-    if (moon && moon.a > 0) drawMoon();
-
-    if (skyFlash > 0.02) {
-      ctx.fillStyle = rgba(flashRgb, Math.min(0.28, skyFlash * 0.28));
-      ctx.fillRect(0, 0, W, VP_Y + 4);
+      ctx.fillStyle = `rgba(255,255,255,${f.a})`;
+      ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
   }
 
-  function drawMoon() {
-    const { x, y, r, a } = moon;
-    ctx.save(); ctx.globalAlpha = a;
-    const halo = ctx.createRadialGradient(x, y, r, x, y, r * 2.6);
-    halo.addColorStop(0, 'rgba(255,242,196,0.38)');
-    halo.addColorStop(1, 'rgba(255,242,196,0)');
-    ctx.fillStyle = halo; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
-    ctx.fillStyle = '#fff5d8';
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(210,190,145,0.5)';
-    for (const [cx2, cy2, cr] of [[-5, -4, 2.5], [4, 2, 3.5], [-2, 6, 2], [5, -6, 1.5], [-7, 3, 1.5]]) {
-      ctx.beginPath(); ctx.arc(x + cx2, y + cy2, cr, 0, Math.PI * 2); ctx.fill();
+  function buildFieldPlayers() {
+    fieldPlayers = [
+      { base: W * 0.50, y: 124, phase: 0.0, speed: 0.009, amp: W * 0.08 },   // QB, slow drift around center
+      { base: W * 0.42, y: 115, phase: 1.8, speed: 0.016, amp: W * 0.24 },   // WR, wide route
+      { base: W * 0.57, y: 119, phase: 3.3, speed: 0.013, amp: W * 0.20 },   // CB, mirroring
+    ];
+    for (const p of fieldPlayers) p.x = p.base + Math.sin(p.phase) * p.amp;
+  }
+
+  function moveFieldPlayers() {
+    for (const p of fieldPlayers) {
+      p.phase += p.speed;
+      p.x = p.base + Math.sin(p.phase) * p.amp;
+    }
+  }
+
+  // Warm light cast by the floodlight towers down onto the field
+  function drawFieldGlow() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const fx of [0.12, 0.88]) {
+      const sx = Math.round(W * fx);
+      const grd = ctx.createRadialGradient(sx, UPPER_TOP + 2, 4, sx, UPPER_TOP + 2, W * 0.72);
+      grd.addColorStop(0, 'rgba(255,248,195,0.14)');
+      grd.addColorStop(0.35, 'rgba(255,248,195,0.07)');
+      grd.addColorStop(1, 'rgba(255,248,195,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, WALL_END, W, H - WALL_END);
     }
     ctx.restore();
   }
 
-  function drawTowers() {
-    // Two light banks at upper corners: each has a pole, arm, and floodlight bank
-    for (const [fx, side] of [[0.07, 1], [0.93, -1]]) {
-      const tx = Math.round(W * fx), ty = 10;
-      // Pole
-      ctx.fillStyle = '#2a2d3e';
-      ctx.fillRect(tx - 1, ty, 2, 18);
-      // Arm toward field
-      const ax = side > 0 ? tx : tx - 10;
-      ctx.fillRect(ax, ty + 2, 10, 2);
-      // Light bank casing
-      const lx = side > 0 ? tx + 2 : tx - 12;
-      ctx.fillStyle = '#1f2130';
-      ctx.fillRect(lx, ty, 10, 6);
-      // Individual bulbs
-      ctx.fillStyle = '#fffde0';
-      for (let li = 0; li < 3; li++) for (let lj = 0; lj < 2; lj++) ctx.fillRect(lx + 1 + li * 3, ty + 1 + lj * 2, 2, 1);
-      // Glow halo
-      const glx = lx + 5, gly = ty + 3;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const gw = ctx.createRadialGradient(glx, gly, 1, glx, gly, 32);
-      gw.addColorStop(0, 'rgba(255,248,200,0.5)');
-      gw.addColorStop(1, 'rgba(255,248,200,0)');
-      ctx.fillStyle = gw; ctx.fillRect(glx - 34, gly - 34, 68, 68);
-      // Beam toward field
-      const bg = ctx.createLinearGradient(glx, gly, VP_X, H);
-      bg.addColorStop(0, 'rgba(255,248,195,0.08)');
-      bg.addColorStop(1, 'rgba(255,248,195,0)');
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.moveTo(glx - 1, gly); ctx.lineTo(glx + 1, gly);
-      ctx.lineTo(VP_X + side * 25, H); ctx.lineTo(VP_X - side * 25, H);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
+  // Three small players warming up on the field
+  function drawFieldPlayers() {
+    ctx.save();
+    const fg = glowFor(team) || glowFor(helmet);
+    if (fg) { ctx.shadowColor = fg; ctx.shadowBlur = 2; }
+    for (const p of fieldPlayers) {
+      const px2 = Math.round(p.x), py2 = Math.round(p.y);
+      const ht = 7, wd = 4, hh = 3;
+      const moving = Math.abs(Math.cos(p.phase)) > 0.08;
+      const step = Math.floor(frame / 5) % 2;
+      ctx.fillStyle = shade(team, 0.88);
+      ctx.fillRect(px2 - 2, py2 - ht, wd, ht);
+      ctx.fillStyle = shade(helmet, 0.88);
+      ctx.fillRect(px2 - 2, py2 - ht - hh, wd, hh);
+      ctx.fillStyle = '#d0d0d0';
+      if (moving) {
+        ctx.fillRect(px2 - 2 + (step ? 0 : 2), py2, 2, 3);
+        ctx.fillRect(px2 - 2 + (step ? 2 : 0), py2 + 1, 2, 2);
+      } else {
+        ctx.fillRect(px2 - 2, py2, 2, 3);
+        ctx.fillRect(px2, py2, 2, 3);
+      }
     }
+    ctx.restore();
   }
 
-  function drawSearchlights() {
-    if (spotT < 1) return;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const len = 56, half = 0.07;
-    [[0.07, 0], [0.93, 2.3]].forEach(([fx, ph]) => {
-      const ox = Math.round(W * fx), oy = 13;
-      const ang = -Math.PI * 0.6 + Math.sin(spotT * 0.55 + ph) * 0.6;
-      const c = hexToRgb(team);
-      const a = show ? 0.35 : 0.18;
-      const g = ctx.createLinearGradient(ox, oy, ox + Math.cos(ang) * len, oy + Math.sin(ang) * len);
-      g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, 0));
+  function draw() {
+    // Sky
+    const sky = ctx.createLinearGradient(0, 0, 0, SKY_END);
+    sky.addColorStop(0, '#02040c');
+    sky.addColorStop(1, '#0e1838');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, SKY_END);
+    // Urban horizon glow at the treeline
+    const hz = ctx.createLinearGradient(0, SKY_END - 12, 0, SKY_END + 2);
+    hz.addColorStop(0, 'rgba(70,90,180,0)'); hz.addColorStop(0.5, 'rgba(80,100,200,0.09)'); hz.addColorStop(1, 'rgba(90,120,220,0.2)');
+    ctx.fillStyle = hz; ctx.fillRect(0, SKY_END - 12, W, 14);
+    // Stars — 2× denser, 1 in 4 twinkles
+    const sr = rng(77);
+    for (let i = 0; i < W / 6; i++) {
+      const sx = Math.floor(sr() * W), sy = Math.floor(sr() * 28);
+      const tw = i % 4 === 0 ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(frame * 0.09 + i * 2.3)) : 1;
+      ctx.globalAlpha = (0.4 + sr() * 0.6) * tw;
+      ctx.fillStyle = i % 9 === 0 ? '#fff4d4' : '#a8bfff';
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+    if (moon && moon.a > 0) drawMoon();
+    if (skyFlash > 0.01) { ctx.fillStyle = rgba(flashRgb, skyFlash * 0.22); ctx.fillRect(0, 0, W, SKY_END); }
+    drawSpotlights();
+    drawFireworks();
+
+    // Light towers with glowing banks of lights
+    for (const fx of [0.12, 0.88]) {
+      const x = Math.round(W * fx);
+      ctx.fillStyle = '#2a2f3d'; ctx.fillRect(x - 1, 8, 2, UPPER_TOP - 6);
+      const glow = ctx.createRadialGradient(x, 7, 1, x, 7, 34);
+      glow.addColorStop(0, 'rgba(255,250,220,0.55)'); glow.addColorStop(1, 'rgba(255,250,220,0)');
+      ctx.fillStyle = glow; ctx.fillRect(x - 36, 0, 72, 44);
+      ctx.fillStyle = '#3b4152'; ctx.fillRect(x - 9, 2, 18, 9);
+      ctx.fillStyle = '#fffbe0';
+      for (let lx = -8; lx < 8; lx += 3) for (let ly = 3; ly < 10; ly += 3) ctx.fillRect(x + lx, ly, 2, 2);
+    }
+
+    // Santa's sleigh and its glowing rainbow trail of stardust
+    for (const s of trail) {
+      const x = Math.round(s.x), y = Math.round(s.y), tw = s.a * (0.65 + 0.35 * Math.sin(frame * 0.7 + s.h));
+      ctx.fillStyle = `hsla(${s.h},100%,65%,${tw * 0.3})`; ctx.fillRect(x - 1, y - 1, 3, 3);
+      ctx.fillStyle = `hsla(${s.h},100%,85%,${tw})`; ctx.fillRect(x, y, 1, 1);
+      if (s.star && tw > 0.5) { ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x, y - 2, 1, 5); }
+    }
+    if (santa) {
+      const sy = santa.y + Math.sin(santa.t / 5) * 1.5, sf = Math.floor(santa.t / 3);
+      drawSanta(ctx, santa.x, sy, santa.dir, sf);
+      if (moon && moon.a > 0.05) { // in front of the moon he's a dark silhouette
+        ctx.save(); ctx.beginPath(); ctx.arc(moon.x, moon.y, moon.r, 0, Math.PI * 2); ctx.clip();
+        ctx.globalAlpha = moon.a; drawSanta(ctx, santa.x, sy, santa.dir, sf, true); ctx.restore();
+      }
+    }
+
+    // Stands: upper deck, team-colored facade band, lower deck
+    ctx.fillStyle = '#1a1d27'; ctx.fillRect(0, UPPER_TOP, W, UPPER_END - UPPER_TOP);
+    ctx.fillStyle = '#11131a'; ctx.fillRect(0, UPPER_TOP - 2, W, 2); // roof edge
+    // LED ribbon board between the decks, scrolling your name
+    ctx.fillStyle = '#05060b'; ctx.fillRect(0, UPPER_END, W, BAND_END - UPPER_END);
+    ledTicker(`SUPERBOWL RIVALS  *  LET'S GO ${fanName}!  *  `, UPPER_END, -0.8, show ? `hsl(${(frame * 14) % 360},100%,62%)` : confetti ? `hsl(${(frame * 4) % 360},100%,60%)` : teamLite);
+    ctx.fillStyle = '#20232e'; ctx.fillRect(0, BAND_END, W, LOWER_END - BAND_END);
+    // Aisles
+    ctx.fillStyle = '#2b2f3b';
+    for (let x = 18; x < W; x += 40) { ctx.fillRect(x, UPPER_TOP, 2, UPPER_END - UPPER_TOP); ctx.fillRect(x + 6, BAND_END, 3, LOWER_END - BAND_END); }
+    // Crowd
+    for (const p of crowd) {
+      const wave = waveX !== null && Math.abs(p.x - waveX) < 6;   // doing the wave: up with arms in the air
+      ctx.fillStyle = p.c;
+      const lift = wave ? 2 : p.up ? 1 : 0;
+      ctx.fillRect(p.x, p.y - lift, 1, p.big ? 2 : 1);
+      if (p.big) { ctx.fillStyle = '#e0b48a'; ctx.fillRect(p.x, p.y - 1 - lift, 1, 1); } // heads
+      if (wave) { ctx.fillStyle = '#f0c8a0'; ctx.fillRect(p.x, p.y - lift - (p.big ? 2 : 1), 1, 1); }
+    }
+    // Phone screens glowing — 3 % of crowd have phones out at any moment
+    { ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const pg = rng(9001 + Math.floor(frame / 7));
+      const pc = Math.floor(crowd.length * 0.03);
+      for (let k = 0; k < pc; k++) {
+        const fp = crowd[Math.floor(pg() * crowd.length)];
+        if (fp) { ctx.fillStyle = `rgba(190,215,255,${0.28 + pg() * 0.3})`; ctx.fillRect(fp.x, fp.y - 1, 2, 1); }
+      }
+      ctx.restore(); }
+    drawFlags();
+    // Camera flashes
+    for (const f of flashes) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x - 1, f.y - 1, 3, 3); }
+    // Presents from Santa falling into the crowd, and a pop of confetti where each one is caught
+    for (const g of gifts) drawGift(ctx, g.x - 2, g.y - 2, g.c);
+    for (const p of pops) {
+      ctx.globalAlpha = Math.max(0, 1 - p.t / 16);
+      for (let i = 0; i < 8; i++) {
+        const ang = i * Math.PI / 4 + p.spin, d = 1 + p.t * 0.5;
+        ctx.fillStyle = GIFTS[i % GIFTS.length][i % 2];
+        ctx.fillRect(Math.round(p.x + Math.cos(ang) * d), Math.round(p.y + Math.sin(ang) * d - p.t * 0.15), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Wall padding + sideline ad boards
+    ctx.fillStyle = '#0d2a4a'; ctx.fillRect(0, LOWER_END, W, WALL_END - LOWER_END);
+    ctx.fillStyle = '#05080f'; ctx.fillRect(0, LOWER_END + 1, W, 5);
+    const lowMsg = confetti ? 'HAPPY NEW YEAR 2027  *  TOUCHDOWN  *  MAKE SOME NOISE  *  FIREWORKS FESTIVAL  *  ' : 'TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  ';
+    ledTicker(lowMsg, LOWER_END + 1, 0.6, show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : confetti ? `hsl(${(frame * 5 + 160) % 360},100%,60%)` : '#ffd54f');
+    drawBoards();
+
+    // Field: mowing stripes and yard lines converge toward a point far above
+    const vy = -260, cx = W / 2;
+    const top = WALL_END, bot = H;
+    const sTop = (top - vy) / (bot - vy);
+    const spacing = 34; // pixels between 5-yard lines at the bottom
+    const n = Math.ceil(W / spacing) + 6;
+    for (let k = -n; k < n; k++) {
+      const xb0 = cx + k * spacing, xb1 = xb0 + spacing;
+      const xt0 = cx + (xb0 - cx) * sTop, xt1 = cx + (xb1 - cx) * sTop;
+      ctx.fillStyle = (k & 1) ? '#2f7d33' : '#378c3b';
+      ctx.beginPath(); ctx.moveTo(xt0, top); ctx.lineTo(xt1, top); ctx.lineTo(xb1, bot); ctx.lineTo(xb0, bot); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1;
+    for (let k = -n; k < n; k++) {
+      const xb = cx + k * spacing, xt = cx + (xb - cx) * sTop;
+      ctx.beginPath(); ctx.moveTo(xt + 0.5, top); ctx.lineTo(xb + 0.5, bot); ctx.stroke();
+    }
+    // Far sideline, hash marks, and a midfield logo ring
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, top, W, 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (const hy of [118, 134]) {
+      const s = (hy - vy) / (bot - vy);
+      for (let k = -n * 5; k < n * 5; k++) { const x = cx + k * (spacing / 5) * s; ctx.fillRect(Math.round(x), hy, 1, 2); }
+    }
+    ctx.strokeStyle = shade(team, 0.9); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, 126, 22, 6, 0, 0, Math.PI * 2); ctx.stroke();
+    drawFieldGlow();
+    drawFieldPlayers();
+
+    // Near sideline and the bench area in front of us
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, NEAR_LINE, W, 2);
+    ctx.fillStyle = '#245a28'; ctx.fillRect(0, NEAR_LINE + 2, W, H - NEAR_LINE - 2);
+    ctx.fillStyle = '#1c4720'; for (let x = 0; x < W; x += 6) ctx.fillRect(x, NEAR_LINE + 6 + (x % 12 ? 0 : 4), 3, 1);
+    if (snowy) drawSnowCover(top);
+    drawPyro();
+    // Teammates on the sideline, backs to us, wearing your jersey color
+    const tr = rng(999 + W);
+    const out = shade(team, 0.55);
+    const glow = glowFor(team) || glowFor(helmet); // neon skins glow on the sideline too
+    ctx.save();
+    if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 5; }
+    const now = performance.now() / 1000;
+    const heads = []; // top of each helmet, for the crown
+    for (let x = 8; x < W - 8; x += 22 + Math.floor(tr() * 26)) {
+      if (Math.abs(x - cx) < W * 0.18) continue; // keep the middle clear for the rank number
+      const y = H - 2, hgt = 15 + Math.floor(tr() * 4);
+      heads.push([x, y - hgt - 6]);
+      if (grinch) drawGrinchBack(ctx, x, y, hgt, out);
+      if (cape) { ctx.save(); ctx.shadowBlur = 0; drawCapeBack(ctx, x, y - hgt + 1, 10, hgt - 4, now, x, cape === true ? 'xmas' : cape); ctx.restore(); }
+      if (grinch || cape) {
+        if (!grinch) { ctx.fillStyle = '#e8e8e8'; ctx.fillRect(x - 3, y - 3, 2, 3); ctx.fillRect(x + 1, y - 3, 2, 3); }
+        if (!grinch) { ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4); }
+        continue;
+      }
+      ctx.fillStyle = hero ? (hero.pants || hero.alt) : '#e8e8e8'; ctx.fillRect(x - 3, y - 6, 2, 6); ctx.fillRect(x + 1, y - 6, 2, 6); // pants
+      ctx.fillStyle = out; ctx.fillRect(x - 5, y - hgt, 10, hgt - 5);                                   // jersey outline
+      ctx.fillStyle = team; ctx.fillRect(x - 4, y - hgt + 1, 8, hgt - 7);                               // jersey
+      if (!hero) { ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - hgt + 3, 2, 4); }                     // number
+      ctx.fillStyle = helmet === team ? out : shade(helmet, 0.55); ctx.fillRect(x - 3, y - hgt - 6, 6, 6); // helmet
+      ctx.fillStyle = helmet; ctx.fillRect(x - 2, y - hgt - 5, 4, 4);
+      if (hero) {
+        const top = y - hgt + 1, h2 = hgt - 7;
+        if (hero.key === 'hero_web') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, top + 2, 4, 1); ctx.fillRect(x - 2, top + 5, 4, 1); ctx.fillRect(x, top, 1, h2);
+          ctx.fillRect(x - 2, y - hgt - 3, 4, 1);
+        } else if (hero.key === 'hero_iron') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 2); ctx.fillRect(x - 4, top + h2 - 2, 8, 2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);
+        } else if (hero.key === 'hero_thunder') {
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, top + 1, 8, h2 + 1);                // red cape on his back
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, 2); ctx.fillRect(x + 2, top, 2, 2);
+          ctx.fillStyle = '#e2c25a'; ctx.fillRect(x - 2, y - hgt - 2, 4, 2);                 // hair
+          ctx.fillStyle = '#eef2f6'; ctx.fillRect(x - 4, y - hgt - 7, 1, 3); ctx.fillRect(x + 3, y - hgt - 7, 1, 3); // wings
+        } else if (hero.style) {
+          // style collection: a few pattern pixels on the back and helmet
+          const c = hero.key === 'sk_lava' ? (Math.sin(now * 4 + x) > 0 ? hero.trim : hero.alt) : hero.key === 'sk_camo' ? hero.alt : hero.key === 'sk_galaxy' ? (Math.sin(now * 5 + x) > 0 ? '#fff' : hero.trim) : hero.alt;
+          if (hero.key === 'sk_zebra') { ctx.fillStyle = hero.alt; for (let k = 1; k < h2; k += 3) ctx.fillRect(x - 4, top + k, 8, 1); ctx.fillRect(x - 2, y - hgt - 4, 4, 1); }
+          else { ctx.fillStyle = c; ctx.fillRect(x - 3, top + 1, 2, 2); ctx.fillRect(x + 1, top + 4, 2, 2); ctx.fillRect(x - 2, top + h2 - 3, 2, 1); ctx.fillRect(x, y - hgt - 4, 2, 1); }
+        } else if (hero.key === 'xs_candy') {
+          ctx.fillStyle = hero.alt; for (let k = 0; k < h2; k += 3) ctx.fillRect(x - 4, top + k, 8, 1);
+          ctx.fillRect(x - 2, y - hgt - 4, 4, 1);
+        } else if (hero.key === 'xs_ginger') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 1); ctx.fillRect(x - 4, top + h2 - 1, 8, 1);
+        } else if (hero.key === 'xs_elf') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 8, 2);
+          ctx.fillStyle = '#111'; ctx.fillRect(x - 4, top + h2 - 3, 8, 1);
+          ctx.fillStyle = hero.main; ctx.fillRect(x - 1, y - hgt - 9, 2, 3);
+          ctx.fillStyle = '#f2cc2f'; ctx.fillRect(x - 1, y - hgt - 10, 2, 1);
+        } else if (hero.key === 'xs_snowman') {
+          ctx.fillStyle = '#c62828'; ctx.fillRect(x - 4, top, 8, 2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 3, y - hgt - 10, 6, 4); ctx.fillRect(x - 4, y - hgt - 6, 8, 1);
+        } else if (hero.key === 'xs_reindeer') {
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, y - hgt - 10, 1, 4); ctx.fillRect(x + 3, y - hgt - 10, 1, 4);
+          ctx.fillRect(x - 5, y - hgt - 10, 2, 1); ctx.fillRect(x + 3, y - hgt - 10, 2, 1);
+        } else if (hero.key === 'xs_nutcracker') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 1, h2); ctx.fillRect(x + 3, top, 1, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 3, y - hgt - 11, 6, 6);
+          ctx.fillStyle = '#c62828'; ctx.fillRect(x - 1, y - hgt - 12, 2, 1);
+        } else if (hero.key === 'santa') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top + h2 - 1, 8, 1);                 // fur hem
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 4, top + h2 - 4, 8, 1);                // belt
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 3, y - hgt - 2, 6, 1);                  // hat brim
+          ctx.fillRect(x - 1, y - hgt - 8, 2, 2);                                           // pompom
+        } else if (hero.hacker) {
+          // green 1s and 0s raining down a black hoodie
+          for (let c = 0; c < 4; c++) {
+            const head = Math.floor((now * 5 + c * 3.7 + x * 0.1) % (h2 + 4));
+            for (let r = 0; r < h2; r += 2) {
+              ctx.globalAlpha = r <= head && head - r < 5 ? 1 : 0.3;
+              ctx.fillStyle = hero.alt; ctx.fillRect(x - 4 + c * 2, top + r, 1, 1);
+            }
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 2, y - hgt - 4, 4, 1);                  // visor glow
+        } else if (hero.key === 'hero_merc') {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = '#2c2c2c'; ctx.fillRect(x - 3, top - 3, 1, 6); ctx.fillRect(x + 2, top - 3, 1, 6); // sword handles (crossed)
+        } else {
+          ctx.fillStyle = hero.alt; ctx.fillRect(x - 4, top, 2, h2); ctx.fillRect(x + 2, top, 2, h2);
+          ctx.fillStyle = hero.trim; ctx.fillRect(x - 2, y - hgt - 5, 4, 2);
+          ctx.fillRect(x - 4, y - hgt - 9, 1, 4); ctx.fillRect(x + 3, y - hgt - 9, 1, 4); // mask fins
+        }
+      }
+      if (metal) {
+        ctx.save(); ctx.shadowBlur = 0;
+        ctx.fillStyle = metal.light; ctx.fillRect(x - 4, y - hgt + 1, 1, hgt - 7); ctx.fillRect(x - 2, y - hgt - 5, 1, 2);
+        // a shine sliding across the jersey
+        const sweep = Math.floor(((now * 6 + x * 0.3) % 30)) - 4;
+        if (sweep >= -4 && sweep <= 3) { ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff'; ctx.fillRect(x + sweep, y - hgt + 1, 1, hgt - 7); }
+        ctx.restore();
+      }
+    }
+    // #1 on the leaderboard: every player on the sideline wears a tiny crown
+    if (crown) {
+      ctx.save(); ctx.shadowBlur = 0;
+      for (const [x, top] of heads) {
+        ctx.fillStyle = '#6b4e00'; ctx.fillRect(x - 4, top - 3, 8, 3);
+        ctx.fillStyle = '#ffd700'; ctx.fillRect(x - 3, top - 2, 6, 2);
+        ctx.fillRect(x - 3, top - 4, 1, 2); ctx.fillRect(x - 1, top - 5, 2, 3); ctx.fillRect(x + 2, top - 4, 1, 2);
+        ctx.fillStyle = '#e53935'; ctx.fillRect(x - 1, top - 2, 1, 1);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    drawSmoke();
+    if (snowy || confetti) drawFlakes();
+  }
+
+  // ---------------------------------------------------------------- the light show
+  // A line of 3x5 LED text scrolling along a board (speed < 0 = to the left)
+  function ledTicker(msg, y, speed, color) {
+    const tw = textW(msg) + 4;
+    const off = ((frame * speed) % tw + tw) % tw;
+    for (let x = off - tw; x < W; x += tw) pxText(ctx, msg, x, y, color);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, y, W, 1);
+  }
+
+  // Searchlights behind the stands sweeping the sky (faster and brighter during a show)
+  function drawSpotlights() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const L = 72, half = 0.085, a = show ? 0.42 : 0.26;
+    [[0.05, 0], [0.3, 1.7], [0.7, 3.1], [0.95, 4.4]].forEach(([fx, ph], i) => {
+      const ox = W * fx, oy = UPPER_TOP;
+      const ang = -Math.PI / 2 + Math.sin(spotT * 0.7 + ph) * 0.62;
+      const col = i % 2 ? mixRgb(team, 0.25) : [255, 248, 220];
+      const g = ctx.createLinearGradient(ox, oy, ox + Math.cos(ang) * L, oy + Math.sin(ang) * L);
+      g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(ox - 1, oy);
-      ctx.lineTo(ox + Math.cos(ang - half) * len, oy + Math.sin(ang - half) * len);
-      ctx.lineTo(ox + Math.cos(ang + half) * len, oy + Math.sin(ang + half) * len);
-      ctx.lineTo(ox + 1, oy);
-      ctx.fill();
+      ctx.beginPath(); ctx.moveTo(ox - 1, oy);
+      ctx.lineTo(ox + Math.cos(ang - half) * L, oy + Math.sin(ang - half) * L);
+      ctx.lineTo(ox + Math.cos(ang + half) * L, oy + Math.sin(ang + half) * L);
+      ctx.lineTo(ox + 1, oy); ctx.fill();
     });
     ctx.restore();
   }
 
   function drawFireworks() {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const r of rockets) {
-      ctx.fillStyle = '#fff5c8'; ctx.fillRect(Math.round(r.x), Math.round(r.y), 1, 2);
-    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const r of rockets) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(r.x), Math.round(r.y), 1, 2); }
     for (const s of sparks) {
-      if (s.tw && Math.random() < 0.4) continue;
+      if (s.tw && Math.random() < 0.45) continue;           // crackle: sparks twinkle on and off
+      const x = Math.round(s.x), y = Math.round(s.y);
       ctx.globalAlpha = Math.max(0, Math.min(1, s.a));
       ctx.fillStyle = s.c;
-      if (s.big && s.a > 0.4) {
-        ctx.globalAlpha = s.a * 0.25;
-        ctx.fillRect(Math.round(s.x) - 1, Math.round(s.y) - 1, 3, 3);
-        ctx.globalAlpha = Math.min(1, s.a);
-      }
-      ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
-    }
-    ctx.restore(); ctx.globalAlpha = 1;
-  }
-
-  function drawSantaFx() {
-    for (const t of trail) {
-      const tx = Math.round(t.x), ty = Math.round(t.y);
-      const tw = t.a * (0.6 + 0.4 * Math.sin(frame * 0.65 + t.h));
-      ctx.fillStyle = `hsla(${t.h},100%,66%,${tw * 0.28})`; ctx.fillRect(tx - 1, ty - 1, 3, 3);
-      ctx.fillStyle = `hsla(${t.h},100%,88%,${tw})`; ctx.fillRect(tx, ty, 1, 1);
-      if (t.star && tw > 0.5) { ctx.fillRect(tx - 2, ty, 5, 1); ctx.fillRect(tx, ty - 2, 1, 5); }
-    }
-    if (santa) {
-      const sy = santa.y + Math.sin(santa.t / 5) * 1.3, sf = Math.floor(santa.t / 3);
-      drawSanta(ctx, santa.x, sy, santa.dir, sf);
-      if (moon && moon.a > 0.05) {
-        ctx.save(); ctx.beginPath(); ctx.arc(moon.x, moon.y, moon.r, 0, Math.PI * 2); ctx.clip();
-        ctx.globalAlpha = moon.a; drawSanta(ctx, santa.x, sy, santa.dir, sf, true); ctx.restore();
-      }
-    }
-    for (const g of gifts) drawGift(ctx, g.x - 2, g.y - 2, g.c);
-    for (const p of pops) {
-      ctx.globalAlpha = Math.max(0, 1 - p.t / 16);
-      for (let i = 0; i < 8; i++) {
-        const ang = i * Math.PI / 4 + p.spin, d2 = 1 + p.t * 0.5;
-        ctx.fillStyle = GIFTS[i % GIFTS.length][i % 2];
-        ctx.fillRect(Math.round(p.x + Math.cos(ang) * d2), Math.round(p.y + Math.sin(ang) * d2 - p.t * 0.15), 1, 1);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  function drawFarStands() {
-    // Dark structural background (far end stands, y=22 to y=63)
-    ctx.fillStyle = '#0d1020';
-    ctx.fillRect(0, 22, W, 41);
-    // Far crowd: horseshoe rows
-    for (const p of crowd) {
-      if (p.side !== 0) continue;
-      ctx.fillStyle = p.c;
-      ctx.fillRect(p.x, p.y - (p.up ? 1 : 0), 1, 1);
-    }
-    // Camera flashes
-    for (const f of flashes) {
-      if (f.y < 58) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x, f.y, 2, 2); }
-    }
-    // Phone screens in far crowd
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const pr = rng(8880 + Math.floor(frame / 7));
-    const farCrowd = crowd.filter((p) => p.side === 0);
-    for (let k = 0; k < Math.ceil(farCrowd.length * 0.04); k++) {
-      const fp = farCrowd[Math.floor(pr() * farCrowd.length)];
-      if (fp) { ctx.fillStyle = `rgba(190,215,255,${0.28 + pr() * 0.28})`; ctx.fillRect(fp.x, fp.y, 2, 1); }
+      if (s.big && s.a > 0.45) { ctx.globalAlpha = s.a * 0.3; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.globalAlpha = Math.min(1, s.a); }
+      ctx.fillRect(x, y, 1, 1);
     }
     ctx.restore();
-
-    // LED ribbon at y=56: base of far stands
-    ctx.fillStyle = '#030408'; ctx.fillRect(0, 56, W, 4);
-    const lc = show ? `hsl(${(frame * 15) % 360},100%,62%)` : ny ? `hsl(${(frame * 4) % 360},100%,60%)` : teamLite;
-    ledTicker(`SUPERBOWL RIVALS  *  GO ${fanName}!  *  `, 56, -0.75, lc);
-
-    // Jumbotron screen centered above the far stands
-    drawJumbotron();
   }
 
-  function drawJumbotron() {
-    const bw = Math.min(60, Math.round(W * 0.22));
-    const bh = 22, bx = Math.round(VP_X - bw / 2), by = 8;
-    // Outer glow
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = rgba(teamRgb, show ? 0.18 : 0.08);
-    ctx.fillRect(bx - 5, by - 2, bw + 10, bh + 6);
-    ctx.restore();
-    // Bezel
-    ctx.fillStyle = '#181a26'; ctx.fillRect(bx - 2, by - 1, bw + 4, bh + 3);
-    ctx.fillStyle = shade(team, 0.6); ctx.fillRect(bx - 2, by - 1, bw + 4, 1); ctx.fillRect(bx - 2, by + bh + 1, bw + 4, 1);
-    // Screen
-    ctx.fillStyle = '#030408'; ctx.fillRect(bx, by, bw, bh);
-    ctx.save(); ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip();
-    jumbotronContent(bx, by, bw, bh);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    for (let yy = by + 1; yy < by + bh; yy += 2) ctx.fillRect(bx, yy, bw, 1);
-    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(bx, by, bw, 2);
-    ctx.restore();
+  // Two video boards hanging from the roof over the upper deck, on each side of the menu
+  function drawBoards() {
+    if (W < 220) return;                                  // phones held upright: no room
+    const bw = Math.min(64, Math.floor(W * 0.2)), bh = 24, by = UPPER_TOP + 1;
+    for (const side of [0, 1]) {
+      const bx = Math.round(W * (side ? 0.845 : 0.155) - bw / 2);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rgba(teamRgb, show ? 0.22 : 0.12); ctx.fillRect(bx - 4, by - 3, bw + 8, bh + 9);
+      ctx.restore();
+      ctx.fillStyle = '#3a3f4c'; ctx.fillRect(bx + 6, UPPER_TOP - 2, 1, 3); ctx.fillRect(bx + bw - 7, UPPER_TOP - 2, 1, 3); // cables
+      ctx.fillStyle = '#0a0c12'; ctx.fillRect(bx - 2, by, bw + 4, bh + 3);
+      ctx.fillStyle = shade(team, 0.9); ctx.fillRect(bx - 2, by, bw + 4, 1); ctx.fillRect(bx - 2, by + bh + 2, bw + 4, 1);
+      ctx.fillStyle = '#03040a'; ctx.fillRect(bx, by + 1, bw, bh);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(bx, by + 1, bw, bh); ctx.clip();
+      boardContent(side, bx, by + 1, bw, bh);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      for (let y = by + 2; y < by + 1 + bh; y += 2) ctx.fillRect(bx, y, bw, 1);   // LED rows
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(bx, by + 1, bw, 2); // glass shine
+      ctx.restore();
+    }
   }
-
-  function jumbotronContent(x, y, w, h) {
+  function boardContent(side, x, y, w, h) {
     const mid = x + w / 2;
     const center = (s, yy, c, sc = 1) => pxText(ctx, s, Math.round(mid - textW(s, sc) / 2), yy, c, sc);
     const blink = Math.floor(frame / 5) % 2;
     if (show) {
-      center(show.kind === 'pyro' ? 'FIRE!' : 'YAAAA!', y + 7, `hsl(${(frame * 12) % 360},100%,62%)`, 2);
+      const hue = (frame * 12 + side * 180) % 360;
+      center(show.kind === 'pyro' ? 'FIRE!' : 'WOOO!', y + 7, `hsl(${hue},100%,62%)`, 2);
       return;
     }
-    const page = Math.floor(frame / 95) % 4;
-    if (page === 0) {
-      center('RANK', y + 2, '#9fb3ff');
-      center(rankStr, y + 9, '#ffe14d', 2);
-      center(tierStr, y + 16, teamLite);
+    const page = Math.floor(frame / 88 + side * 1.5) % 3;     // a new page about every 4 seconds
+    if (side === 0) {
+      if (page === 0) { center('RANK', y + 3, '#9fb3ff'); center(rankStr, y + 10, '#ffe14d', 2); }
+      else if (page === 1) { center(tierStr, y + 6, teamLite); center('TIER', y + 14, '#9fb3ff'); }
+      else if (confetti) { center('HAPPY', y + 3, '#ffffff'); center('2027', y + 10, blink ? '#ffd23f' : '#ff4f9a', 2); }
+      else { center("LET'S", y + 3, '#ffffff'); center('GO!', y + 10, blink ? '#ffe14d' : teamLite, 2); }
+    } else if (page === 0) {
+      const msg = `WELCOME ${fanName}   `, tw = textW(msg, 2) + 8, off = (frame * 1.2) % tw;
+      pxText(ctx, msg, x + w - off, y + 7, '#ffe14d', 2); pxText(ctx, msg, x + w - off + tw, y + 7, '#ffe14d', 2);
     } else if (page === 1) {
-      const msg = `WELCOME ${fanName}  `;
-      const tw = textW(msg) + 8, off = (frame * 1.0 + 50) % tw;
-      pxText(ctx, msg, x + w - off, y + 8, '#ffe14d');
-      pxText(ctx, msg, x + w - off + tw, y + 8, '#ffe14d');
-    } else if (page === 2 && ny) {
-      center('HAPPY', y + 2, '#ffffff');
-      center('NEW YEAR', y + 9, blink ? '#ff4f9a' : '#ffd23f');
-      center('2027!', y + 16, blink ? '#ffd23f' : '#ff4f9a');
+      center('MAKE SOME', y + 3, '#ffffff'); center('NOISE!', y + 11, blink ? '#ff5252' : '#ffe14d', w >= 50 ? 2 : 1);
     } else {
-      center("LET'S", y + 2, '#ffffff');
-      center('GO!', y + 9, blink ? '#ffe14d' : teamLite, 2);
-      center('MAKE NOISE', y + 16, '#888888');
+      // a football bouncing over TOUCHDOWN
+      const bxp = Math.round(mid - 5), byp = Math.round(y + 2 + Math.abs(Math.sin(frame * 0.2)) * 4);
+      ctx.fillStyle = '#8d5524'; ctx.fillRect(bxp + 1, byp, 8, 5); ctx.fillRect(bxp, byp + 1, 10, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(bxp + 3, byp + 2, 4, 1); ctx.fillRect(bxp + 4, byp + 1, 1, 3); ctx.fillRect(bxp + 6, byp + 1, 1, 3);
+      center('TOUCHDOWN', y + 15, blink ? teamLite : '#ffffff');
     }
   }
 
-  function drawGoalPost() {
-    // Goal post at the far goal line center (d=11/12 ≈ y=64)
-    const gy = Math.round(FY(11 / 12));
-    const gx = VP_X;
-    const crossY = gy - 12, postTop = gy - 24, cbHalf = 5;
-    // Glow behind post
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const gpg = ctx.createRadialGradient(gx, crossY, 1, gx, crossY, 14);
-    gpg.addColorStop(0, 'rgba(255,235,80,0.28)'); gpg.addColorStop(1, 'rgba(255,235,80,0)');
-    ctx.fillStyle = gpg; ctx.fillRect(gx - 16, postTop - 2, 32, gy - postTop + 4); ctx.restore();
-    // Post
-    ctx.fillStyle = '#ede82a';
-    ctx.fillRect(gx, crossY, 1, gy - crossY);               // support
-    ctx.fillRect(gx - cbHalf, crossY, cbHalf * 2 + 1, 1);   // crossbar
-    ctx.fillRect(gx - cbHalf, postTop, 1, crossY - postTop); // left upright
-    ctx.fillRect(gx + cbHalf, postTop, 1, crossY - postTop); // right upright
-  }
-
-  function drawField() {
-    const farY = Math.round(FY(1)); // ≈ 62
-
-    // Outer stand/concrete area (outside the sidelines, below the far stands)
-    ctx.fillStyle = STAND_BG;
-    ctx.fillRect(0, farY, W, H - farY);
-
-    // Inner field: clipped to the perspective trapezoid
-    const hfar = Math.round(FHW(farY));
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(VP_X - hfar, farY);
-    ctx.lineTo(VP_X + hfar, farY);
-    ctx.lineTo(W, H);
-    ctx.lineTo(0, H);
-    ctx.closePath();
-    ctx.clip();
-
-    // 12 strips: i=0 near end zone (y≈148–180), i=11 far end zone (y≈62–64)
-    for (let i = 0; i < 12; i++) {
-      const y1 = Math.round(FY(i / 12));
-      const y2 = Math.round(FY((i + 1) / 12));
-      ctx.fillStyle = i === 0 ? shade(team, 0.72)
-        : i === 11 ? '#1b3620'
-        : i % 2 === 0 ? G1 : G2;
-      ctx.fillRect(0, y2, W, y1 - y2);
-    }
-
-    // Subtle gradient on the near end zone
-    {
-      const nearGL = Math.round(FY(1 / 12));
-      const g = ctx.createLinearGradient(0, nearGL, 0, H);
-      g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(1, `rgba(${teamRgb.join(',')},0.1)`);
-      ctx.fillStyle = g; ctx.fillRect(0, nearGL, W, H - nearGL);
-    }
-
-    // Sideline white boundary lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(VP_X, VP_Y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(W, H); ctx.lineTo(VP_X, VP_Y); ctx.stroke();
-
-    // Yard lines (every 10 yards = every 1/12 depth)
-    for (let i = 1; i <= 11; i++) {
-      const y = Math.round(FY(i / 12));
-      ctx.strokeStyle = i === 1 ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.72)';
-      ctx.lineWidth = i === 1 ? 1.5 : 1;
-      ctx.beginPath(); ctx.moveTo(FLX(y), y); ctx.lineTo(FRX(y), y); ctx.stroke();
-    }
-
-    // 50-yard line extra bright + midfield logo
-    {
-      const y50 = Math.round(FY(0.5));
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(FLX(y50), y50); ctx.lineTo(FRX(y50), y50); ctx.stroke();
-      const er = Math.max(2, Math.round(FHW(y50) * 0.14));
-      ctx.strokeStyle = shade(team, 0.85); ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(VP_X, y50, er, Math.max(2, Math.round(er * 0.3)), 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Hash marks
-    ctx.fillStyle = 'rgba(255,255,255,0.58)';
-    for (let i = 1; i <= 10; i++) {
-      const y = Math.round(FY((i + 1) / 12));
-      const hw = Math.round(FHW(y));
-      const inset = Math.round(hw * 0.28);
-      ctx.fillRect(VP_X - hw + inset, y, 2, 1);
-      ctx.fillRect(VP_X + hw - inset - 2, y, 2, 1);
-    }
-
-    ctx.restore(); // end field clip
-  }
-
-  function drawSideStands() {
-    // Side crowd pixels in the outer trapezoid (pre-positioned outside sidelines)
-    for (const p of crowd) {
-      if (p.side === 0) continue;
-      const up2 = p.up || (waveActive && Math.abs(p.y - 65 - wavePhase * 65) < 7);
-      ctx.fillStyle = p.c;
-      ctx.fillRect(p.x, p.y - (up2 ? 1 : 0), 1, p.y > 92 ? 2 : 1);
-      if (p.y > 92) { ctx.fillStyle = '#d8a87c'; ctx.fillRect(p.x, p.y - 1 - (up2 ? 1 : 0), 1, 1); }
-    }
-    // Camera flashes
-    for (const f of flashes) {
-      if (f.y >= 60) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x, f.y, 2, 2); }
-    }
-    // Phone screens in side crowd
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const pr2 = rng(8881 + Math.floor(frame / 7));
-    const sideCrowd = crowd.filter((p) => p.side !== 0);
-    for (let k = 0; k < Math.ceil(sideCrowd.length * 0.025); k++) {
-      const fp = sideCrowd[Math.floor(pr2() * sideCrowd.length)];
-      if (fp) { ctx.fillStyle = `rgba(190,215,255,${0.22 + pr2() * 0.26})`; ctx.fillRect(fp.x, fp.y - 1, 2, 1); }
-    }
-    ctx.restore();
-
-    // Lower LED boards along the near sideline area (y≈128, outside the field)
-    const lry = 128;
-    const lrMsg = ny ? `FIREWORKS FESTIVAL  *  HAPPY NEW YEAR 2027!  *  ` : `TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  `;
-    const lrc = show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : ny ? `hsl(${(frame * 5 + 160) % 360},100%,60%)` : '#ffd54f';
-    const llx = Math.round(FLX(lry)), lrx = Math.round(FRX(lry));
-    ctx.fillStyle = '#030408';
-    if (llx > 2) ctx.fillRect(0, lry, llx, 4);
-    if (lrx < W - 2) ctx.fillRect(lrx, lry, W - lrx, 4);
-    if (llx > 2) {
-      ctx.save(); ctx.beginPath(); ctx.rect(0, lry, llx, 4); ctx.clip();
-      ledTicker(lrMsg, lry, -0.5, lrc); ctx.restore();
-    }
-    if (lrx < W - 2) {
-      ctx.save(); ctx.beginPath(); ctx.rect(lrx, lry, W - lrx, 4); ctx.clip();
-      ledTicker(lrMsg, lry, 0.5, lrc); ctx.restore();
-    }
-  }
-
-  // ---- Pyro cannons at the near corners ----
-  const cannonXs = () => [0.04, 0.2, 0.8, 0.96].map((f) => Math.round(W * f));
-  const flameH = (f) => Math.round(42 * Math.max(0, Math.min(1, f.t / 3, (f.len - f.t) / 4)));
-
-  function drawPyro() {
-    const xs = cannonXs();
-    for (const x of xs) {
-      ctx.fillStyle = '#1f2130'; ctx.fillRect(x - 3, H - 6, 6, 6);
-      ctx.fillStyle = '#3a3f52'; ctx.fillRect(x - 2, H - 7, 4, 1);
-    }
-    if (!flames.length) return;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = `rgba(255,100,20,${Math.min(0.12, flames.length * 0.025)})`; ctx.fillRect(0, H - 55, W, 55);
-    for (const f of flames) {
-      const fh = flameH(f);
-      const fg = ctx.createRadialGradient(f.x, H - fh * 0.4, 1, f.x, H - fh * 0.4, fh + 5);
-      fg.addColorStop(0, 'rgba(255,130,30,0.38)'); fg.addColorStop(1, 'rgba(255,60,0,0)');
-      ctx.fillStyle = fg; ctx.fillRect(f.x - fh - 8, H - fh * 1.5 - 8, fh * 2 + 16, fh * 1.5 + 16);
-    }
-    ctx.restore();
-    for (const f of flames) {
-      const fh = flameH(f);
-      for (let yi = 0; yi < fh; yi += 2) {
-        const q = yi / Math.max(1, fh);
-        const bulge = Math.sin(Math.min(1, q * 1.5) * Math.PI) * 4;
-        const fw = Math.max(1, Math.round((1 - q) * 7 + bulge + Math.random() * 3 - 1));
-        const jx = Math.round((Math.random() - 0.5) * 4 * q);
-        ctx.fillStyle = q < 0.2 ? '#fffacc' : q < 0.45 ? '#ffd23f' : q < 0.72 ? '#ff7c1a' : '#cc2a0e';
-        ctx.fillRect(Math.round(f.x - fw / 2) + jx, H - 2 - yi, fw, 2);
+  // Team flags waving in the front row of the lower deck
+  function drawFlags() {
+    const base = LOWER_END - 1;
+    for (const fx of [0.03, 0.25, 0.75, 0.97]) {
+      const x = Math.round(W * fx), dir = fx < 0.5 ? 1 : -1;
+      ctx.fillStyle = '#9aa0ab'; ctx.fillRect(x, base - 15, 1, 15);
+      for (let i = 0; i < 9; i++) {
+        const dy = Math.round(Math.sin(frame * 0.35 - i * 0.7) * 1.2 * (i / 8));
+        const cx = x + dir * (1 + i);
+        ctx.fillStyle = shade(team, 1); ctx.fillRect(cx, base - 15 + dy, 1, 6);
+        ctx.fillStyle = teamLite; ctx.fillRect(cx, base - 13 + dy, 1, 2);
       }
     }
   }
 
+  // Flame cannons on the near sideline, behind your team
+  const cannonXs = () => [0.04, 0.2, 0.8, 0.96].map((f) => Math.round(W * f));
+  function drawPyro() {
+    const xs = cannonXs();
+    for (const x of xs) { ctx.fillStyle = '#23262f'; ctx.fillRect(x - 3, NEAR_LINE - 2, 6, 4); ctx.fillStyle = '#4a4f5c'; ctx.fillRect(x - 2, NEAR_LINE - 3, 4, 1); }
+    if (!flames.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,110,30,${Math.min(0.2, flames.length * 0.04)})`; ctx.fillRect(0, WALL_END, W, H - WALL_END); // the field lights up orange
+    for (const f of flames) {
+      const h = flameH(f);
+      const g = ctx.createRadialGradient(f.x, NEAR_LINE - h * 0.4, 1, f.x, NEAR_LINE - h * 0.4, h * 0.9 + 4);
+      g.addColorStop(0, 'rgba(255,140,40,0.5)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(f.x - h - 6, NEAR_LINE - h * 1.4 - 6, 2 * h + 12, h * 1.4 + 12);
+    }
+    ctx.restore();
+    for (const f of flames) {
+      const h = flameH(f);
+      for (let y = 0; y < h; y += 2) {
+        const q = y / Math.max(1, h);
+        const bulge = Math.sin(Math.min(1, q * 1.6) * Math.PI) * 5;          // a fireball that swells, then narrows
+        const w = Math.max(1, Math.round((1 - q) * 8 + bulge + Math.random() * 3 - 1));
+        const jx = Math.round((Math.random() - 0.5) * 5 * q);
+        ctx.fillStyle = q < 0.2 ? '#fff6c8' : q < 0.45 ? '#ffd23f' : q < 0.75 ? '#ff7a1a' : '#d6301a';
+        ctx.fillRect(Math.round(f.x - w / 2) + jx, NEAR_LINE - 2 - y, w, 2);
+      }
+      // embers flying off the top
+      for (let k = 0; k < 4; k++) {
+        ctx.fillStyle = k % 2 ? '#ffd23f' : '#ff7a1a';
+        ctx.fillRect(Math.round(f.x + (Math.random() - 0.5) * 14), Math.round(NEAR_LINE - h - Math.random() * 10), 1, 1);
+      }
+    }
+  }
+  const flameH = (f) => Math.round(46 * Math.max(0, Math.min(1, f.t / 3, (f.len - f.t) / 4)));
   function drawSmoke() {
     for (const s of smoke) {
-      ctx.fillStyle = `rgba(195,200,215,${s.a})`;
+      ctx.fillStyle = `rgba(200,204,214,${s.a})`;
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  function drawSnowCover() {
-    const sr = rng(5544 + W);
-    ctx.fillStyle = 'rgba(235,242,255,0.7)';
-    for (let i = 0; i < W * 1.4; i++) {
-      ctx.fillRect(Math.floor(sr() * W), 25 + Math.floor(sr() * 55), 1 + Math.floor(sr() * 2), 1);
-    }
+  function startShow() {
+    // During New Year, mix in aerial fireworks and combined shows
+    const kinds = confetti ? ['pyro', 'fireworks', 'fireworks', 'both'] : ['pyro'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    show = { kind, t: 0, len: kind === 'pyro' ? 80 : 125 };
   }
-
-  // ---- LED ticker ----
-  function ledTicker(msg, y, speed, color) {
-    const tw = textW(msg) + 4;
-    const off = (((frame * speed) % tw) + tw) % tw;
-    for (let x = off - tw; x < W + tw; x += tw) pxText(ctx, msg, x, y, color);
-    ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, y, W, 1);
-  }
-
-  // ---- Main draw ----
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-    drawSky();
-    drawSearchlights();
-    drawFireworks();
-    drawSantaFx();
-    drawTowers();
-    drawFarStands();
-    drawGoalPost();
-    drawField();
-    drawSideStands();
-    drawPyro();
-    drawSmoke();
-    if (snowy) drawSnowCover();
-    if (snowy || ny) drawFlakes();
-  }
-
-  // ---- Show system ----
   function burst(r) {
     const pal = [rgb(...mixRgb(team, 0.3)), '#ffd54f', '#ffffff', `hsl(${Math.floor(Math.random() * 360)},100%,62%)`];
-    const types = ['peony', 'ring', 'willow', 'crackle'];
-    const type = types[Math.floor(Math.random() * types.length)];
+    const type = ['peony', 'ring', 'willow', 'crackle'][Math.floor(Math.random() * 4)];
     const c1 = type === 'willow' ? '#ffcc66' : pal[Math.floor(Math.random() * pal.length)];
     const c2 = pal[Math.floor(Math.random() * pal.length)];
-    const n = type === 'ring' ? 28 : 42;
+    const n = type === 'ring' ? 30 : 44;
     for (let i = 0; i < n; i++) {
       const ang = type === 'ring' ? (i / n) * Math.PI * 2 : Math.random() * Math.PI * 2;
-      const sp = type === 'ring' ? 1.5 : 0.3 + Math.random() * 1.5;
-      sparks.push({
-        x: r.x, y: r.y,
-        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.88,
-        a: 1.1, c: i % 3 ? c1 : c2,
-        d: type === 'willow' ? 0.015 : 0.028,
-        g: type === 'willow' ? 0.025 : 0.014,
-        tw: type === 'crackle', big: true,
-      });
+      const sp = type === 'ring' ? 1.6 : 0.35 + Math.random() * 1.5;
+      sparks.push({ x: r.x, y: r.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.9, a: 1.15, c: i % 3 ? c1 : c2,
+        d: type === 'willow' ? 0.016 : 0.03, g: type === 'willow' ? 0.028 : 0.016, tw: type === 'crackle', big: true });
     }
-    skyFlash = Math.min(0.9, skyFlash + 0.5);
+    skyFlash = Math.min(0.9, skyFlash + 0.55);
     flashRgb = c1.startsWith('#') ? hexToRgb(c1) : [255, 255, 255];
-    for (let k = 0; k < 6; k++) flashes.push({ x: Math.floor(Math.random() * W), y: 15 + Math.floor(Math.random() * 42), a: 1 });
+    for (let k = 0; k < 6; k++) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
   }
-
-  function startShow() {
-    const kinds = ny ? ['pyro', 'fireworks', 'fireworks', 'both'] : ['pyro'];
-    const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    show = { kind, t: 0, len: kind === 'pyro' ? 80 : 120 };
-  }
-
   function moveShow() {
     if (!show) { if (--showNext <= 0) startShow(); }
     else {
       const t = show.t++;
-      if (show.kind !== 'pyro' && t < 100 && t % 8 === 0) {
-        const extra = t % 24 === 0;
-        for (let k = 0; k < (extra ? 2 : 1); k++)
-          rockets.push({ x: W * (0.05 + Math.random() * 0.9), y: VP_Y - 2, vx: (Math.random() - 0.5) * 0.4, vy: -(1.4 + Math.random() * 0.7), ty: 2 + Math.random() * 14 });
+      if (show.kind !== 'pyro' && t < 105 && t % 8 === 0) {
+        for (let k = 0; k < (t % 24 === 0 ? 2 : 1); k++) {
+          rockets.push({ x: W * (0.04 + Math.random() * 0.92), y: UPPER_TOP, vx: (Math.random() - 0.5) * 0.5, vy: -(2 + Math.random() * 0.7), ty: 4 + Math.random() * 20 });
+        }
       }
       if (show.kind !== 'fireworks' && t % 20 === 0 && t <= 60) {
-        const xs = cannonXs(), step = t / 20;
-        const picks = step === 0 ? [0, 3] : step === 1 ? [1, 2] : step === 2 ? [0, 3] : [0, 1, 2, 3];
-        for (const i of picks) flames.push({ x: xs[i], t: 0, len: 15 });
+        const xs = cannonXs(), v = t / 20;                // outer pair, inner pair, outer again, then all four
+        const pick = v === 0 ? [0, 3] : v === 1 ? [1, 2] : v === 2 ? [0, 3] : [0, 1, 2, 3];
+        for (const i of pick) flames.push({ x: xs[i], t: 0, len: 15 });
       }
-      for (let k = 0; k < Math.ceil(crowd.length / 15); k++) {
-        const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = true;
-      }
-      if (show.t >= show.len) {
-        show = null;
-        showNext = ny ? 180 + Math.floor(Math.random() * 130) : 420 + Math.floor(Math.random() * 240);
-      }
+      for (let k = 0; k < crowd.length / 12; k++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = true; } // everybody on their feet
+      if (show.t >= show.len) { show = null; showNext = confetti ? 200 + Math.floor(Math.random() * 140) : 440 + Math.floor(Math.random() * 230); } // next one in about 20-30 seconds (10-15 for New Year)
     }
     rockets = rockets.filter((r) => {
       r.x += r.vx; r.y += r.vy; r.vy += 0.03;
-      sparks.push({ x: r.x, y: r.y + 1, vx: (Math.random() - 0.5) * 0.12, vy: 0.12, a: 0.65, c: '#ffb74d', d: 0.08, g: 0, tw: false, big: false });
-      if (r.y <= r.ty || r.vy > -0.3) { burst(r); return false; }
+      sparks.push({ x: r.x, y: r.y + 1, vx: (Math.random() - 0.5) * 0.15, vy: 0.15, a: 0.7, c: '#ffb74d', d: 0.09, g: 0, tw: false, big: false });
+      if (r.y <= r.ty || r.vy > -0.35) { burst(r); return false; }
       return true;
     });
-    sparks = sparks.filter((s) => {
-      s.vx *= 0.96; s.vy = s.vy * 0.96 + s.g; s.x += s.vx; s.y += s.vy; s.a -= s.d;
-      return s.a > 0 && s.y < VP_Y + 12;
-    });
-    skyFlash *= 0.82;
+    sparks = sparks.filter((s) => { s.vx *= 0.96; s.vy = s.vy * 0.96 + s.g; s.x += s.vx; s.y += s.vy; s.a -= s.d; return s.a > 0 && s.y < UPPER_TOP + 2; });
+    skyFlash *= 0.84;
     flames = flames.filter((f) => {
       f.t++;
-      if (flameH(f) > 12 && f.t % 2 === 0)
-        smoke.push({ x: f.x + (Math.random() - 0.5) * 4, y: H - flameH(f), r: 2, a: 0.25, vx: (Math.random() - 0.5) * 0.35, vy: -0.28 });
+      const h = flameH(f);
+      if (h > 20 && f.t % 2 === 0) smoke.push({ x: f.x + (Math.random() - 0.5) * 4, y: NEAR_LINE - h, r: 2, a: 0.32, vx: (Math.random() - 0.5) * 0.4, vy: -0.35 });
       return f.t < f.len;
     });
-    smoke = smoke.filter((s) => { s.x += s.vx; s.y += s.vy; s.r += 0.25; s.a -= 0.0055; return s.a > 0; });
-    spotT += show ? 0.1 : 0.038;
-    if (!waveActive) { if (--waveNext <= 0) { waveActive = true; wavePhase = -0.1; } }
-    else if ((wavePhase += 0.025) > 1.1) { waveActive = false; waveNext = 200 + Math.floor(Math.random() * 180); }
+    smoke = smoke.filter((s) => { s.x += s.vx; s.y += s.vy; s.vy *= 0.98; s.r += 0.28; s.a -= 0.006; return s.a > 0; });
+    spotT += show ? 0.1 : 0.04;
+    if (waveX === null) { if (--waveNext <= 0) waveX = -8; }
+    else if ((waveX += 3.2) > W + 8) { waveX = null; waveNext = 200 + Math.floor(Math.random() * 160); }
   }
 
-  // ---- Santa logic ----
+  // A big glowing full moon, sitting just above the stadium roof
+  function drawMoon() {
+    const { x, y, r, a } = moon;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.8);
+    halo.addColorStop(0, 'rgba(255,240,190,0.4)'); halo.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = halo; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+    ctx.fillStyle = '#fff4d0'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(214,196,150,0.55)';
+    for (const [cx, cy, cr] of [[-5, -4, 3], [4, 2, 4], [-2, 7, 2], [6, -6, 1.5], [-8, 3, 1.5]]) { ctx.beginPath(); ctx.arc(x + cx, y + cy, cr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
   function moveSanta() {
-    trail = trail.map((t) => ({ ...t, a: t.a - 0.02, y: t.y + 0.1, x: t.x + t.vx })).filter((t) => t.a > 0);
+    trail = trail.map((s) => ({ ...s, a: s.a - 0.022, y: s.y + 0.12, x: s.x + s.vx })).filter((s) => s.a > 0);
     gifts = gifts.filter((g) => {
       g.vy += 0.05; g.vx *= 0.97; g.x += g.vx; g.y += g.vy;
       if (g.y < g.land) return true;
       pops.push({ x: g.x, y: g.y, t: 0, spin: Math.random() });
-      for (const p of crowd) if (Math.abs(p.x - g.x) < 7 && Math.abs(p.y - g.y) < 5) p.up = true;
+      for (const p of crowd) if (Math.abs(p.x - g.x) < 7 && Math.abs(p.y - g.y) < 5) p.up = true; // the crowd jumps up to catch it
       return false;
     });
     pops = pops.filter((p) => ++p.t < 16);
-    if (moon) { moon.a = santa ? Math.min(1, moon.a + 0.03) : moon.a - 0.012; if (moon.a <= 0) moon = null; }
+    if (moon) {
+      moon.a = santa ? Math.min(1, moon.a + 0.03) : moon.a - 0.01;
+      if (moon.a <= 0) moon = null;
+    }
     if (!santa) {
       if (--santaNext <= 0) {
         const dir = Math.random() < 0.5 ? 1 : -1;
-        santa = { dir, x: dir > 0 ? -100 : W + 100, y: 8 + Math.floor(Math.random() * 7), t: 0, drop: 20 };
-        if (Math.random() < 0.4) moon = { x: Math.round(W * (0.28 + Math.random() * 0.44)), y: 10, r: 10, a: 0 };
+        santa = { dir, x: dir > 0 ? -95 : W + 95, y: 22 + Math.floor(Math.random() * 6), t: 0, drop: 20 };
+        // about 2 flights in 5 pass in front of a big full moon
+        if (Math.random() < 0.4) moon = { x: Math.round(W * (0.3 + Math.random() * 0.4)), y: 17, r: 14, a: 0 };
       }
       return;
     }
     santa.t++;
-    santa.x += santa.dir * 2.5;
+    santa.x += santa.dir * 2.6;
+    // magic stardust streams from behind the sleigh and from the reindeer's hooves
     const hue = (santa.t * 9) % 360, d = santa.dir;
-    for (let k = 0; k < 3; k++)
-      trail.push({ x: santa.x - d * (1 + Math.random() * 2), y: santa.y - 5 + Math.random() * 7, a: 0.92, h: (hue + Math.random() * 50) % 360, vx: -d * Math.random() * 0.3, star: Math.random() < 0.1 });
-    trail.push({ x: santa.x + d * (34 + Math.random() * 56), y: santa.y - 1, a: 0.55, h: (hue + 180) % 360, vx: -d * 0.18, star: false });
+    for (let k = 0; k < 3; k++) {
+      trail.push({ x: santa.x - d * (1 + Math.random() * 2), y: santa.y - 6 + Math.random() * 7, a: 0.95, h: (hue + Math.random() * 50) % 360, vx: -d * Math.random() * 0.3, star: Math.random() < 0.12 });
+    }
+    trail.push({ x: santa.x + d * (34 + Math.random() * 58), y: santa.y - 1, a: 0.6, h: (hue + 180) % 360, vx: -d * 0.2, star: false });
+    // every so often he tosses a present from the sack down to the crowd
     const sackX = santa.x + d * 5;
     if (--santa.drop <= 0 && sackX > 10 && sackX < W - 10) {
       santa.drop = 18 + Math.floor(Math.random() * 24);
-      gifts.push({ x: sackX, y: santa.y - 18, vx: d * (0.5 + Math.random() * 0.8), vy: -0.5, c: GIFTS[Math.floor(Math.random() * GIFTS.length)], land: 28 + Math.random() * 28 });
+      gifts.push({ x: sackX, y: santa.y - 18, vx: d * (0.6 + Math.random() * 0.8), vy: -0.6, c: GIFTS[Math.floor(Math.random() * GIFTS.length)], land: UPPER_TOP + 4 + Math.random() * (LOWER_END - UPPER_TOP - 8) });
     }
-    if ((d > 0 && santa.x > W + 12) || (d < 0 && santa.x < -12)) {
-      santa = null; santaNext = 500 + Math.floor(Math.random() * 500);
+    if ((d > 0 && santa.x > W + 10) || (d < 0 && santa.x < -10)) {
+      santa = null;
+      santaNext = 520 + Math.floor(Math.random() * 480); // next flight in about 25-45 seconds
     }
   }
 
-  // ---- Tick / resize ----
   function tick() {
     frame++;
-    if (snowy || ny) { moveSnow(); moveSanta(); }
+    if (snowy) { moveSnow(); moveSanta(); }
+    else if (confetti) moveSnow();
+    moveFieldPlayers();
     moveShow();
+    // Crowd stands up and sits down, and phones flash in the stands (about every 180 ms)
     if (frame % 4 === 0) {
-      for (let i = 0; i < crowd.length / 40; i++) {
-        const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = !p.up;
-      }
-      flashes = flashes.map((f) => ({ ...f, a: f.a - 0.3 })).filter((f) => f.a > 0);
-      if (Math.random() < 0.6) {
-        const fc = crowd[Math.floor(Math.random() * crowd.length)];
-        if (fc) flashes.push({ x: fc.x, y: fc.y, a: 1 });
-      }
+      for (let i = 0; i < crowd.length / 40; i++) { const p = crowd[Math.floor(Math.random() * crowd.length)]; if (p) p.up = !p.up; }
+      flashes = flashes.map((f) => ({ ...f, a: f.a - 0.35 })).filter((f) => f.a > 0);
+      if (Math.random() < 0.6) flashes.push({ x: Math.floor(Math.random() * W), y: UPPER_TOP + 3 + Math.floor(Math.random() * (LOWER_END - UPPER_TOP - 6)), a: 1 });
     }
-    draw();
-  }
-
-  function resize() {
-    const aspect = Math.max(0.5, Math.min(2.5, window.innerWidth / Math.max(1, window.innerHeight)));
-    W = Math.round(H * aspect);
-    VP_X = W / 2;
-    cv.width = W; cv.height = H;
-    ctx.imageSmoothingEnabled = false;
-    buildCrowd();
-    if (snowy || ny) buildSnow();
     draw();
   }
 
