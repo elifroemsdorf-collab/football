@@ -167,6 +167,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   let rockets = [], sparks = [], skyFlash = 0, flashRgb = [255, 255, 255];
   let flames = [], smoke = [];
   let waveX = null, waveNext = 120;                   // the crowd does the wave every so often
+  let fieldPlayers = [];                              // animated players warming up on the field
   let spotT = 0;                                      // spotlights sweeping the sky
   const teamRgb = mixRgb(team, 0), teamLite = rgb(...mixRgb(team, 0.45));
   const fanName = fontSafe(name) || 'PLAYER';
@@ -198,6 +199,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     cv.width = W; cv.height = H;
     ctx.imageSmoothingEnabled = false;
     buildCrowd();
+    buildFieldPlayers();
     if (snowy || confetti) buildSnow();
     draw();
   }
@@ -256,15 +258,84 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     }
   }
 
+  function buildFieldPlayers() {
+    fieldPlayers = [
+      { base: W * 0.50, y: 124, phase: 0.0, speed: 0.009, amp: W * 0.08 },   // QB, slow drift around center
+      { base: W * 0.42, y: 115, phase: 1.8, speed: 0.016, amp: W * 0.24 },   // WR, wide route
+      { base: W * 0.57, y: 119, phase: 3.3, speed: 0.013, amp: W * 0.20 },   // CB, mirroring
+    ];
+    for (const p of fieldPlayers) p.x = p.base + Math.sin(p.phase) * p.amp;
+  }
+
+  function moveFieldPlayers() {
+    for (const p of fieldPlayers) {
+      p.phase += p.speed;
+      p.x = p.base + Math.sin(p.phase) * p.amp;
+    }
+  }
+
+  // Warm light cast by the floodlight towers down onto the field
+  function drawFieldGlow() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const fx of [0.12, 0.88]) {
+      const sx = Math.round(W * fx);
+      const grd = ctx.createRadialGradient(sx, UPPER_TOP + 2, 4, sx, UPPER_TOP + 2, W * 0.72);
+      grd.addColorStop(0, 'rgba(255,248,195,0.14)');
+      grd.addColorStop(0.35, 'rgba(255,248,195,0.07)');
+      grd.addColorStop(1, 'rgba(255,248,195,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, WALL_END, W, H - WALL_END);
+    }
+    ctx.restore();
+  }
+
+  // Three small players warming up on the field
+  function drawFieldPlayers() {
+    ctx.save();
+    const fg = glowFor(team) || glowFor(helmet);
+    if (fg) { ctx.shadowColor = fg; ctx.shadowBlur = 2; }
+    for (const p of fieldPlayers) {
+      const px2 = Math.round(p.x), py2 = Math.round(p.y);
+      const ht = 7, wd = 4, hh = 3;
+      const moving = Math.abs(Math.cos(p.phase)) > 0.08;
+      const step = Math.floor(frame / 5) % 2;
+      ctx.fillStyle = shade(team, 0.88);
+      ctx.fillRect(px2 - 2, py2 - ht, wd, ht);
+      ctx.fillStyle = shade(helmet, 0.88);
+      ctx.fillRect(px2 - 2, py2 - ht - hh, wd, hh);
+      ctx.fillStyle = '#d0d0d0';
+      if (moving) {
+        ctx.fillRect(px2 - 2 + (step ? 0 : 2), py2, 2, 3);
+        ctx.fillRect(px2 - 2 + (step ? 2 : 0), py2 + 1, 2, 2);
+      } else {
+        ctx.fillRect(px2 - 2, py2, 2, 3);
+        ctx.fillRect(px2, py2, 2, 3);
+      }
+    }
+    ctx.restore();
+  }
+
   function draw() {
     // Sky
     const sky = ctx.createLinearGradient(0, 0, 0, SKY_END);
     sky.addColorStop(0, '#02040c');
     sky.addColorStop(1, '#0e1838');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, SKY_END);
+    // Urban horizon glow at the treeline
+    const hz = ctx.createLinearGradient(0, SKY_END - 12, 0, SKY_END + 2);
+    hz.addColorStop(0, 'rgba(70,90,180,0)'); hz.addColorStop(0.5, 'rgba(80,100,200,0.09)'); hz.addColorStop(1, 'rgba(90,120,220,0.2)');
+    ctx.fillStyle = hz; ctx.fillRect(0, SKY_END - 12, W, 14);
+    // Stars — 2× denser, 1 in 4 twinkles
     const sr = rng(77);
-    ctx.fillStyle = '#9fb3ff';
-    for (let i = 0; i < W / 12; i++) ctx.fillRect(Math.floor(sr() * W), Math.floor(sr() * 22), 1, 1);
+    for (let i = 0; i < W / 6; i++) {
+      const sx = Math.floor(sr() * W), sy = Math.floor(sr() * 28);
+      const tw = i % 4 === 0 ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(frame * 0.09 + i * 2.3)) : 1;
+      ctx.globalAlpha = (0.4 + sr() * 0.6) * tw;
+      ctx.fillStyle = i % 9 === 0 ? '#fff4d4' : '#a8bfff';
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+    ctx.globalAlpha = 1;
     if (moon && moon.a > 0) drawMoon();
     if (skyFlash > 0.01) { ctx.fillStyle = rgba(flashRgb, skyFlash * 0.22); ctx.fillRect(0, 0, W, SKY_END); }
     drawSpotlights();
@@ -303,7 +374,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     ctx.fillStyle = '#11131a'; ctx.fillRect(0, UPPER_TOP - 2, W, 2); // roof edge
     // LED ribbon board between the decks, scrolling your name
     ctx.fillStyle = '#05060b'; ctx.fillRect(0, UPPER_END, W, BAND_END - UPPER_END);
-    ledTicker(`SUPERBOWL RIVALS  *  LET'S GO ${fanName}!  *  `, UPPER_END, -0.8, show ? `hsl(${(frame * 14) % 360},100%,62%)` : teamLite);
+    ledTicker(`SUPERBOWL RIVALS  *  LET'S GO ${fanName}!  *  `, UPPER_END, -0.8, show ? `hsl(${(frame * 14) % 360},100%,62%)` : confetti ? `hsl(${(frame * 4) % 360},100%,60%)` : teamLite);
     ctx.fillStyle = '#20232e'; ctx.fillRect(0, BAND_END, W, LOWER_END - BAND_END);
     // Aisles
     ctx.fillStyle = '#2b2f3b';
@@ -317,6 +388,15 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
       if (p.big) { ctx.fillStyle = '#e0b48a'; ctx.fillRect(p.x, p.y - 1 - lift, 1, 1); } // heads
       if (wave) { ctx.fillStyle = '#f0c8a0'; ctx.fillRect(p.x, p.y - lift - (p.big ? 2 : 1), 1, 1); }
     }
+    // Phone screens glowing — 3 % of crowd have phones out at any moment
+    { ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const pg = rng(9001 + Math.floor(frame / 7));
+      const pc = Math.floor(crowd.length * 0.03);
+      for (let k = 0; k < pc; k++) {
+        const fp = crowd[Math.floor(pg() * crowd.length)];
+        if (fp) { ctx.fillStyle = `rgba(190,215,255,${0.28 + pg() * 0.3})`; ctx.fillRect(fp.x, fp.y - 1, 2, 1); }
+      }
+      ctx.restore(); }
     drawFlags();
     // Camera flashes
     for (const f of flashes) { ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fillRect(f.x - 1, f.y - 1, 3, 3); }
@@ -335,7 +415,8 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     // Wall padding + sideline ad boards
     ctx.fillStyle = '#0d2a4a'; ctx.fillRect(0, LOWER_END, W, WALL_END - LOWER_END);
     ctx.fillStyle = '#05080f'; ctx.fillRect(0, LOWER_END + 1, W, 5);
-    ledTicker('TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  ', LOWER_END + 1, 0.6, show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : '#ffd54f');
+    const lowMsg = confetti ? 'HAPPY NEW YEAR 2027  *  TOUCHDOWN  *  MAKE SOME NOISE  *  FIREWORKS FESTIVAL  *  ' : 'TOUCHDOWN  *  MAKE SOME NOISE  *  DEFENSE!  *  ';
+    ledTicker(lowMsg, LOWER_END + 1, 0.6, show ? (frame % 4 < 2 ? '#ffffff' : '#ffd54f') : confetti ? `hsl(${(frame * 5 + 160) % 360},100%,60%)` : '#ffd54f');
     drawBoards();
 
     // Field: mowing stripes and yard lines converge toward a point far above
@@ -364,6 +445,8 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     }
     ctx.strokeStyle = shade(team, 0.9); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(cx, 126, 22, 6, 0, 0, Math.PI * 2); ctx.stroke();
+    drawFieldGlow();
+    drawFieldPlayers();
 
     // Near sideline and the bench area in front of us
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, NEAR_LINE, W, 2);
@@ -638,7 +721,9 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
   }
 
   function startShow() {
-    const kind = 'pyro'; // flame cannons only (no fireworks)
+    // During New Year, mix in aerial fireworks and combined shows
+    const kinds = confetti ? ['pyro', 'fireworks', 'fireworks', 'both'] : ['pyro'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
     show = { kind, t: 0, len: kind === 'pyro' ? 80 : 125 };
   }
   function burst(r) {
@@ -755,6 +840,7 @@ export function mountStadium(host, teamColor = 'blue', helmetColor = null, { cap
     frame++;
     if (snowy) { moveSnow(); moveSanta(); }
     else if (confetti) moveSnow();
+    moveFieldPlayers();
     moveShow();
     // Crowd stands up and sits down, and phones flash in the stands (about every 180 ms)
     if (frame % 4 === 0) {

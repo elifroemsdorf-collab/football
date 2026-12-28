@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'stadium-bg-v2',
+    title: 'STADIUM MAKEOVER',
+    items: [
+      'THE MAIN MENU BACKGROUND HAS A NEW LOOK: 3 PLAYERS WARMING UP ON THE FIELD, MORE STARS IN THE SKY WITH SOME THAT TWINKLE, AND WARM FLOODLIGHT GLOW ON THE GRASS.',
+      'DURING THE NEW YEAR EVENT: FIREWORKS AND PYRO SHOWS FIRE TOGETHER, THE LED BOARDS CYCLE THROUGH RAINBOW COLORS, AND PHONES GLOW IN THE CROWD STANDS.',
+    ],
+  },
+  {
     id: 'fireworks-festival-2',
     title: 'THE FIREWORKS FESTIVAL GOT WAY BIGGER',
     items: [
