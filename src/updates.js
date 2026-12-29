@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'haymaker',
+    title: 'NEW SKIN OF THE DAY: HAYMAKER',
+    items: [
+      'HAYMAKER IS THE DAILY SKIN NOW: A PRIZE FIGHTER WITH BIG RED GLOVES AND TAPED WRISTS, A NAVY BERET WITH A GOLD STAR, A GOLD CHAMPION BELT, NAVY CAMO PANTS, A KNEE BRACE AND A BANDAGE ACROSS THE NOSE. REPLACES LOOKOUT.',
+      'THE RED GLOVES STAY ON FOR EVERY TOUCHDOWN CELEBRATION.',
+    ],
+  },
+  {
     id: 'stadium-bg-v2',
     title: 'STADIUM MAKEOVER',
     items: [

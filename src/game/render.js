@@ -1233,13 +1233,15 @@ export class Renderer {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
-    const glove = '#ffffff';
-    const limb = (x0, y0, x1, y1, c = color) => {
+    const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
+    const glove = hay ? hay.glove : '#ffffff';
+    const limb = (x0, y0, x1, y1, c = hay ? hay.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
       for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - 1, Math.round(y0 + ((y1 - y0) * i) / n) - 1, 3, 3);
     };
-    const hand = (x, y) => { ctx.fillStyle = glove; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); };
+    const fist = hay ? 2 : 1;
+    const hand = (x, y) => { ctx.fillStyle = glove; ctx.fillRect(Math.round(x) - fist, Math.round(y) - fist, fist * 2 + 1, fist * 2 + 1); };
     const ball = (x, y) => {
       ctx.fillStyle = '#5a2d0c'; ctx.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
       ctx.fillStyle = '#8b4513'; ctx.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4);
@@ -2316,6 +2318,39 @@ export class Renderer {
       px(-5, -30, 10, 4, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap); // camo cap + brim
       px(-3, -30, 2, 1, h.camo); px(1, -29, 2, 1, h.camo2);
       px(-4, -27, 8, 2, h.gog); px(-3, -27, 2, 1, h.gogL); px(1, -27, 2, 1, h.gogL);   // tinted goggles over the eyes line
+    } else if (h.hay) {
+      // HAYMAKER (original design): a prize fighter. Navy beret with a gold star, short auburn hair, a bandage across the
+      // nose, a navy tank top with a gold collar, blue arm bands, big red gloves with taped wrists, a gold champion belt,
+      // navy camo pants, one knee brace and tall laced boots
+      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+      px(-6, -19, 12, 9, h.main); px(-6, -12, 12, 1, h.mainD);        // tank top
+      px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim);            // side stripes
+      px(-3, -20, 6, 1, h.skin); px(-2, -19, 4, 1, h.skin);           // neck
+      px(-3, -19, 1, 1, h.gold); px(2, -19, 1, 1, h.gold); px(-2, -18, 4, 1, h.gold);   // gold collar
+      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants);  // camo pants
+      for (const [x, y, w] of [[-6, -8, 2], [2, -9, 3], [-4, -6, 2], [3, -5, 3], [-6, -4, 2]]) mx(x, y, w, 1, h.camo);
+      for (const [x, y, w] of [[-4, -8, 2], [4, -7, 2], [-6, -6, 1], [-3, -5, 2]]) mx(x, y, w, 1, h.camo2);
+      mx(1, -7, 4, 3, h.brace); mx(2, -6, 2, 1, h.braceL);            // knee brace on one leg
+      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // tall laced boots (the foot in front steps)
+        px(x, -4, 4, 4, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole);
+        px(x + 1, -4, 1, 1, h.lace); px(x + 2, -3, 1, 1, h.lace); px(x + 1, -2, 1, 1, h.lace);
+      }
+      px(-6, -10, 12, 1, h.belt); px(-5, -10, 1, 1, h.gold); px(4, -10, 1, 1, h.gold);  // champion belt
+      px(-3, -11, 6, 3, h.gold); px(-2, -11, 4, 1, h.goldL); px(-1, -10, 2, 1, h.alt);
+      if (!this.noArms) for (const [x, g, y] of [[-9, -11, -armOff], [6, 6, armOff]]) { // bare arms, arm bands, big taped gloves
+        const out = x < 0 ? 0 : 1;
+        px(x, -19 + y, 3, 6, h.skin); px(x, -14 + y, 3, 1, h.skinD); px(x, -17 + y, 3, 2, h.band); px(x, -13 + y, 3, 1, h.tape);
+        px(g + 1 - out, -12 + y, 4, 1, h.gloveL); px(g, -11 + y, 5, 3, h.glove); px(g + 1, -8 + y, 3, 1, h.gloveD);
+        px(g, -9 + y, 5, 1, h.gloveD); px(x < 0 ? g + 4 : g, -12 + y, 1, 2, h.gloveD); px(g + 1 + out, -11 + y, 1, 1, h.gloveL);
+      }
+      px(-4, -28, 8, 9, h.skin);                                      // head
+      mx(-5, -28, 2, 6, h.hair); mx(-5, -23, 1, 1, h.hairD); px(-4, -28, 8, 1, h.hair); mx(3, -28, 1, 3, h.hair);
+      mx(-1, -25, 1, 1, h.hairD); mx(2, -25, 1, 1, h.hairD);          // brows
+      mx(-1, -24, 1, 1, h.eye); mx(2, -24, 1, 1, h.eye);
+      mx(0, -23, 2, 1, h.tape); mx(-1, -21, 3, 1, h.skinD);           // bandage across the nose, mouth
+      px(-5, -31, 10, 3, h.beret); px(-4, -32, 8, 1, h.beret); px(-1, -33, 1, 1, h.beretD);   // beret, flopping over to the back
+      mx(-7, -31, 2, 4, h.beret); mx(-7, -28, 2, 1, h.beretD); mx(-3, -32, 5, 1, h.beretL); px(-5, -29, 10, 1, h.beretD);
+      mx(2, -32, 1, 3, h.gold); mx(1, -31, 3, 1, h.gold); mx(2, -31, 1, 1, h.goldL);          // gold star
     } else if (h.recon) {
       // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
       // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair

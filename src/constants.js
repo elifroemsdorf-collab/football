@@ -175,6 +175,10 @@ export const HERO = {
   // goggles pushed up on it, a headset with a mic, a patterned teal bandana, a dark vest with brown straps, an arm
   // tattoo, gray-green cargo pants with knee pads
   lk_lookout: { name: 'LOOKOUT', hex: '#2f3b3a', helmet: '#45605b', main: '#2f3b3a', alt: '#6a4e32', trim: '#6a4e32', eye: '#1e2a3a', pants: '#4e5a52', pantsD: '#343d37', scarf: '#64908a', scarfD: '#3f625d', belt: '#3a2e22', beltD: '#9a9a90', knee: '#2c3430', kneeD: '#1c2220', wrap: '#2c3430', wrapL: '#3c4642', boot: '#26241f', hair: '#9c7638', cap: '#45605b', capD: '#33474a', gog: '#d88a1a', gogL: '#ffd27a', gogF: '#9aa0a6', phone: '#1c1c20', skin: '#d9a078', skinD: '#b07c58', tat: '#4a3424', recon: true, look: true },
+  // Daily skin (from Dec 28 2026, 4pm): HAYMAKER (original design): a prize fighter with a navy beret and gold star,
+  // short auburn hair, a bandage across the nose, a navy tank top with a gold collar, blue arm bands, big red gloves
+  // with taped wrists, a gold champion belt, navy camo pants, one knee brace and tall laced boots
+  hm_haymaker: { name: 'HAYMAKER', hex: '#2f4272', helmet: '#24335c', main: '#2f4272', mainD: '#25355e', alt: '#c62a30', trim: '#4a6ab0', eye: '#24402f', pants: '#2c3b5e', camo: '#1b2541', camo2: '#4f6596', belt: '#3a2416', gold: '#e8b430', goldL: '#fff0a8', glove: '#c62a30', gloveL: '#f0625c', gloveD: '#861a20', tape: '#f2efe6', band: '#4a7ad0', brace: '#15181f', braceL: '#7c8698', boot: '#1b2233', sole: '#0c0f18', lace: '#a9b6d2', hair: '#8a4326', hairD: '#5f2c18', skin: '#e3b08a', skinD: '#b98360', beret: '#24335c', beretL: '#40589c', beretD: '#151f3c', hay: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -264,6 +268,7 @@ export const OPS_ORDER = ['nt_ops'];
 export const PATH_ORDER = ['pf_finder'];
 export const RIDGE_ORDER = ['rg_runner'];
 export const LOOK_ORDER = ['lk_lookout'];
+export const HAY_ORDER = ['hm_haymaker'];
 // At 4pm Dec 19 2026 (game clock) the SCOUT SPECIALISTs leave and the 5 BONE SOLDIERs take over (owners keep the scouts).
 // At 4pm Dec 20 2026 the BONE SOLDIERs leave and RECON RUNNER is the skin of the day (owners keep the bones).
 // At 4pm Dec 21 2026 RECON RUNNER leaves and TRAIL RANGER is the skin of the day.
@@ -283,10 +288,12 @@ export const PATH_START = Date.parse('2026-12-25T22:00:00Z');   // 4:00pm Centra
 export const RIDGE_START = Date.parse('2026-12-26T22:00:00Z');  // 4:00pm Central
 // At 4pm Dec 27 2026 RIDGE RUNNER leaves and LOOKOUT is the skin of the day.
 export const LOOK_START = Date.parse('2026-12-27T22:00:00Z');   // 4:00pm Central
-export const dailyPool = (d = new Date()) => (d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
-export const DAILY_POOL = LOOK_ORDER;
+// At 4pm Dec 28 2026 LOOKOUT leaves and HAYMAKER is the skin of the day.
+export const HAY_START = Date.parse('2026-12-28T22:00:00Z');    // 4:00pm Central
+export const dailyPool = (d = new Date()) => (d.getTime() >= HAY_START ? HAY_ORDER : d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = HAY_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = [...HAY_ORDER, ...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 5;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);
