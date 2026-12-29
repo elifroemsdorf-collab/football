@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'road-riot',
+    title: 'NEW SKIN OF THE DAY: ROAD RIOT',
+    items: [
+      'ROAD RIOT IS THE DAILY SKIN NOW: A PUNK BIKER WITH A MOHAWK THAT BURNS LIKE A FLAME, A TEAL BANDANA MASK, A PLUM LEATHER JACKET WITH SILVER SPIKES AND A LIGHTNING BOLT, A BELT CHAIN AND RIPPED JEANS. REPLACES HAYMAKER.',
+      'THE MOHAWK FLICKERS AND THROWS OFF EMBERS WHILE YOU PLAY.',
+    ],
+  },
+  {
     id: 'forever-skins',
     title: 'NEW IN THE SHOP: FOREVER SKINS',
     items: [
