@@ -1234,8 +1234,8 @@ export class Renderer {
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
     const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
-    const glove = hay ? hay.glove : own && own.riot ? own.glove : '#ffffff';   // ROAD RIOT keeps the black gloves on
-    const limb = (x0, y0, x1, y1, c = hay ? hay.skin : color) => {
+    const glove = hay ? hay.glove : own && own.riot ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves
+    const limb = (x0, y0, x1, y1, c = hay ? hay.skin : own && own.riot ? own.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
       for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - 1, Math.round(y0 + ((y1 - y0) * i) / n) - 1, 3, 3);
@@ -2365,45 +2365,40 @@ export class Renderer {
       mx(-7, -31, 2, 4, h.beret); mx(-7, -28, 2, 1, h.beretD); mx(-3, -32, 5, 1, h.beretL); px(-5, -29, 10, 1, h.beretD);
       mx(2, -32, 1, 3, h.gold); mx(1, -31, 3, 1, h.gold); mx(2, -31, 1, 1, h.goldL);          // gold star
     } else if (h.riot) {
-      // ROAD RIOT (original design): a punk biker. A tall mohawk that burns like a flame, a teal bandana mask, a plum
-      // leather jacket with silver shoulder spikes and a yellow lightning bolt, a swinging belt chain, ripped jeans, big boots
+      // ROAD RIOT (original design): a rebel soldier. Short spiky black hair, a gold headband with flapping tails, war
+      // paint, a crimson sleeveless field jacket with a popped collar, a bullet bandolier, one steel shoulder guard, a
+      // gold arm band, charcoal cargo pants with a red stripe and tall boots
       const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
-      const t = this.time || 0;
-      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants);   // jeans
-      px(-1, -7, 2, 1, h.pantsD); px(-6, -9, 1, 6, h.pantsD); px(5, -9, 1, 6, h.pantsD);
-      mx(2, -6, 3, 1, h.skin); mx(2, -5, 3, 1, h.pantsL); mx(-5, -7, 2, 1, h.pantsL); mx(-4, -5, 2, 1, h.skin);   // rips
-      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // chunky boots (the foot in front steps)
-        px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 5, 1, h.sole); px(x, -3, 4, 1, h.chainD);
+      const wave = Math.round(Math.sin((this.time || 0) * 9));
+      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants);   // cargo pants
+      px(-1, -7, 2, 1, h.pantsD); px(-6, -9, 1, 6, h.pantsD); px(5, -9, 1, 6, h.pantsD); mx(3, -9, 1, 4, h.main);   // red stripe
+      mx(-5, -8, 3, 3, h.pantsL); mx(-5, -8, 3, 1, h.pantsD); mx(-4, -7, 1, 1, h.brass); // thigh pocket
+      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {        // tall boots (the foot in front steps)
+        px(x, -5, 4, 1, h.bootL); px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole); px(x + 1, -3, 2, 1, h.bootL);
       }
-      px(-6, -19, 12, 9, h.main); px(-6, -11, 12, 1, h.mainD);        // leather jacket
-      px(-1, -19, 2, 8, h.shirt); mx(1, -19, 1, 8, h.chainD);         // open over a black shirt, zipper teeth
-      px(-4, -19, 3, 2, h.mainL); px(1, -19, 3, 2, h.mainL); px(-3, -17, 2, 1, h.mainL); px(1, -17, 2, 1, h.mainL);   // lapels
-      mx(3, -17, 2, 1, h.alt); mx(2, -16, 2, 1, h.alt); mx(2, -15, 3, 1, h.alt); mx(3, -14, 1, 1, h.alt); mx(2, -13, 1, 1, h.alt);   // lightning bolt
-      mx(-5, -14, 3, 1, h.chain);                                     // pocket zip
-      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.chain); px(-4, -10, 1, 1, h.chain); px(3, -10, 1, 1, h.chain);   // studded belt
-      const sw = armOff ? (armOff > 0 ? 1 : 0) : 0;                   // the chain swings with the run
-      mx(-5, -9, 1, 1, h.chain); mx(-4, -8 + sw, 1, 1, h.chainD); mx(-3, -7 + sw, 1, 1, h.chain); mx(-2, -8 + sw, 1, 1, h.chainD); mx(-1, -9, 1, 1, h.chain);
-      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // leather sleeves, cuffs, black gloves
-        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -18 + y, 1, 6, h.mainD); px(x, -15 + y, 3, 1, h.mainL);
-        px(x, -13 + y, 3, 1, h.chain); px(x, -12 + y, 3, 2, h.glove); px(x < 0 ? x + 2 : x, -10 + y, 1, 1, h.skin);
+      px(-6, -19, 12, 9, h.main); px(-6, -19, 1, 9, h.mainD); px(5, -19, 1, 9, h.mainD); px(-6, -11, 12, 1, h.mainD);   // field jacket
+      px(-1, -19, 2, 8, h.shirt); mx(-5, -13, 3, 1, h.mainD);         // open over a black shirt, pocket flap
+      for (let k = 0; k < 7; k++) {                                   // bandolier, brass rounds along it
+        mx(-5 + k, -19 + k, 3, 2, h.strap); if (k % 2 === 0) { mx(-4 + k, -19 + k, 1, 2, h.brass); mx(-4 + k, -18 + k, 1, 1, h.brassD); }
       }
-      for (const x of [-9, -7, 6, 8]) { px(x, -21, 1, 2, h.spike); px(x, -19, 1, 1, h.chainD); }   // shoulder spikes
-      px(-4, -28, 8, 9, h.skin); mx(-4, -28, 3, 5, h.shave); mx(-3, -25, 1, 2, h.skinD);           // head, shaved sides, ear
-      mx(-3, -23, 1, 1, h.alt);                                       // earring
-      mx(-1, -26, 2, 1, h.fireD); mx(2, -26, 2, 1, h.fireD); mx(0, -25, 1, 1, h.eye); mx(2, -25, 1, 1, h.eye);   // brows, eyes
-      px(-4, -23, 8, 3, h.mask); px(-3, -20, 6, 1, h.mask); px(-1, -19, 2, 1, h.maskD); px(-4, -23, 8, 1, h.maskL);   // bandana mask
-      mx(-1, -21, 1, 1, h.maskD); mx(1, -22, 1, 1, h.maskD); mx(3, -21, 1, 1, h.maskD);
-      mx(-6, -22, 2, 1, h.mask); mx(-7, -21 + (Math.sin(t * 9) > 0 ? 1 : 0), 2, 1, h.maskD);      // knot flapping at the back
-      for (let i = 0; i < 8; i++) {                                   // mohawk: eight tongues of flame, tallest in the middle
-        const tall = [3, 4, 6, 7, 8, 7, 5, 3][i] + Math.round(Math.sin(t * 8 + i * 1.7) * 0.9), x = -5 + i;
-        mx(x, -28 - tall, 1, tall + 1, h.fireD);
-        mx(x, -28 - tall + 2, 1, Math.max(1, tall - 1), h.fire);
-        if (i > 1 && i < 7) mx(x, -30 - (i === 4 ? 1 : 0), 1, 3 + (i === 4 ? 1 : 0), h.fireL);
+      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.brass);         // belt
+      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // bare arms, torn sleeves, fingerless gloves
+        px(x, -19 + y, 3, 8, h.skin); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.skinD);
+        px(x, -19 + y, 3, 1, h.main); px(x < 0 ? x + 2 : x, -18 + y, 1, 1, h.mainD);
+        px(x, -13 + y, 3, 2, h.glove); px(x, -11 + y, 3, 1, h.skin);
+        if ((x < 0) === (f > 0)) { px(x, -16 + y, 3, 1, h.band); px(x, -15 + y, 3, 1, h.bandD); }   // gold band on the back arm
       }
-      for (let i = 0; i < 3; i++) {                                   // embers drifting off the back
-        const k = (t * 0.9 + i / 3) % 1;
-        if (k < 0.8) mx(-5 - Math.round(k * 5) + i, -33 - Math.round(k * 6), 1, 1, k < 0.4 ? h.fireL : h.fire);
-      }
+      mx(5, -21, 5, 1, h.steelL); mx(5, -20, 5, 2, h.steel); mx(5, -18, 5, 1, h.steelD); mx(7, -20, 1, 1, h.main);   // steel guard, front shoulder
+      px(-4, -28, 8, 9, h.skin); mx(-4, -28, 1, 7, h.skinD); mx(-3, -24, 1, 2, h.skinD);   // head, ear
+      mx(0, -25, 2, 1, h.hair); mx(3, -25, 1, 1, h.hair);             // brows
+      mx(0, -24, 1, 1, h.eye); mx(3, -24, 1, 1, h.eye);
+      mx(0, -23, 1, 2, h.paint); mx(3, -23, 1, 2, h.paint); mx(1, -21, 2, 1, h.skinD);   // war paint, mouth
+      px(-5, -20, 3, 2, h.mainL); px(2, -20, 3, 2, h.mainL); mx(-5, -21, 2, 1, h.mainL);   // popped collar
+      px(-4, -29, 8, 2, h.hair); mx(-5, -28, 1, 4, h.hair); mx(-4, -28, 1, 5, h.hair);   // short hair, faded at the back
+      for (const [x, y, n] of [[-5, -29, 1], [-4, -30, 1], [-3, -31, 2], [-1, -32, 3], [1, -31, 2], [2, -33, 4], [4, -31, 3]]) mx(x, y, x < 0 ? 1 : 2, n, h.hair);   // spikes
+      mx(-2, -30, 1, 2, h.hairL); mx(0, -31, 1, 2, h.hairL); mx(2, -32, 1, 2, h.hairL); mx(4, -30, 1, 1, h.hairL);
+      px(-4, -27, 8, 1, h.band); mx(-4, -27, 2, 1, h.bandD);          // headband
+      mx(-6, -27, 2, 2, h.band); mx(-7, -25, 2, 1, h.band); mx(-8 + (wave > 0 ? 1 : 0), -24, 2, 2, h.bandD); mx(-6, -25, 1, 3, h.bandD);   // knot, tails flapping behind
     } else if (h.recon) {
       // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
       // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair
