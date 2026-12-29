@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'forever-skins',
+    title: 'NEW IN THE SHOP: FOREVER SKINS',
+    items: [
+      'FOREVER SKINS IS A NEW SHOP SECTION FOR SKINS THAT NEVER LEAVE. THE FIRST ONE IS WEB SLINGER, BACK FOR 50 GOLD.',
+      'WEB SLINGER GOT A BIG NEW LOOK: BIG GLOWING LENSES, GLOWING WRIST WEB-SHOOTERS, A GLOWING WEB-BURST ON THE CHEST, LIGHT THAT RUNS ALONG THE WEB PATTERN AND A SCARF THAT FLAPS BEHIND. IF YOU ALREADY OWN IT, YOU GET THE NEW LOOK FOR FREE.',
+    ],
+  },
+  {
     id: 'haymaker',
     title: 'NEW SKIN OF THE DAY: HAYMAKER',
     items: [

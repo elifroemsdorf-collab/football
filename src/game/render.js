@@ -2120,22 +2120,35 @@ export class Renderer {
     } else if (h.ny) {
       drawNySkin(px, f, h, armOff, this.time || 0);   // New Year + Fireworks Festival skins (newyear-art.js)
     } else if (h.key === 'hero_web') {
-      // Red and blue suit with a black web pattern and big white eyes
-      px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);          // blue side panels
-      px(-6, -14, 12, 2, h.main);                                    // cover the jersey stripe
-      ctx.fillStyle = h.trim;
-      px(-4, -17, 8, 1, h.trim); px(-4, -13, 8, 1, h.trim); px(-4, -10, 8, 1, h.trim); // web rows
-      px(0, -19, 1, 11, h.trim); px(-3, -19, 1, 4, h.trim); px(3, -19, 1, 4, h.trim);  // web spokes
-      px(-1, -16, 3, 2, h.trim);                                     // spider emblem
-      px(-9, -18 - armOff, 3, 7, h.main); px(6, -18 + armOff, 3, 7, h.main);
-      px(-9, -12 - armOff, 3, 1, h.trim); px(6, -12 + armOff, 3, 1, h.trim); // web cuffs
-      // mask
-      px(-5, -29, 10, 10, '#6e0d14'); px(-4, -28, 8, 8, h.main);
-      px(-4, -26, 8, 1, h.trim); px(-4, -23, 8, 1, h.trim); px(0, -28, 1, 8, h.trim);
-      const ex = f > 0 ? sx - 2 : sx - 5;
-      ctx.fillStyle = h.trim; ctx.fillRect(ex, sy - 27, 3, 4); ctx.fillRect(ex + 4, sy - 27, 3, 4);
-      ctx.fillStyle = h.eye; ctx.fillRect(ex + 1, sy - 26, 1, 2); ctx.fillRect(ex + 5, sy - 26, 1, 2);
-      ctx.fillRect(ex, sy - 26, 1, 1); ctx.fillRect(ex + 6, sy - 26, 1, 1);
+      // WEB SLINGER (original): crimson suit with navy sides, a web pattern that light runs along, a glowing web-burst
+      // emblem, glowing wrist web-shooters, big glowing lenses and a ragged scarf flapping behind
+      const t = this.time || 0, pulse = 0.5 + 0.5 * Math.sin(t * 4);
+      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+      const lit = (fn, blur) => { ctx.save(); ctx.shadowColor = h.glow; ctx.shadowBlur = blur; fn(); ctx.restore(); };
+      const fl = Math.sin(t * 9) > 0 ? 1 : 0;
+      mx(-8, -20, 3, 2, h.scarf); mx(-10, -19 + fl, 3, 2, h.scarf); mx(-12, -18 - fl, 2, 2, h.scarfD); mx(-13, -17 + fl, 1, 1, h.scarfD);   // scarf tail
+      px(-6, -19, 12, 11, h.main); px(-6, -19, 2, 11, h.alt); px(4, -19, 2, 11, h.alt);   // suit + navy sides
+      px(-5, -19, 1, 11, h.altL); px(4, -19, 1, 11, h.altL); px(-4, -19, 8, 1, h.mainL);
+      px(-4, -17, 8, 1, h.trim); px(-4, -12, 8, 1, h.trim);                               // web rows
+      px(0, -19, 1, 9, h.trim); px(-3, -19, 1, 2, h.trim); px(3, -19, 1, 2, h.trim); px(-3, -12, 1, 2, h.trim); px(3, -12, 1, 2, h.trim);   // web spokes
+      const run = Math.floor(t * 10) % 14;                                                 // a spark of light runs along the web
+      if (run < 8) px(-4 + run, [-17, -12][Math.floor(t * 10 / 14) % 2], 1, 1, h.glow);
+      px(-6, -9, 12, 1, h.trim); px(-6, -8, 12, 1, h.alt);                                 // belt
+      lit(() => { px(-1, -16, 2, 3, h.glow); px(-2, -15, 4, 1, h.glow); px(-2, -17, 1, 1, h.glow); px(1, -17, 1, 1, h.glow); px(-2, -13, 1, 1, h.glow); px(1, -13, 1, 1, h.glow); }, 3 + pulse * 5);   // web-burst emblem
+      px(-1, -15, 2, 1, '#ffffff');
+      px(-5, -4, 4, 2, h.main); px(1, -4, 4, 2, h.main); px(-5, -4, 4, 1, h.mainL); px(1, -4, 4, 1, h.mainL);   // boot tops
+      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {              // arms: web sleeves, navy forearms, glowing shooters
+        px(x, -18 + y, 3, 7, h.main); px(x, -18 + y, 3, 1, h.mainL); px(x, -16 + y, 3, 1, h.trim);
+        px(x, -15 + y, 3, 2, h.alt); px(x, -12 + y, 3, 1, h.mainD);
+        lit(() => px(x, -13 + y, 3, 1, h.glow), 2 + pulse * 4);
+      }
+      px(-6, -20, 12, 2, h.scarf); px(-5, -20, 10, 1, h.scarfD);                           // scarf around the neck
+      px(-5, -29, 10, 9, h.mainD); px(-4, -28, 8, 8, h.main); px(-3, -28, 6, 1, h.mainL);  // mask
+      px(-4, -22, 8, 1, h.trim); px(0, -28, 1, 3, h.trim); mx(-4, -25, 2, 1, h.trim);      // web lines on the mask
+      const ex = f > 0 ? -2 : -5;
+      px(ex, -27, 3, 4, h.trim); px(ex + 4, -27, 3, 4, h.trim);                           // lens frames
+      lit(() => { px(ex, -26, 2, 2, h.eye); px(ex + 1, -25, 2, 2, h.eye); px(ex + 5, -26, 2, 2, h.eye); px(ex + 4, -25, 2, 2, h.eye); }, 2 + pulse * 4);   // big angled glowing lenses
+      px(ex + 1, -24, 1, 1, h.glow); px(ex + 5, -24, 1, 1, h.glow);
     } else if (h.key === 'hero_iron') {
       // Red armor with gold plates and a glowing chest light
       px(-6, -14, 12, 2, h.main);

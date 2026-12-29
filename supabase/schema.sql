@@ -1001,7 +1001,8 @@ grant execute on function public.settle_abandoned() to authenticated;
 create or replace function public._neon_skins() returns text[] language sql immutable as $$
   select array['neon_red','neon_orange','neon_yellow','neon_green','neon_blue','neon_indigo','neon_violet','neon_black','neon_white']
 $$;
--- The first 7 super heroes and their balls (not sold anymore; owners keep them)
+-- The first 7 super heroes and their balls (out of the SUPER HEROES section; owners keep them).
+-- WEB SLINGER (hero_web) is sold in the shop's FOREVER SKINS section (FOREVER_ORDER in src/constants.js).
 create or replace function public._hero_v1_skins() returns text[] language sql immutable as $$
   select array['hero_web','hero_iron','hero_claw','hero_thunder','hero_merc','hero_brute','hero_shield']
 $$;

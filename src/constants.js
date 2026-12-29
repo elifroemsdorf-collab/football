@@ -64,7 +64,9 @@ export function lookOf(p, medal) {
 // ---- Hero skins (shop, 50 gold each): full costumes, helmet included (can't be changed).
 // Worn as jersey_color 'hero_web' etc. Each has its own hex so the renderer can spot it.
 export const HERO = {
-  hero_web: { name: 'WEB SLINGER', hex: '#d0202e', helmet: '#d0202e', main: '#d0202e', alt: '#1f4fbf', trim: '#111111', eye: '#ffffff' },
+  // WEB SLINGER (original design, FOREVER SKINS): crimson suit with navy sides, a web pattern that light runs along,
+  // a glowing web-burst emblem, glowing wrist web-shooters, big glowing lenses and a ragged scarf flapping behind
+  hero_web: { name: 'WEB SLINGER', hex: '#d0202e', helmet: '#d0202e', main: '#d0202e', mainL: '#f0484f', mainD: '#8e1019', alt: '#16307a', altL: '#2a52c8', pants: '#16307a', trim: '#0b0d18', eye: '#ffffff', glow: '#7af0ff', scarf: '#101a3a', scarfD: '#0a1024' },
   hero_iron: { name: 'IRON TITAN', hex: '#9e1b1b', helmet: '#e0b030', main: '#a51c1c', alt: '#e0b030', trim: '#6a1010', eye: '#8ff6ff', pants: '#7e1414' },
   hero_claw: { name: 'CLAW', hex: '#f2c21b', helmet: '#f2c21b', main: '#f2c21b', alt: '#1d3e9e', trim: '#111111', eye: '#ffffff' },
   hero_thunder: { name: 'THUNDER GOD', hex: '#3d4a5c', helmet: '#c8d0d8', main: '#3d4a5c', alt: '#c8d0d8', trim: '#b01e1e', eye: '#9fe8ff', pants: '#2b2f3a' },
@@ -243,6 +245,8 @@ export const HERO_V1_ORDER = ['hero_web', 'hero_iron', 'hero_claw', 'hero_thunde
 export const HERO_SHOP = ['hero_mystic', 'hero_panther', 'hero_hex', 'hero_blaze', 'hero_justice', 'hero_surfer', 'hero_tree'];
 export const HERO_ORDER = [...HERO_SHOP, ...HERO_V1_ORDER];   // every hero (inventory, admin)
 export const HERO_PRICE = 50;
+// FOREVER SKINS: a shop section that never rotates out. Sold by buy_item() as a hero skin (50 gold).
+export const FOREVER_ORDER = ['hero_web'];
 // Super heroes on sale? Must match _heroes_on_sale() in supabase/schema.sql.
 export const HEROES_ON_SALE = true;
 // Earth Buddies and Food Fight are out of the shop (owners keep theirs). Must match

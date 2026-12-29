@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, HAY_ORDER, HAY_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, NY_BALLS, NY_CRATES, ALL_CRATES, NY_SKIN_ORDER, NY_CAPE_ORDER, NY_BALL_ORDER, NY_CAPES, NY_PASS_ITEMS, nyActive, currentPass, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, FOREVER_ORDER, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, HAY_ORDER, HAY_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, NY_BALLS, NY_CRATES, ALL_CRATES, NY_SKIN_ORDER, NY_CAPE_ORDER, NY_BALL_ORDER, NY_CAPES, NY_PASS_ITEMS, nyActive, currentPass, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountFireworks } from './fireworks.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -1423,6 +1423,7 @@ function crateReveal(kind, res, done, crate = ALL_CRATES[kind]) {
 // ------------------------------------------------------------------ shop: item close-up
 // Click a shop card to see the item big and moving, try it on your own player, read what it is, and buy it.
 const POP_INFO = {
+  'FOREVER SKINS': 'THIS ONE NEVER LEAVES THE SHOP. GLOWING LENSES, GLOWING WEB-SHOOTERS, LIGHT RUNNING ALONG THE WEB AND A SCARF THAT FLAPS BEHIND.',
   'DAILY SKINS': 'ONLY IN THE SHOP TODAY. NEW SKINS EVERY MIDNIGHT, SO GRAB IT WHILE IT\'S HERE!',
   'FOOD FIGHT': 'SILLY FOOD MASCOT GEAR WITH A BIG FOOD HEAD.',
   'MYTHIC BEASTS': 'LEGENDARY CREATURE COSTUMES: DRAGON, PHOENIX, GRIFFIN, KRAKEN, MINOTAUR AND YETI, WITH MATCHING BALLS AND CAPES.',
@@ -1539,7 +1540,7 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set([...HAY_ORDER, ...HERO_SHOP.flatMap((n) => [n, 'pack_' + n]), ...HERO_BALL_SHOP.map((k) => 'ball_' + k),
+  const NEW_IN_SHOP = new Set([...HAY_ORDER, ...FOREVER_ORDER, ...HERO_SHOP.flatMap((n) => [n, 'pack_' + n]), ...HERO_BALL_SHOP.map((k) => 'ball_' + k),
     ...MYTH_ORDER.flatMap((k) => ['mb_' + k, 'ball_' + k, 'cape_' + k, 'pack_myth_' + k])]);
   const today = dailySkins();
   // Until HAYMAKER arrives (4pm Dec 28), count down to that instead of midnight
@@ -1587,6 +1588,8 @@ async function shopScreen() {
           </div>`) : ''}
         ${sec('#e8503a', 'DAILY SKINS', `NEW SKINS IN <b class="daily-timer">${leftText(dailyLeft())}</b>`, grid(
           today.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: DAILY_PRICE, sub: 'TODAY ONLY' }))))}
+        ${sec('#7af0ff', 'FOREVER SKINS', 'ALWAYS IN THE SHOP · THEY NEVER LEAVE', grid(
+          FOREVER_ORDER.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE, sub: 'HERE FOREVER' }))))}
         ${HEROES_ON_SALE ? sec('#e53935', 'SUPER HEROES V2', 'FULL COSTUMES · THE HELMET COMES WITH THE SUIT', `
           ${label('SKINS', HERO_PRICE)}${grid(HERO_SHOP.map((n) => card({ art: heroArt(n), name: HERO[n].name, item: n, price: HERO_PRICE })))}
           ${label('FOOTBALLS', HERO_BALL_PRICE)}${grid(HERO_BALL_SHOP.map((k) => card({ art: `<canvas class="hb-pv" data-hb="${k}" width="120" height="72" aria-label="${HERO_BALLS[k].name}"></canvas>`,
