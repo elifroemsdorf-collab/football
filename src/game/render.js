@@ -1234,7 +1234,7 @@ export class Renderer {
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
     const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
-    const glove = hay ? hay.glove : own && own.riot ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves
+    const glove = hay ? hay.glove : own && (own.riot || own.noon) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves
     const limb = (x0, y0, x1, y1, c = hay ? hay.skin : own && own.riot ? own.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
@@ -2399,6 +2399,39 @@ export class Renderer {
       mx(-2, -30, 1, 2, h.hairL); mx(0, -31, 1, 2, h.hairL); mx(2, -32, 1, 2, h.hairL); mx(4, -30, 1, 1, h.hairL);
       px(-4, -27, 8, 1, h.band); mx(-4, -27, 2, 1, h.bandD);          // headband
       mx(-6, -27, 2, 2, h.band); mx(-7, -25, 2, 1, h.band); mx(-8 + (wave > 0 ? 1 : 0), -24, 2, 2, h.bandD); mx(-6, -25, 1, 3, h.bandD);   // knot, tails flapping behind
+    } else if (h.noon) {
+      // HIGH NOON (original design): a gunslinger. A big charcoal hat with a silver band that glints and a red feather, eyes
+      // glowing in the shade of the brim, a dark mustache, a turquoise and cream striped poncho with a swaying fringe, dark
+      // sleeves, a lasso on the hip, black pants with silver studs and tan boots with spurs
+      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+      const t = this.time || 0;
+      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants); px(-1, -7, 2, 1, h.pantsD);   // pants, studs down the side
+      mx(-5, -8, 1, 1, h.silver); mx(-5, -6, 1, 1, h.silver); mx(4, -8, 1, 1, h.silver); mx(4, -6, 1, 1, h.silver);
+      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // tan boots and spurs (the foot in front steps)
+        px(x, -5, 4, 1, h.bootD); px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole); px(x + 1, -4, 1, 2, h.bootD);
+        px((f > 0 ? x - 1 : x + 4) + s, -2, 1, 1, h.silver);
+      }
+      px(-6, -19, 12, 9, h.main); px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.silver);   // dark shirt, belt and buckle
+      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // dark sleeves, tan gloves
+        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.mainD); px(x, -13 + y, 3, 1, h.gloveD); px(x, -12 + y, 3, 2, h.glove);
+      }
+      const sway = Math.round(Math.sin(t * 5) * 0.6 - (armOff ? f * 0.5 : 0));
+      px(-8, -19, 16, 2, h.poncho); px(-8, -17, 16, 1, h.cream); px(-7, -16, 14, 1, h.poncho); px(-6, -15, 12, 1, h.rust);   // striped poncho, hanging to a point
+      px(-5, -14, 10, 1, h.poncho); px(-4, -13, 8, 1, h.cream); px(-3, -12, 6, 1, h.poncho);
+      for (let i = -6; i < 6; i += 3) px(i + 1, -17, 1, 1, h.ponchoD);                       // zigzag in the cream stripe
+      for (const [x, y] of [[-8, -16], [-6, -14], [-4, -12], [-2, -11], [1, -11], [3, -12], [5, -14], [7, -16]]) px(x + (y > -14 ? sway : 0), y, 1, 1, h.cream);   // fringe
+      mx(-7, -10, 4, 1, h.rope); mx(-8, -9, 1, 3, h.rope); mx(-3, -9, 1, 3, h.rope); mx(-7, -6, 4, 1, h.ropeD); mx(-6, -9, 1, 1, h.ropeD); mx(-5, -7, 1, 1, h.rope);   // coiled lasso
+      px(-4, -28, 8, 9, h.skin); px(-4, -27, 8, 3, h.shade); mx(-5, -27, 1, 4, h.helmet); mx(-4, -27, 1, 5, h.helmet);   // face in the hat's shade, sideburn
+      const eye = Math.sin(t * 3) > -0.92 ? h.eye : h.shade;          // eyes glow, and blink now and then
+      mx(0, -25, 1, 1, eye); mx(3, -25, 1, 1, eye);
+      mx(-1, -22, 5, 1, h.stache); mx(-1, -21, 1, 1, h.stache); mx(3, -21, 1, 1, h.stacheD); mx(0, -21, 1, 1, h.stacheD);   // mustache
+      px(-4, -20, 8, 1, h.cream); mx(-2, -19, 3, 1, h.rust);          // neck cloth
+      px(-8, -28, 16, 1, h.hat); px(-9, -29, 3, 1, h.hatL); px(6, -29, 3, 1, h.hatL); px(-6, -27, 12, 1, h.hatD);   // wide brim, curled up at the ends
+      px(-5, -31, 10, 3, h.hat); px(-5, -33, 10, 2, h.hat); px(-4, -34, 3, 1, h.hat); px(1, -34, 3, 1, h.hat); px(-1, -33, 2, 2, h.hatD);   // pinched crown
+      mx(-4, -33, 2, 1, h.hatL); mx(-5, -32, 1, 2, h.hatL);
+      px(-5, -30, 10, 1, h.silver); px(-5, -29, 10, 1, h.silverD);    // silver band
+      const g = Math.floor((t * 9) % 30); if (g < 9) mx(-5 + g, -30, 2, 1, h.silverL);   // a glint runs along it
+      mx(-5, -35, 1, 5, h.feather); mx(-6, -36, 1, 4, h.feather); mx(-4, -32, 1, 2, h.featherD); mx(-6, -33, 1, 1, h.featherD);   // red feather
     } else if (h.recon) {
       // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
       // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair
