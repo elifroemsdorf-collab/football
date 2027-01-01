@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'campfire-commando',
+    title: 'NEW SKIN OF THE DAY: CAMPFIRE COMMANDO',
+    items: [
+      'CAMPFIRE COMMANDO IS THE DAILY SKIN NOW: A WILDERNESS SURVIVOR WITH A CAMO HOOD, A LONG BRAID, FACE PAINT, A PACK WITH AN ORANGE BEDROLL AND FUR-TOPPED BOOTS. REPLACES HIGH NOON.',
+      'THE LANTERN ON THE PACK GLOWS, FLICKERS AND SWINGS WHILE YOU PLAY.',
+    ],
+  },
+  {
     id: 'high-noon',
     title: 'NEW SKIN OF THE DAY: HIGH NOON',
     items: [

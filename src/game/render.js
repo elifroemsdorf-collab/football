@@ -1234,7 +1234,7 @@ export class Renderer {
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
     const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
-    const glove = hay ? hay.glove : own && (own.riot || own.noon) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves
+    const glove = hay ? hay.glove : own && (own.riot || own.noon || own.camp) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves. CAMPFIRE COMMANDO: brown gloves
     const limb = (x0, y0, x1, y1, c = hay ? hay.skin : own && own.riot ? own.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
@@ -2432,6 +2432,40 @@ export class Renderer {
       px(-5, -30, 10, 1, h.silver); px(-5, -29, 10, 1, h.silverD);    // silver band
       const g = Math.floor((t * 9) % 30); if (g < 9) mx(-5 + g, -30, 2, 1, h.silverL);   // a glint runs along it
       mx(-5, -35, 1, 5, h.feather); mx(-6, -36, 1, 4, h.feather); mx(-4, -32, 1, 2, h.featherD); mx(-6, -33, 1, 1, h.featherD);   // red feather
+    } else if (h.camp) {
+      // CAMPFIRE COMMANDO (original design): a wilderness survivor. A gray-green camo hood and short cape, a long dark braid,
+      // face paint, a pack with an orange bedroll, a lantern that glows and swings, a rope across the chest, charcoal pants
+      // with wrapped shins and fur-topped boots
+      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+      const t = this.time || 0;
+      mx(-9, -19, 4, 9, h.pack); mx(-9, -11, 4, 1, h.packD); mx(-9, -15, 4, 1, h.packD);   // pack on the back
+      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 2, h.pants); px(1, -6, 5, 2, h.pants); px(-1, -7, 2, 1, h.pantsD);   // pants
+      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // wrapped shins, fur-topped boots (the foot in front steps)
+        px(x, -6, 4, 2, h.wrap); px(x, -5, 4, 1, h.wrapD); px(x - (x < 0 ? 1 : 0), -4, 5, 1, h.fur); px(x + 1, -4, 1, 1, h.furD); px(x + 3, -4, 1, 1, h.furD);
+        px(x, -3, 4, 1, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole);
+      }
+      px(-6, -19, 12, 9, h.main); px(-6, -11, 12, 1, h.mainD); mx(2, -14, 3, 2, h.mainL); mx(2, -14, 3, 1, h.mainD);   // jacket, chest pocket
+      px(-6, -10, 12, 1, h.packD); px(-1, -10, 2, 1, h.rope);         // belt
+      for (let k = 0; k < 7; k++) mx(-5 + k, -17 + k, 2, 1, k % 2 ? h.ropeD : h.rope);   // rope across the chest
+      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // jacket sleeves, wrapped wrists, brown gloves
+        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.mainD); px(x, -13 + y, 3, 1, h.wrap); px(x, -12 + y, 3, 2, h.glove);
+      }
+      px(-8, -20, 16, 2, h.camo); px(-7, -18, 14, 1, h.camo); px(-6, -17, 3, 1, h.camo); px(3, -17, 3, 1, h.camo); px(-1, -17, 2, 1, h.camo);   // short camo cape, ragged edge
+      for (const [x, y, w, c] of [[-7, -20, 2, h.camoD], [-3, -19, 3, h.camoL], [2, -20, 2, h.camoD], [5, -19, 2, h.camoL], [-6, -18, 2, h.camoL], [1, -18, 2, h.camoD]]) mx(x, y, w, 1, c);
+      mx(-12, -23, 6, 4, h.roll); mx(-12, -23, 6, 1, h.rollL); mx(-12, -20, 6, 1, h.rollD); mx(-10, -23, 1, 4, h.packD); mx(-11, -22, 1, 1, h.rollD);   // bedroll on top of the pack
+      px(-4, -28, 8, 8, h.skin); mx(1, -21, 2, 1, h.skinD);           // face, mouth
+      mx(-1, -26, 2, 1, h.hair); mx(2, -26, 2, 1, h.hair); mx(0, -25, 1, 1, h.eye); mx(3, -25, 1, 1, h.eye);   // brows, eyes
+      mx(-1, -23, 3, 1, h.paint); mx(3, -23, 1, 1, h.paint);          // face paint
+      px(-6, -30, 12, 3, h.camo); px(-5, -32, 10, 2, h.camo); px(-3, -33, 6, 1, h.camo); mx(-6, -27, 3, 7, h.camo); mx(4, -27, 2, 6, h.camo);   // hood
+      for (const [x, y, w, c] of [[-5, -31, 3, h.camoD], [0, -32, 3, h.camoL], [3, -30, 2, h.camoD], [-3, -29, 3, h.camoL], [-6, -26, 2, h.camoL], [-5, -23, 2, h.camoD], [5, -25, 1, h.camoL], [-1, -30, 2, h.camoD]]) mx(x, y, w, 1, c);
+      px(-4, -27, 8, 1, h.hair); mx(-3, -26, 1, 4, h.hair); mx(-7, -31, 2, 3, h.camoD);   // hair under the hood, hood point at the back
+      for (let i = 0; i < 4; i++) { mx(3, -21 + i * 2, 2, 2, h.hair); mx(3 + (i % 2), -21 + i * 2, 1, 1, h.hairL); }   // long braid over the front shoulder
+      mx(3, -13, 2, 1, h.alt); mx(3, -12, 1, 1, h.hair);              // orange tie
+      const sw = Math.round(Math.sin(t * 4) * 0.8 - (armOff ? 0.6 : 0)), lx = -12 + sw;   // lantern hanging off the pack, swinging
+      const a = ctx.globalAlpha; ctx.globalAlpha = a * (0.2 + Math.sin(t * 11) * 0.05);
+      mx(lx - 2, -18, 7, 11, h.glow); mx(lx - 3, -17, 1, 9, h.glow); mx(lx + 5, -17, 1, 9, h.glow); mx(lx - 4, -15, 1, 5, h.glow); mx(lx + 6, -15, 1, 5, h.glow); ctx.globalAlpha = a;
+      mx(-11, -18, 1, 2, h.ropeD); mx(lx, -16, 3, 1, h.lamp); mx(lx - 1, -15, 5, 1, h.lamp); mx(lx - 1, -11, 5, 1, h.lamp);
+      mx(lx - 1, -14, 5, 3, h.glow); mx(lx + 1, Math.sin(t * 11) > 0 ? -14 : -13, 1, 2, h.glowL); mx(lx - 1, -14, 1, 3, h.lamp); mx(lx + 3, -14, 1, 3, h.lamp);
     } else if (h.recon) {
       // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
       // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair
