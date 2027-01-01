@@ -193,6 +193,9 @@ export const HERO = {
   // hood and cape, a long dark braid, face paint, a pack with an orange bedroll, a lantern that glows and swings,
   // a rope across the chest, charcoal pants with wrapped shins and fur-topped boots
   cf_camp: { name: 'CAMPFIRE COMMANDO', hex: '#3d4440', helmet: '#4d574e', main: '#3d4440', mainD: '#292e2b', mainL: '#59625c', alt: '#ff9a2e', trim: '#ff9a2e', eye: '#1c2a24', camo: '#66715f', camoL: '#8f9a84', camoD: '#38413a', pants: '#2b2d33', pantsD: '#1b1c21', wrap: '#a08a68', wrapD: '#74624a', fur: '#d9cfbc', furD: '#a99e8a', boot: '#33271f', sole: '#15100c', pack: '#6a4a2e', packD: '#472f1b', roll: '#d9642a', rollL: '#f29a52', rollD: '#96401a', rope: '#d2b47a', ropeD: '#98794a', glove: '#3a2c22', lamp: '#2a2624', glow: '#ffb33e', glowL: '#fff0b0', hair: '#2a1a16', hairL: '#54352a', skin: '#d8a078', skinD: '#a87352', paint: '#4a5a44', camp: true },
+  // Daily skin (from Jan 1 2027, 4pm): THUNDERCOAT (original design): a storm hunter in a yellow raincoat with a big hood,
+  // round goggles that glow cyan, a navy scarf over the mouth, a lightning rod pack that sparks, and teal rain boots
+  tc_coat: { name: 'THUNDERCOAT', hex: '#f0b81c', helmet: '#f0b81c', main: '#f0b81c', mainD: '#b9820f', mainL: '#ffdf6b', alt: '#5ff0ff', trim: '#5ff0ff', eye: '#5ff0ff', eyeL: '#e6fdff', rim: '#3a3f4a', strap: '#22262e', stripe: '#e8eef2', scarf: '#24365e', scarfD: '#16233f', pants: '#2a3142', pantsD: '#1b202c', boot: '#1f8a8a', bootL: '#45b8b2', sole: '#0f4747', pack: '#4a505c', packD: '#2f343d', rod: '#c9d2da', glove: '#22262e', skin: '#8a5a3c', skinD: '#6b432b', storm: true },
   // BLOCK MINE EVENT (original characters): 2 free starter miners + 8 skins from the SKIN TRADER (gems)
   bm_pip: { name: 'PROSPECTOR PIP', hex: '#3a6ea6', helmet: '#f2c21b', main: '#3a6ea6', alt: '#8a5a2b', trim: '#5a3a1b', eye: '#111111', pants: '#8a5a2b', bm: 'pip' },
   bm_dot: { name: 'DIGGER DOT', hex: '#3f8a4a', helmet: '#c2402a', main: '#3f8a4a', alt: '#d9b36a', trim: '#2a2a2a', eye: '#111111', pants: '#4a3a2a', bm: 'dot' },
@@ -288,6 +291,7 @@ export const HAY_ORDER = ['hm_haymaker'];
 export const RIOT_ORDER = ['rd_riot'];
 export const NOON_ORDER = ['hn_noon'];
 export const CAMP_ORDER = ['cf_camp'];
+export const COAT_ORDER = ['tc_coat'];
 // At 4pm Dec 19 2026 (game clock) the SCOUT SPECIALISTs leave and the 5 BONE SOLDIERs take over (owners keep the scouts).
 // At 4pm Dec 20 2026 the BONE SOLDIERs leave and RECON RUNNER is the skin of the day (owners keep the bones).
 // At 4pm Dec 21 2026 RECON RUNNER leaves and TRAIL RANGER is the skin of the day.
@@ -315,12 +319,12 @@ export const RIOT_START = Date.parse('2026-12-29T22:00:00Z');   // 4:00pm Centra
 export const NOON_START = Date.parse('2026-12-30T22:00:00Z');   // 4:00pm Central
 // At midnight Jan 1 2027 HIGH NOON leaves and CAMPFIRE COMMANDO is the skin of the day.
 export const CAMP_START = Date.parse('2027-01-01T06:00:00Z');   // midnight Central
-// ROAD RIOT comes back on Jan 1 2027 at 4pm and CAMPFIRE COMMANDO leaves.
-export const RIOT2_START = Date.parse('2027-01-01T22:00:00Z');   // 4:00pm Central
-export const dailyPool = (d = new Date()) => (d.getTime() >= RIOT2_START ? RIOT_ORDER : d.getTime() >= CAMP_START ? CAMP_ORDER : d.getTime() >= NOON_START ? NOON_ORDER : d.getTime() >= RIOT_START ? RIOT_ORDER : d.getTime() >= HAY_START ? HAY_ORDER : d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
-export const DAILY_POOL = RIOT_ORDER;
+// At 4pm Jan 1 2027 CAMPFIRE COMMANDO leaves and THUNDERCOAT is the skin of the day.
+export const COAT_START = Date.parse('2027-01-01T22:00:00Z');   // 4:00pm Central
+export const dailyPool = (d = new Date()) => (d.getTime() >= COAT_START ? COAT_ORDER : d.getTime() >= CAMP_START ? CAMP_ORDER : d.getTime() >= NOON_START ? NOON_ORDER : d.getTime() >= RIOT_START ? RIOT_ORDER : d.getTime() >= HAY_START ? HAY_ORDER : d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = COAT_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
-export const DAILY_ALL = [...CAMP_ORDER, ...NOON_ORDER, ...RIOT_ORDER, ...HAY_ORDER, ...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
+export const DAILY_ALL = [...COAT_ORDER, ...CAMP_ORDER, ...NOON_ORDER, ...RIOT_ORDER, ...HAY_ORDER, ...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 5;
 export function dailySkins(d = new Date()) {
   const c = gameClock(d);

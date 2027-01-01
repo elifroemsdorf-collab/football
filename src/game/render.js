@@ -1234,7 +1234,7 @@ export class Renderer {
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
     const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
-    const glove = hay ? hay.glove : own && (own.riot || own.noon || own.camp) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves. CAMPFIRE COMMANDO: brown gloves
+    const glove = hay ? hay.glove : own && (own.riot || own.noon || own.camp || own.storm) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves. CAMPFIRE COMMANDO: brown gloves
     const limb = (x0, y0, x1, y1, c = hay ? hay.skin : own && own.riot ? own.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
@@ -2466,6 +2466,41 @@ export class Renderer {
       mx(lx - 2, -18, 7, 11, h.glow); mx(lx - 3, -17, 1, 9, h.glow); mx(lx + 5, -17, 1, 9, h.glow); mx(lx - 4, -15, 1, 5, h.glow); mx(lx + 6, -15, 1, 5, h.glow); ctx.globalAlpha = a;
       mx(-11, -18, 1, 2, h.ropeD); mx(lx, -16, 3, 1, h.lamp); mx(lx - 1, -15, 5, 1, h.lamp); mx(lx - 1, -11, 5, 1, h.lamp);
       mx(lx - 1, -14, 5, 3, h.glow); mx(lx + 1, Math.sin(t * 11) > 0 ? -14 : -13, 1, 2, h.glowL); mx(lx - 1, -14, 1, 3, h.lamp); mx(lx + 3, -14, 1, 3, h.lamp);
+    } else if (h.storm) {
+      // THUNDERCOAT (original design): a storm hunter. A yellow raincoat with a big hood and a flared hem, round goggles that
+      // glow cyan, a navy scarf over the mouth with a tail that flaps, a lightning rod pack that sparks, teal rain boots
+      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+      const t = this.time || 0;
+      mx(-10, -19, 5, 9, h.pack); mx(-10, -19, 5, 1, h.rod); mx(-10, -11, 5, 1, h.packD); mx(-9, -16, 2, 2, Math.sin(t * 5) > 0 ? h.alt : h.packD);   // pack with a blinking light
+      mx(-9, -33, 1, 14, h.rod); mx(-10, -30, 3, 1, h.rod); mx(-10, -26, 3, 1, h.rod); mx(-9, -34, 1, 1, h.eyeL);   // lightning rod
+      px(-5, -7, 4, 3, h.pants); px(1, -7, 4, 3, h.pants); px(-1, -7, 2, 1, h.pantsD);   // pants
+      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // tall rain boots (the foot in front steps)
+        px(x, -5, 4, 1, h.bootL); px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole);
+      }
+      px(-6, -19, 12, 10, h.main); px(-7, -9, 14, 2, h.main); px(-7, -7, 14, 1, h.mainD);   // coat, flared hem
+      mx(-6, -18, 2, 10, h.mainD); mx(0, -17, 1, 10, h.mainD);        // shade, front seam
+      px(-6, -12, 12, 1, h.stripe); mx(2, -10, 3, 1, h.mainD);        // reflective stripe, pocket
+      for (const y of [-15, -13, -10]) mx(1, y, 1, 1, h.strap);       // toggles
+      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // wide sleeves, dark gloves
+        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -18 + y, 1, 6, h.mainD); px(x, -14 + y, 3, 1, h.stripe); px(x, -12 + y, 3, 2, h.glove);
+      }
+      px(-4, -28, 8, 8, h.skin); mx(-4, -28, 2, 8, h.skinD);          // face
+      px(-5, -22, 10, 3, h.scarf); px(-6, -20, 12, 2, h.scarf); mx(-2, -21, 5, 1, h.scarfD); mx(0, -19, 4, 1, h.scarfD);   // scarf over the mouth
+      const fl = Math.round(Math.sin(t * 7));                         // scarf tail flapping behind
+      mx(-9, -20, 3, 2, h.scarf); mx(-12, -20 + fl, 3, 2, h.scarf); mx(-13, -19 + fl, 1, 1, h.scarfD);
+      px(-6, -31, 12, 3, h.main); px(-5, -33, 10, 2, h.main); px(-3, -34, 6, 1, h.main); mx(-6, -28, 3, 7, h.main); mx(5, -28, 1, 6, h.main);   // big hood
+      mx(-6, -30, 1, 9, h.mainD); mx(-3, -28, 1, 6, h.mainD); mx(-1, -33, 4, 1, h.mainL); mx(1, -32, 3, 1, h.mainL); mx(-3, -29, 10, 1, h.mainD); mx(4, -30, 3, 1, h.main);   // shade, shine, brim
+      mx(-2, -27, 7, 1, h.rim); mx(-2, -26, 7, 2, h.rim); mx(-2, -24, 7, 1, h.rim);   // goggles
+      ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 6;
+      mx(-1, -26, 2, 2, h.eye); mx(2, -26, 2, 2, h.eye); ctx.restore();
+      mx(0, -26, 1, 1, h.eyeL); mx(3, -26, 1, 1, h.eyeL);
+      const z = t * 1.3 % 1;                                          // every so often a bolt jumps off the rod
+      if (z < 0.3) {
+        const b = Math.floor(z * 20) % 2;
+        ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 8;
+        for (const [x, y, w, hh] of b ? [[-10, -36, 1, 2], [-11, -37, 1, 2], [-12, -35, 2, 1], [-7, -36, 2, 1]] : [[-8, -37, 1, 2], [-7, -38, 1, 2], [-11, -34, 2, 1], [-12, -33, 1, 1]]) mx(x, y, w, hh, h.eyeL);
+        ctx.restore();
+      }
     } else if (h.recon) {
       // RECON RUNNER (original design): charcoal sleeveless vest, bunched olive-yellow scarf, bare arms with dark
       // wrist wraps, a yellow belt, dark cargo pants with a thigh pouch, yellow knee pads, short black hair
