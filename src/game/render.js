@@ -1233,14 +1233,14 @@ export class Renderer {
     const ctx = this.x;
     sx = Math.round(sx); sy = Math.round(sy);
     const f = facing > 0 ? 1 : -1;
-    const own = heroFor(color), hay = own && own.hay ? own : null;   // HAYMAKER celebrates with bare arms and big red gloves
-    const glove = hay ? hay.glove : own && (own.riot || own.noon || own.camp || own.storm) ? own.glove : '#ffffff';   // ROAD RIOT: bare arms, dark gloves. HIGH NOON: tan gloves. CAMPFIRE COMMANDO: brown gloves
-    const limb = (x0, y0, x1, y1, c = hay ? hay.skin : own && own.riot ? own.skin : color) => {
+    const own = heroFor(color), op = own && own.op ? own : null;   // the bare-armed daily skins (opDetails) celebrate with bare arms and their own gloves
+    const glove = op || (own && own.storm) ? own.glove : '#ffffff';
+    const limb = (x0, y0, x1, y1, c = op ? op.skin : color) => {
       const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
       ctx.fillStyle = c;
       for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - 1, Math.round(y0 + ((y1 - y0) * i) / n) - 1, 3, 3);
     };
-    const fist = hay ? 2 : 1;
+    const fist = 1;
     const hand = (x, y) => { ctx.fillStyle = glove; ctx.fillRect(Math.round(x) - fist, Math.round(y) - fist, fist * 2 + 1, fist * 2 + 1); };
     const ball = (x, y) => {
       ctx.fillStyle = '#5a2d0c'; ctx.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
@@ -2111,6 +2111,112 @@ export class Renderer {
     px(e1 + 1, -26, 1, 1, '#ffffff'); px(e2 + 1, -26, 1, 1, '#ffffff');   // hot center
   }
 
+  // The bare-armed daily skins share one body (tank top or vest, cargo pants, gloves, boots), then each gets its own
+  // hat, hair and chest. h.op: hay = HAYMAKER, riot = ROAD RIOT, noon = HIGH NOON, camp = CAMPFIRE COMMANDO,
+  // scout = SCOUT SPECIALISTs, grave = GRAVE TROOPERs, air = AIRBORNE ATTACK SOLDIERs. All original designs.
+  opDetails(px, f, h, armOff) {
+    const ctx = this.x, t = this.time || 0, k = h.op;
+    const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
+    const star = (x, y) => { mx(x + 1, y - 1, 1, 3, h.badge); mx(x, y, 3, 1, h.badge); mx(x + 1, y, 1, 1, h.badgeL); };
+    // ---- legs: cargo pants, a strapped pouch on the back thigh, a knee pad, boots (the foot in front steps)
+    px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants); px(-1, -7, 2, 1, h.pantsD);
+    if (h.camo) for (const [x, y, w, c] of [[-5, -9, 2, h.pantsL], [1, -8, 3, h.pantsL], [-3, -7, 2, h.pantsD], [3, -6, 2, h.pantsD], [-5, -5, 2, h.pantsL], [2, -5, 2, h.pantsL]]) mx(x, y, w, 1, c);
+    mx(-6, -8, 3, 3, h.strap); mx(-6, -8, 3, 1, h.pantsD); mx(-3, -7, 2, 1, h.strap);
+    mx(1, -6, 4, 2, h.pantsL); mx(1, -6, 4, 1, h.pantsD);
+    for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {
+      px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole); px(x + 1, -3, 2, 1, h.pantsD);
+    }
+    // ---- top: shaded sides, neck hole, shoulder straps
+    px(-6, -19, 12, 9, h.main); px(-6, -17, 1, 7, h.mainD); px(5, -17, 1, 7, h.mainD); px(-6, -11, 12, 1, h.mainD);
+    px(-3, -20, 6, 1, h.skinD); px(-2, -19, 4, 1, h.skin);
+    px(-6, -19, 1, 2, h.skin); px(5, -19, 1, 2, h.skin);
+    px(-5, -19, 1, 8, h.strap); px(4, -19, 1, 8, h.strap);
+    px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.buckle);
+    // ---- bare arms, a band on the back arm, gloves with long cuffs
+    if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {
+      px(x, -19 + y, 3, 7, h.skin); px(x < 0 ? x : x + 2, -18 + y, 1, 5, h.skinD);
+      if ((x < 0) === (f > 0)) px(x, -16 + y, 3, 2, h.band);
+      px(x, -13 + y, 3, 1, h.gloveD); px(x, -12 + y, 3, 2, h.glove);
+    }
+    // ---- face
+    px(-4, -28, 8, 8, h.skin); mx(-4, -28, 1, 8, h.skinD); mx(-3, -24, 1, 2, h.skinD);
+    mx(0, -26, 1, 1, h.skinD); mx(3, -26, 1, 1, h.skinD); mx(0, -24, 1, 1, h.eye); mx(3, -24, 1, 1, h.eye);
+    mx(1, -21, 2, 1, h.lip);
+    const tags = (c) => { mx(-2, -18, 1, 1, c); mx(1, -18, 1, 1, c); mx(-1, -17, 2, 1, c); mx(0, -16, 1, 2, '#dfe5ec'); mx(-1, -16, 1, 1, '#a9b1bd'); };
+    const spikes = () => {                                            // short spiky hair, shaved at the back
+      px(-4, -29, 8, 2, h.hair); mx(-5, -28, 1, 3, h.hair); mx(-4, -27, 1, 3, h.hair);
+      for (const [x, y, n] of [[-5, -30, 2], [-3, -31, 2], [-1, -32, 3], [1, -31, 2], [3, -32, 4]]) mx(x, y, 2, n, h.hair);
+      mx(-2, -30, 1, 1, h.hairL); mx(0, -31, 1, 2, h.hairL); mx(3, -31, 1, 2, h.hairL); mx(2, -29, 1, 1, h.hairL);
+    };
+    if (k === 'hay') {
+      // dark knit tank, olive-gold collar, dog tags, a black beret with a gold star, taped fists
+      px(-3, -18, 6, 1, h.trim); mx(-3, -19, 1, 1, h.trim); mx(2, -19, 1, 1, h.trim); tags(h.trim);
+      for (const y of [-15, -13]) { mx(-4, y, 2, 1, h.mainL); mx(2, y, 2, 1, h.mainL); }
+      mx(-5, -28, 2, 5, h.hair); px(-4, -28, 8, 1, h.hair); mx(-4, -24, 1, 1, h.hairL);
+      px(-5, -30, 10, 2, h.hat); px(-5, -29, 10, 1, h.hatL); px(-5, -32, 9, 2, h.hat); mx(-7, -32, 4, 3, h.hat); mx(-8, -30, 2, 2, h.hat); mx(-4, -32, 5, 1, h.hatL);
+      star(1, -31);
+    } else if (k === 'riot') {
+      // all in rust red: a knit tank and matching pants with dark straps, dog tags, spiky hair, a gold earring and arm band
+      for (const y of [-16, -14, -12]) { mx(-4, y, 2, 1, h.mainL); mx(2, y, 2, 1, h.mainL); }
+      tags('#8d95a1'); mx(1, -8, 5, 1, h.pantsL); mx(1, -4, 4, 1, h.pantsL);
+      spikes(); mx(-3, -22, 1, 1, h.trim);
+    } else if (k === 'noon') {
+      // charcoal vest, a big red bandana, a black hat with a red band and edge, long black hair, a goatee, a lasso and a silver star
+      mx(0, -17, 1, 7, h.mainD); mx(-4, -13, 3, 2, h.mainL); mx(-4, -13, 3, 1, h.mainD);
+      px(-5, -21, 10, 3, h.scarf); px(-4, -18, 8, 1, h.scarf); px(-3, -17, 6, 1, h.scarf); px(-2, -16, 4, 1, h.scarf); px(-1, -15, 2, 2, h.scarf);
+      mx(-3, -19, 4, 1, h.scarfD); mx(0, -17, 2, 1, h.scarfD); mx(2, -20, 2, 1, h.scarfD);
+      mx(-7, -10, 4, 1, h.rope); mx(-8, -9, 1, 3, h.rope); mx(-3, -9, 1, 3, h.rope); mx(-7, -6, 4, 1, h.ropeD); mx(-6, -8, 2, 2, h.pantsD);   // lasso on the hip
+      mx(-6, -28, 3, 9, h.hair); mx(-7, -23, 2, 5, h.hair); mx(-5, -26, 1, 6, h.hairL); mx(4, -27, 1, 6, h.hair);   // long hair
+      px(-4, -27, 8, 1, h.skinD); mx(-1, -22, 5, 1, h.hair); mx(1, -21, 2, 1, h.lip);   // shade, mustache
+      px(-9, -28, 18, 1, h.hat); px(-9, -29, 2, 1, h.alt); px(7, -29, 2, 1, h.alt); px(-7, -29, 14, 1, h.hatL);   // wide brim, red edge
+      px(-5, -31, 10, 2, h.alt); px(-5, -33, 10, 2, h.hat); px(-4, -34, 3, 1, h.hat); px(1, -34, 3, 1, h.hat); mx(-4, -33, 3, 1, h.hatL);   // red band, pinched crown
+      star(0, -30);
+    } else if (k === 'camp') {
+      // black tank with a white campfire print, a patched black cap, a dark ponytail with an orange tie, gray camo, a glowing lantern
+      for (const [x, y, w] of [[0, -18, 1], [-1, -17, 2], [-2, -16, 4], [-2, -15, 4], [-1, -14, 2]]) mx(x, y, w, 1, h.badge);
+      mx(0, -15, 1, 2, h.glow); mx(-3, -13, 6, 1, h.badge); mx(-2, -12, 1, 1, h.badge); mx(1, -12, 1, 1, h.badge);
+      mx(-5, -28, 2, 5, h.hair); mx(-7, -26, 2, 3, h.hair); mx(-8, -25, 3, 6, h.hair); mx(-7, -20, 2, 2, h.hair); mx(-7, -24, 1, 4, h.hairL); mx(-6, -26, 1, 2, h.alt);   // ponytail
+      mx(-3, -27, 3, 1, h.hair);
+      px(-5, -31, 10, 3, h.hat); px(-4, -32, 8, 1, h.hat); mx(3, -29, 6, 1, h.hat); mx(3, -28, 5, 1, h.mainD); px(-5, -29, 10, 1, h.hatL);   // cap
+      mx(1, -32, 1, 1, h.badge); mx(0, -31, 3, 1, h.badge); mx(1, -30, 1, 1, h.badgeL); mx(-4, -31, 2, 1, h.badge); mx(-3, -30, 1, 1, h.badge);   // patches
+      const sw = Math.round(Math.sin(t * 4) * 0.8), a = ctx.globalAlpha;   // lantern on the hip, swinging
+      ctx.globalAlpha = a * (0.22 + Math.sin(t * 11) * 0.05); mx(-11 + sw, -10, 7, 7, h.glow); mx(-10 + sw, -11, 5, 9, h.glow); ctx.globalAlpha = a;
+      mx(-9 + sw, -10, 3, 1, h.lamp); mx(-9 + sw, -5, 3, 1, h.lamp); mx(-9 + sw, -9, 3, 4, h.glow); mx(-8 + sw, -8, 1, 2, h.glowL);
+    } else if (k === 'scout') {
+      // white tank with a gray camo print, dog tags, tan straps, khaki pants, a gray field hat with a gold chevron (NO HAT: spiky hair)
+      for (const [x, y, w] of [[-4, -16, 2], [2, -15, 2], [-3, -13, 3], [1, -12, 3]]) mx(x, y, w, 1, h.trim);
+      tags('#5f6a86');
+      if (h.noHat) spikes();
+      else {
+        mx(-5, -28, 2, 4, h.hair); px(-4, -28, 8, 1, h.hair);
+        px(-5, -32, 10, 3, h.hat); px(-4, -33, 8, 1, h.hat); mx(-3, -33, 4, 1, h.hatL); px(-5, -30, 10, 1, h.hatD);   // field hat, band
+        px(-7, -29, 14, 1, h.hatL); px(-7, -28, 14, 1, h.hatD); px(-8, -28, 1, 1, h.hatD); px(7, -28, 1, 1, h.hatD);   // brim all around
+        mx(1, -32, 1, 1, h.badge); mx(0, -31, 1, 1, h.badge); mx(2, -31, 1, 1, h.badge); mx(1, -31, 1, 1, h.badgeL);
+      }
+    } else if (k === 'grave') {
+      // undead skin with stitches, glowing eyes and torn patches, a dark tank, hair tied up in a messy knot, goggles pushed up
+      mx(0, -17, 1, 6, h.mainD); mx(-3, -15, 2, 1, h.mainL); mx(2, -15, 2, 1, h.mainL); tags('#8d95a1');
+      if (!this.noArms) { px(-8, -18 - armOff, 1, 2, h.mark); px(7, -16 + armOff, 1, 2, h.mark); px(6, -14 + armOff, 2, 1, h.stitch); }
+      ctx.save(); ctx.shadowColor = h.eye; ctx.shadowBlur = 3; mx(0, -25, 1, 2, h.eye); mx(3, -25, 1, 2, h.eye); ctx.restore();
+      mx(-2, -24, 1, 3, h.stitch); mx(-3, -23, 3, 1, h.stitch); mx(-3, -21, 1, 1, h.mark);   // stitched cheek
+      if (h.bone) { mx(0, -22, 4, 2, h.bone); mx(1, -22, 1, 2, h.stitch); mx(3, -22, 1, 1, h.stitch); mx(0, -21, 4, 1, h.stitch); }   // bony grin
+      else { mx(0, -23, 1, 2, h.stitch); mx(3, -23, 1, 2, h.stitch); }   // dark streaks under the eyes
+      px(-4, -30, 8, 3, h.hair); mx(-5, -29, 2, 6, h.hair); mx(3, -28, 1, 2, h.hair); mx(-2, -30, 4, 1, h.hairL);   // hair
+      mx(-6, -32, 5, 4, h.hair); mx(-5, -33, 3, 1, h.hair); mx(-5, -32, 2, 1, h.hairL); mx(-7, -31, 1, 2, h.hair); mx(-4, -31, 3, 1, h.hairL);   // knot
+      if (h.gog) { px(-5, -29, 10, 2, h.gogR); mx(-1, -30, 3, 3, h.gogR); mx(2, -30, 3, 3, h.gogR); mx(-1, -29, 2, 1, h.gog); mx(3, -29, 1, 1, h.gog); mx(-1, -29, 1, 1, '#fff2c0'); }
+    } else if (k === 'air') {
+      // flight vest with a chest strap, a loose scarf, a goatee, a round leather helmet with two racing stripes and goggles
+      mx(0, -17, 1, 7, h.mainD); mx(-5, -14, 10, 1, h.strap); mx(2, -13, 3, 2, h.mainL); mx(-4, -12, 2, 1, h.trim);
+      px(-5, -21, 10, 3, h.scarf); px(-4, -18, 7, 1, h.scarf); mx(-2, -17, 4, 2, h.scarf); mx(-4, -20, 4, 1, h.scarfD); mx(1, -19, 3, 1, h.scarfD); mx(-1, -17, 2, 1, h.scarfD);
+      mx(0, -22, 4, 1, h.hair); mx(1, -21, 2, 1, h.hair);             // goatee
+      px(-5, -31, 10, 4, h.hat); px(-4, -32, 8, 1, h.hat); px(-3, -33, 6, 1, h.hat); mx(-5, -27, 2, 6, h.hat); mx(-4, -32, 3, 1, h.hatL); px(-5, -28, 10, 1, h.hatD);   // helmet, ear flap
+      mx(0, -33, 1, 4, h.alt); mx(2, -32, 1, 3, h.alt);               // racing stripes
+      px(-5, -29, 10, 1, h.gogR); mx(-2, -30, 3, 2, h.gogR); mx(2, -30, 3, 2, h.gogR); mx(-1, -30, 1, 1, h.gog); mx(3, -30, 1, 1, h.gog);   // goggles on the forehead
+      mx(-3, -21, 1, 1, h.strap);
+    }
+  }
+
+
   heroDetails(sx, sy, facing, h, armOff) {
     const ctx = this.x;
     const f = facing > 0 ? 1 : -1;
@@ -2266,42 +2372,6 @@ export class Renderer {
       for (const [rr, c] of [[5, h.alt], [4, h.trim], [3, h.alt], [2, h.main]]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = h.trim; ctx.fillRect(cx - 1, cy - 1, 2, 2); ctx.fillRect(cx - 0.5, cy - 1.8, 1, 0.8);
       ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(cx - 3, cy - 4, 2, 1);
-    } else if (h.scout) {
-      // SCOUT SPECIALIST (original design): tan field jacket with rolled sleeves, olive chest rig with pouches,
-      // olive cargo pants with knee pads, dark boots, blonde ponytail, dark sunglasses, black cap (NO HAT: no cap)
-      const skin = '#e0ae86', skinD = '#bf8c66';
-      px(-6, -19, 12, 9, h.main);                                     // field jacket
-      px(-5, -18, 10, 6, h.rig);                                      // chest rig
-      px(-5, -19, 2, 1, h.rig); px(3, -19, 2, 1, h.rig);              // rig straps over the shoulders
-      px(-5, -15, 3, 3, h.rigD); px(-1, -15, 2, 3, h.rigD); px(2, -15, 3, 3, h.rigD);   // pouches
-      px(-4, -14, 1, 1, h.rig); px(3, -14, 1, 1, h.rig);              // pouch flaps
-      px(-1, -19, 2, 1, h.trim);                                      // collar
-      px(-9, -19 - armOff, 3, 4, h.main); px(6, -19 + armOff, 3, 4, h.main);   // sleeves
-      px(-9, -16 - armOff, 3, 1, h.trim); px(6, -16 + armOff, 3, 1, h.trim);   // rolled cuffs
-      px(-9, -15 - armOff, 3, 3, skin); px(6, -15 + armOff, 3, 3, skin);       // forearms
-      px(-9, -12 - armOff, 3, 2, h.pad); px(6, -12 + armOff, 3, 2, h.pad);     // gloves
-      px(-6, -10, 12, 1, h.trim); px(-1, -10, 2, 1, '#a8a8a8');      // belt + buckle
-      px(-6, -9, 12, 9, h.pants);                                     // cargo pants
-      px(f > 0 ? -6 : 4, -8, 2, 3, h.rigD);                           // side cargo pocket
-      px(-5, -5, 4, 2, h.pad); px(1, -5, 4, 2, h.pad);                // knee pads
-      px(-5, -2, 4, 2, h.boot); px(1, -2, 4, 2, h.boot);              // boots
-      // head: cover the football-helmet shape underneath so the hair (or the cap) is what you see
-      px(-5, -29, 10, 10, h.hair); px(-4, -26, 8, 6, skin);           // blonde hair + face
-      px(-5, -20, 1, 1, h.hairD); px(4, -20, 1, 1, h.hairD);          // hair ends by the jaw
-      px(f > 0 ? -8 : 6, -27, 2, 8, h.hair); px(f > 0 ? -8 : 6, -20, 2, 1, h.hairD);   // long ponytail
-      px(f > 0 ? -6 : 5, -27, 1, 2, h.hairD);                         // hair tie
-      px(-4, -25, 8, 2, h.shade); px(-3, -25, 2, 1, h.shadeL); px(1, -25, 2, 1, h.shadeL);   // sunglasses
-      px(-1, -21, 2, 1, skinD);                                       // mouth
-      if (h.noHat) {
-        px(-4, -30, 8, 1, h.hair);                                    // round top of the head
-        px(-3, -29, 6, 1, h.hairD); px(-4, -28, 1, 1, h.hairD); px(3, -28, 1, 1, h.hairD);   // hair pulled straight back
-      } else {
-        px(-6, -31, 12, 4, h.cap); px(-5, -32, 10, 1, h.cap);         // baseball cap
-        px(-6, -28, 12, 1, h.capL);                                   // cap band
-        px(f > 0 ? 3 : -10, -28, 7, 2, h.cap);                        // brim sticking out the front
-        px(f > 0 ? 4 : -9, -28, 5, 1, h.capL);                        // brim edge
-        px(-2, -31, 4, 2, h.rig); px(-1, -30, 2, 1, h.rigD);          // olive patch on the front
-      }
     } else if (h.strike) {
       // INITIAL STRIKE SPECIALIST (original design): navy camo vest and pants, gray-white camo scarf,
       // dark gray knee/shin armor, a navy camo cap with tinted goggles, blonde hair
@@ -2331,141 +2401,9 @@ export class Renderer {
       px(-5, -30, 10, 4, h.cap); px(f > 0 ? 2 : -8, -27, 6, 1, h.cap); // camo cap + brim
       px(-3, -30, 2, 1, h.camo); px(1, -29, 2, 1, h.camo2);
       px(-4, -27, 8, 2, h.gog); px(-3, -27, 2, 1, h.gogL); px(1, -27, 2, 1, h.gogL);   // tinted goggles over the eyes line
-    } else if (h.hay) {
-      // HAYMAKER (original design): a prize fighter. Navy beret with a gold star, short auburn hair, a bandage across the
-      // nose, a navy tank top with a gold collar, blue arm bands, big red gloves with taped wrists, a gold champion belt,
-      // navy camo pants, one knee brace and tall laced boots
-      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
-      px(-6, -19, 12, 9, h.main); px(-6, -12, 12, 1, h.mainD);        // tank top
-      px(-6, -19, 1, 9, h.trim); px(5, -19, 1, 9, h.trim);            // side stripes
-      px(-3, -20, 6, 1, h.skin); px(-2, -19, 4, 1, h.skin);           // neck
-      px(-3, -19, 1, 1, h.gold); px(2, -19, 1, 1, h.gold); px(-2, -18, 4, 1, h.gold);   // gold collar
-      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants);  // camo pants
-      for (const [x, y, w] of [[-6, -8, 2], [2, -9, 3], [-4, -6, 2], [3, -5, 3], [-6, -4, 2]]) mx(x, y, w, 1, h.camo);
-      for (const [x, y, w] of [[-4, -8, 2], [4, -7, 2], [-6, -6, 1], [-3, -5, 2]]) mx(x, y, w, 1, h.camo2);
-      mx(1, -7, 4, 3, h.brace); mx(2, -6, 2, 1, h.braceL);            // knee brace on one leg
-      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // tall laced boots (the foot in front steps)
-        px(x, -4, 4, 4, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole);
-        px(x + 1, -4, 1, 1, h.lace); px(x + 2, -3, 1, 1, h.lace); px(x + 1, -2, 1, 1, h.lace);
-      }
-      px(-6, -10, 12, 1, h.belt); px(-5, -10, 1, 1, h.gold); px(4, -10, 1, 1, h.gold);  // champion belt
-      px(-3, -11, 6, 3, h.gold); px(-2, -11, 4, 1, h.goldL); px(-1, -10, 2, 1, h.alt);
-      if (!this.noArms) for (const [x, g, y] of [[-9, -11, -armOff], [6, 6, armOff]]) { // bare arms, arm bands, big taped gloves
-        const out = x < 0 ? 0 : 1;
-        px(x, -19 + y, 3, 6, h.skin); px(x, -14 + y, 3, 1, h.skinD); px(x, -17 + y, 3, 2, h.band); px(x, -13 + y, 3, 1, h.tape);
-        px(g + 1 - out, -12 + y, 4, 1, h.gloveL); px(g, -11 + y, 5, 3, h.glove); px(g + 1, -8 + y, 3, 1, h.gloveD);
-        px(g, -9 + y, 5, 1, h.gloveD); px(x < 0 ? g + 4 : g, -12 + y, 1, 2, h.gloveD); px(g + 1 + out, -11 + y, 1, 1, h.gloveL);
-      }
-      px(-4, -28, 8, 9, h.skin);                                      // head
-      mx(-5, -28, 2, 6, h.hair); mx(-5, -23, 1, 1, h.hairD); px(-4, -28, 8, 1, h.hair); mx(3, -28, 1, 3, h.hair);
-      mx(-1, -25, 1, 1, h.hairD); mx(2, -25, 1, 1, h.hairD);          // brows
-      mx(-1, -24, 1, 1, h.eye); mx(2, -24, 1, 1, h.eye);
-      mx(0, -23, 2, 1, h.tape); mx(-1, -21, 3, 1, h.skinD);           // bandage across the nose, mouth
-      px(-5, -31, 10, 3, h.beret); px(-4, -32, 8, 1, h.beret); px(-1, -33, 1, 1, h.beretD);   // beret, flopping over to the back
-      mx(-7, -31, 2, 4, h.beret); mx(-7, -28, 2, 1, h.beretD); mx(-3, -32, 5, 1, h.beretL); px(-5, -29, 10, 1, h.beretD);
-      mx(2, -32, 1, 3, h.gold); mx(1, -31, 3, 1, h.gold); mx(2, -31, 1, 1, h.goldL);          // gold star
-    } else if (h.riot) {
-      // ROAD RIOT (original design): a rebel soldier. Short spiky black hair, a gold headband with flapping tails, war
-      // paint, a crimson sleeveless field jacket with a popped collar, a bullet bandolier, one steel shoulder guard, a
-      // gold arm band, charcoal cargo pants with a red stripe and tall boots
-      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
-      const wave = Math.round(Math.sin((this.time || 0) * 9));
-      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants);   // cargo pants
-      px(-1, -7, 2, 1, h.pantsD); px(-6, -9, 1, 6, h.pantsD); px(5, -9, 1, 6, h.pantsD); mx(3, -9, 1, 4, h.main);   // red stripe
-      mx(-5, -8, 3, 3, h.pantsL); mx(-5, -8, 3, 1, h.pantsD); mx(-4, -7, 1, 1, h.brass); // thigh pocket
-      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {        // tall boots (the foot in front steps)
-        px(x, -5, 4, 1, h.bootL); px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole); px(x + 1, -3, 2, 1, h.bootL);
-      }
-      px(-6, -19, 12, 9, h.main); px(-6, -19, 1, 9, h.mainD); px(5, -19, 1, 9, h.mainD); px(-6, -11, 12, 1, h.mainD);   // field jacket
-      px(-1, -19, 2, 8, h.shirt); mx(-5, -13, 3, 1, h.mainD);         // open over a black shirt, pocket flap
-      for (let k = 0; k < 7; k++) {                                   // bandolier, brass rounds along it
-        mx(-5 + k, -19 + k, 3, 2, h.strap); if (k % 2 === 0) { mx(-4 + k, -19 + k, 1, 2, h.brass); mx(-4 + k, -18 + k, 1, 1, h.brassD); }
-      }
-      px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.brass);         // belt
-      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // bare arms, torn sleeves, fingerless gloves
-        px(x, -19 + y, 3, 8, h.skin); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.skinD);
-        px(x, -19 + y, 3, 1, h.main); px(x < 0 ? x + 2 : x, -18 + y, 1, 1, h.mainD);
-        px(x, -13 + y, 3, 2, h.glove); px(x, -11 + y, 3, 1, h.skin);
-        if ((x < 0) === (f > 0)) { px(x, -16 + y, 3, 1, h.band); px(x, -15 + y, 3, 1, h.bandD); }   // gold band on the back arm
-      }
-      mx(5, -21, 5, 1, h.steelL); mx(5, -20, 5, 2, h.steel); mx(5, -18, 5, 1, h.steelD); mx(7, -20, 1, 1, h.main);   // steel guard, front shoulder
-      px(-4, -28, 8, 9, h.skin); mx(-4, -28, 1, 7, h.skinD); mx(-3, -24, 1, 2, h.skinD);   // head, ear
-      mx(0, -25, 2, 1, h.hair); mx(3, -25, 1, 1, h.hair);             // brows
-      mx(0, -24, 1, 1, h.eye); mx(3, -24, 1, 1, h.eye);
-      mx(0, -23, 1, 2, h.paint); mx(3, -23, 1, 2, h.paint); mx(1, -21, 2, 1, h.skinD);   // war paint, mouth
-      px(-5, -20, 3, 2, h.mainL); px(2, -20, 3, 2, h.mainL); mx(-5, -21, 2, 1, h.mainL);   // popped collar
-      px(-4, -29, 8, 2, h.hair); mx(-5, -28, 1, 4, h.hair); mx(-4, -28, 1, 5, h.hair);   // short hair, faded at the back
-      for (const [x, y, n] of [[-5, -29, 1], [-4, -30, 1], [-3, -31, 2], [-1, -32, 3], [1, -31, 2], [2, -33, 4], [4, -31, 3]]) mx(x, y, x < 0 ? 1 : 2, n, h.hair);   // spikes
-      mx(-2, -30, 1, 2, h.hairL); mx(0, -31, 1, 2, h.hairL); mx(2, -32, 1, 2, h.hairL); mx(4, -30, 1, 1, h.hairL);
-      px(-4, -27, 8, 1, h.band); mx(-4, -27, 2, 1, h.bandD);          // headband
-      mx(-6, -27, 2, 2, h.band); mx(-7, -25, 2, 1, h.band); mx(-8 + (wave > 0 ? 1 : 0), -24, 2, 2, h.bandD); mx(-6, -25, 1, 3, h.bandD);   // knot, tails flapping behind
-    } else if (h.noon) {
-      // HIGH NOON (original design): a gunslinger. A big charcoal hat with a silver band that glints and a red feather, eyes
-      // glowing in the shade of the brim, a dark mustache, a turquoise and cream striped poncho with a swaying fringe, dark
-      // sleeves, a lasso on the hip, black pants with silver studs and tan boots with spurs
-      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
-      const t = this.time || 0;
-      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 3, h.pants); px(1, -6, 5, 3, h.pants); px(-1, -7, 2, 1, h.pantsD);   // pants, studs down the side
-      mx(-5, -8, 1, 1, h.silver); mx(-5, -6, 1, 1, h.silver); mx(4, -8, 1, 1, h.silver); mx(4, -6, 1, 1, h.silver);
-      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // tan boots and spurs (the foot in front steps)
-        px(x, -5, 4, 1, h.bootD); px(x, -4, 4, 2, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole); px(x + 1, -4, 1, 2, h.bootD);
-        px((f > 0 ? x - 1 : x + 4) + s, -2, 1, 1, h.silver);
-      }
-      px(-6, -19, 12, 9, h.main); px(-6, -10, 12, 1, h.belt); px(-1, -10, 2, 1, h.silver);   // dark shirt, belt and buckle
-      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // dark sleeves, tan gloves
-        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.mainD); px(x, -13 + y, 3, 1, h.gloveD); px(x, -12 + y, 3, 2, h.glove);
-      }
-      const sway = Math.round(Math.sin(t * 5) * 0.6 - (armOff ? f * 0.5 : 0));
-      px(-8, -19, 16, 2, h.poncho); px(-8, -17, 16, 1, h.cream); px(-7, -16, 14, 1, h.poncho); px(-6, -15, 12, 1, h.rust);   // striped poncho, hanging to a point
-      px(-5, -14, 10, 1, h.poncho); px(-4, -13, 8, 1, h.cream); px(-3, -12, 6, 1, h.poncho);
-      for (let i = -6; i < 6; i += 3) px(i + 1, -17, 1, 1, h.ponchoD);                       // zigzag in the cream stripe
-      for (const [x, y] of [[-8, -16], [-6, -14], [-4, -12], [-2, -11], [1, -11], [3, -12], [5, -14], [7, -16]]) px(x + (y > -14 ? sway : 0), y, 1, 1, h.cream);   // fringe
-      mx(-7, -10, 4, 1, h.rope); mx(-8, -9, 1, 3, h.rope); mx(-3, -9, 1, 3, h.rope); mx(-7, -6, 4, 1, h.ropeD); mx(-6, -9, 1, 1, h.ropeD); mx(-5, -7, 1, 1, h.rope);   // coiled lasso
-      px(-4, -28, 8, 9, h.skin); px(-4, -27, 8, 3, h.shade); mx(-5, -27, 1, 4, h.helmet); mx(-4, -27, 1, 5, h.helmet);   // face in the hat's shade, sideburn
-      const eye = Math.sin(t * 3) > -0.92 ? h.eye : h.shade;          // eyes glow, and blink now and then
-      mx(0, -25, 1, 1, eye); mx(3, -25, 1, 1, eye);
-      mx(-1, -22, 5, 1, h.stache); mx(-1, -21, 1, 1, h.stache); mx(3, -21, 1, 1, h.stacheD); mx(0, -21, 1, 1, h.stacheD);   // mustache
-      px(-4, -20, 8, 1, h.cream); mx(-2, -19, 3, 1, h.rust);          // neck cloth
-      px(-8, -28, 16, 1, h.hat); px(-9, -29, 3, 1, h.hatL); px(6, -29, 3, 1, h.hatL); px(-6, -27, 12, 1, h.hatD);   // wide brim, curled up at the ends
-      px(-5, -31, 10, 3, h.hat); px(-5, -33, 10, 2, h.hat); px(-4, -34, 3, 1, h.hat); px(1, -34, 3, 1, h.hat); px(-1, -33, 2, 2, h.hatD);   // pinched crown
-      mx(-4, -33, 2, 1, h.hatL); mx(-5, -32, 1, 2, h.hatL);
-      px(-5, -30, 10, 1, h.silver); px(-5, -29, 10, 1, h.silverD);    // silver band
-      const g = Math.floor((t * 9) % 30); if (g < 9) mx(-5 + g, -30, 2, 1, h.silverL);   // a glint runs along it
-      mx(-5, -35, 1, 5, h.feather); mx(-6, -36, 1, 4, h.feather); mx(-4, -32, 1, 2, h.featherD); mx(-6, -33, 1, 1, h.featherD);   // red feather
-    } else if (h.camp) {
-      // CAMPFIRE COMMANDO (original design): a wilderness survivor. A gray-green camo hood and short cape, a long dark braid,
-      // face paint, a pack with an orange bedroll, a lantern that glows and swings, a rope across the chest, charcoal pants
-      // with wrapped shins and fur-topped boots
-      const mx = (x, y, w, hh, c) => px(f > 0 ? x : -x - w, y, w, hh, c);   // mirrored with the way they face
-      const t = this.time || 0;
-      mx(-9, -19, 4, 9, h.pack); mx(-9, -11, 4, 1, h.packD); mx(-9, -15, 4, 1, h.packD);   // pack on the back
-      px(-6, -9, 12, 3, h.pants); px(-6, -6, 5, 2, h.pants); px(1, -6, 5, 2, h.pants); px(-1, -7, 2, 1, h.pantsD);   // pants
-      for (const [x, s] of [[-5, armOff > 0 ? f : 0], [1, armOff < 0 ? f : 0]]) {   // wrapped shins, fur-topped boots (the foot in front steps)
-        px(x, -6, 4, 2, h.wrap); px(x, -5, 4, 1, h.wrapD); px(x - (x < 0 ? 1 : 0), -4, 5, 1, h.fur); px(x + 1, -4, 1, 1, h.furD); px(x + 3, -4, 1, 1, h.furD);
-        px(x, -3, 4, 1, h.boot); px(x + s, -2, 4, 1, h.boot); px(x + s, -1, 4, 1, h.sole);
-      }
-      px(-6, -19, 12, 9, h.main); px(-6, -11, 12, 1, h.mainD); mx(2, -14, 3, 2, h.mainL); mx(2, -14, 3, 1, h.mainD);   // jacket, chest pocket
-      px(-6, -10, 12, 1, h.packD); px(-1, -10, 2, 1, h.rope);         // belt
-      for (let k = 0; k < 7; k++) mx(-5 + k, -17 + k, 2, 1, k % 2 ? h.ropeD : h.rope);   // rope across the chest
-      if (!this.noArms) for (const [x, y] of [[-9, -armOff], [6, armOff]]) {   // jacket sleeves, wrapped wrists, brown gloves
-        px(x, -19 + y, 3, 7, h.main); px(x < 0 ? x : x + 2, -17 + y, 1, 5, h.mainD); px(x, -13 + y, 3, 1, h.wrap); px(x, -12 + y, 3, 2, h.glove);
-      }
-      px(-8, -20, 16, 2, h.camo); px(-7, -18, 14, 1, h.camo); px(-6, -17, 3, 1, h.camo); px(3, -17, 3, 1, h.camo); px(-1, -17, 2, 1, h.camo);   // short camo cape, ragged edge
-      for (const [x, y, w, c] of [[-7, -20, 2, h.camoD], [-3, -19, 3, h.camoL], [2, -20, 2, h.camoD], [5, -19, 2, h.camoL], [-6, -18, 2, h.camoL], [1, -18, 2, h.camoD]]) mx(x, y, w, 1, c);
-      mx(-12, -23, 6, 4, h.roll); mx(-12, -23, 6, 1, h.rollL); mx(-12, -20, 6, 1, h.rollD); mx(-10, -23, 1, 4, h.packD); mx(-11, -22, 1, 1, h.rollD);   // bedroll on top of the pack
-      px(-4, -28, 8, 8, h.skin); mx(1, -21, 2, 1, h.skinD);           // face, mouth
-      mx(-1, -26, 2, 1, h.hair); mx(2, -26, 2, 1, h.hair); mx(0, -25, 1, 1, h.eye); mx(3, -25, 1, 1, h.eye);   // brows, eyes
-      mx(-1, -23, 3, 1, h.paint); mx(3, -23, 1, 1, h.paint);          // face paint
-      px(-6, -30, 12, 3, h.camo); px(-5, -32, 10, 2, h.camo); px(-3, -33, 6, 1, h.camo); mx(-6, -27, 3, 7, h.camo); mx(4, -27, 2, 6, h.camo);   // hood
-      for (const [x, y, w, c] of [[-5, -31, 3, h.camoD], [0, -32, 3, h.camoL], [3, -30, 2, h.camoD], [-3, -29, 3, h.camoL], [-6, -26, 2, h.camoL], [-5, -23, 2, h.camoD], [5, -25, 1, h.camoL], [-1, -30, 2, h.camoD]]) mx(x, y, w, 1, c);
-      px(-4, -27, 8, 1, h.hair); mx(-3, -26, 1, 4, h.hair); mx(-7, -31, 2, 3, h.camoD);   // hair under the hood, hood point at the back
-      for (let i = 0; i < 4; i++) { mx(3, -21 + i * 2, 2, 2, h.hair); mx(3 + (i % 2), -21 + i * 2, 1, 1, h.hairL); }   // long braid over the front shoulder
-      mx(3, -13, 2, 1, h.alt); mx(3, -12, 1, 1, h.hair);              // orange tie
-      const sw = Math.round(Math.sin(t * 4) * 0.8 - (armOff ? 0.6 : 0)), lx = -12 + sw;   // lantern hanging off the pack, swinging
-      const a = ctx.globalAlpha; ctx.globalAlpha = a * (0.2 + Math.sin(t * 11) * 0.05);
-      mx(lx - 2, -18, 7, 11, h.glow); mx(lx - 3, -17, 1, 9, h.glow); mx(lx + 5, -17, 1, 9, h.glow); mx(lx - 4, -15, 1, 5, h.glow); mx(lx + 6, -15, 1, 5, h.glow); ctx.globalAlpha = a;
-      mx(-11, -18, 1, 2, h.ropeD); mx(lx, -16, 3, 1, h.lamp); mx(lx - 1, -15, 5, 1, h.lamp); mx(lx - 1, -11, 5, 1, h.lamp);
-      mx(lx - 1, -14, 5, 3, h.glow); mx(lx + 1, Math.sin(t * 11) > 0 ? -14 : -13, 1, 2, h.glowL); mx(lx - 1, -14, 1, 3, h.lamp); mx(lx + 3, -14, 1, 3, h.lamp);
+      px(f > 0 ? -6 : 3, -27, 3, 4, h.gog); px(f > 0 ? -5 : 4, -26, 1, 2, h.armorL);   // headset
+    } else if (h.op) {
+      this.opDetails(px, f, h, armOff);
     } else if (h.storm) {
       // THUNDERCOAT (original design): a storm hunter. A yellow raincoat with a big hood and a flared hem, round goggles that
       // glow cyan, a navy scarf over the mouth with a tail that flaps, a lightning rod pack that sparks, teal rain boots
@@ -2601,34 +2539,6 @@ export class Renderer {
       px(f > 0 ? -1 : -2, -24, 1, 1, h.eye); px(f > 0 ? 2 : 1, -24, 1, 1, h.eye);
       px(-2, -21, 3, 1, skD);                                         // jaw
       if (h.track) { px(-2, -22, 4, 1, h.hair); px(-1, -21, 2, 1, h.hair); }   // TRAILBLAZER: mustache + goatee
-    } else if (h.grave) {
-      // GRAVE TROOPER (original design): undead soldier. Torn field jacket with a bandolier, bony hands,
-      // a pale rotting face with glowing eyes and stitches, a dented army helmet with a chin strap
-      const sk = h.skin, skD = h.skinD;
-      px(-6, -19, 12, 11, h.main);                                    // field jacket
-      px(-6, -19, 12, 1, h.trim);                                     // collar
-      for (let k = 0; k < 6; k++) px(f > 0 ? -5 + k * 2 : 3 - k * 2, -18 + k * 1.4, 2, 1.5, h.strap); // bandolier
-      px(-6, -10, 12, 1, h.strap); px(-1, -10, 2, 1, '#8a8a70');      // belt + buckle
-      px(-4, -14, 2, 2, sk); px(3, -16, 2, 1, sk); px(1, -12, 1, 1, skD);   // holes in the jacket
-      if (h.torn) { px(-6, -12, 1, 3, sk); px(5, -18, 1, 2, sk); px(-2, -17, 1, 1, skD); }
-      px(-6, -8, 2, 1, h.main); px(-1, -8, 3, 1, h.main); px(4, -8, 2, 1, h.main);   // ragged hem
-      px(-9, -18 - armOff, 3, 4, h.main); px(6, -18 + armOff, 3, 4, h.main);         // sleeves
-      px(-9, -14 - armOff, 3, 3, sk); px(6, -14 + armOff, 3, 3, sk);                 // bony hands
-      px(-9, -12 - armOff, 1, 1, skD); px(8, -12 + armOff, 1, 1, skD);
-      px(-4, -5, 2, 1, sk);                                           // a rip in the pants
-      // face
-      px(-4, -27, 8, 7, sk);
-      px(f > 0 ? -4 : 1, -23, 3, 2, skD);                             // sunken cheek
-      ctx.save();
-      ctx.shadowColor = h.eye; ctx.shadowBlur = 3;
-      px(f > 0 ? -1 : -3, -25, 2, 1, h.eye); px(f > 0 ? 2 : 0, -25, 2, 1, h.eye);   // glowing eyes
-      ctx.restore();
-      px(-2, -21, 4, 1, '#2a1a1a'); px(-1, -21, 1, 1, '#e8e2c8'); px(1, -21, 1, 1, '#e8e2c8'); // mouth + teeth
-      px(f > 0 ? -3 : 2, -24, 1, 1, '#3a2a2a'); px(f > 0 ? -3 : 2, -22, 1, 1, '#3a2a2a');      // stitches
-      // dented army helmet with a chin strap
-      px(-6, -31, 12, 4, h.helmet); px(-7, -28, 14, 1, h.helmetD); px(-4, -32, 8, 1, h.helmet);
-      px(-2, -31, 2, 1, h.helmetD);                                   // the dent
-      px(f > 0 ? -5 : 4, -27, 1, 6, h.strap);                         // chin strap
     } else if (h.bones) {
       this.boneDetails(sx, sy, f, h, armOff, px);
     } else if (h.myth) {
@@ -2895,26 +2805,6 @@ export class Renderer {
       px(-1, -18, 2, 7, h.alt); px(-3, -16, 6, 2, h.alt); px(-2, -13, 1, 2, h.alt); px(1, -13, 1, 2, h.alt);
       px(-9, -18 - armOff, 3, 2, h.alt); px(6, -18 + armOff, 3, 2, h.alt);
       px(-4, -28, 8, 1, '#fff3b0');                                  // shine on the gold helmet
-    } else if (h.trooper) {
-      // Airborne paratrooper (original design): flight suit, chest harness, chute pack,
-      // leather flight helmet with ear flaps and goggles pushed up on the forehead
-      const bx = f > 0 ? -10 : 6;                                     // the back side
-      px(bx, -20, 4, 9, h.pack); px(bx, -20, 4, 1, h.trim); px(bx + 1, -16, 2, 1, h.trim); // chute pack
-      px(-6, -14, 12, 2, h.main);                                     // cover the jersey stripe
-      px(-6, -19, 12, 1, h.alt);                                      // collar
-      px(-4, -19, 1, 8, h.trim); px(3, -19, 1, 8, h.trim);             // shoulder straps
-      px(-4, -15, 8, 1, h.trim); px(-1, -16, 2, 2, h.buckle);          // chest strap + buckle
-      px(-6, -11, 12, 1, h.trim);                                     // belt
-      px(-9, -12 - armOff, 3, 1, h.trim); px(6, -12 + armOff, 3, 1, h.trim); // gloves
-      px(-3, -26, 6, 6, '#c68e64');                                   // face
-      px(f > 0 ? -1 : -2, -24, 1, 1, '#111111'); px(f > 0 ? 2 : 1, -24, 1, 1, '#111111'); // eyes
-      px(-3, -21, 6, 1, '#a8704c');                                   // chin shadow
-      px(-5, -29, 10, 4, h.helmet);                                   // flight helmet
-      px(-5, -25, 2, 5, h.helmet); px(3, -25, 2, 5, h.helmet);         // ear flaps
-      px(-3, -20, 6, 1, h.trim);                                      // chin strap
-      px(-4, -28, 3, 2, h.gog); px(1, -28, 3, 2, h.gog); px(-1, -28, 2, 1, h.trim); // goggles
-      px(-3, -28, 1, 1, '#ffffff'); px(2, -28, 1, 1, '#ffffff');       // lens shine
-      px(-5, -29, 10, 1, h.alt);                                      // helmet seam
     } else if (h.raider) {
       // Rouge Raider (original design): sleeveless tank top with a shoulder harness, cargo pants
       // with knee straps, fingerless gloves, tall laced boots, and a scout cap with goggles on top

@@ -4,6 +4,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'daily-skins-redraw',
+    title: 'DAILY SKINS REDRAWN',
+    items: [
+      'BRAND NEW LOOKS FOR HAYMAKER, ROAD RIOT, HIGH NOON, CAMPFIRE COMMANDO, BOTH SCOUT SPECIALISTS, ALL 3 GRAVE TROOPERS AND BOTH AIRBORNE ATTACK SOLDIERS.',
+      'SMALL UPGRADES FOR INITIAL STRIKE SPECIALIST, TRAIL RANGER AND DUST RUNNER TOO.',
+      'ALREADY OWN ONE? YOU GET THE NEW LOOK FOR FREE.',
+    ],
+  },
+  {
     id: 'thundercoat',
     title: 'NEW SKIN OF THE DAY: THUNDERCOAT',
     items: [
