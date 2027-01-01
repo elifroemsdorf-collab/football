@@ -1084,7 +1084,8 @@ $$;
 -- From 4pm Dec 19 2026 (game clock): the 5 BONE SOLDIER skins replace the SCOUT SPECIALISTs (owners keep them).
 -- Same switch time as BONE_START in src/constants.js.
 create or replace function public._daily_pool() returns text[] language sql stable as $$
-  select case when now() >= timestamptz '2027-01-01 06:00:00+00' then array['cf_camp']
+  select case when now() >= timestamptz '2027-01-01 22:00:00+00' then array['rd_riot']
+    when now() >= timestamptz '2027-01-01 06:00:00+00' then array['cf_camp']
     when now() >= timestamptz '2026-12-30 22:00:00+00' then array['hn_noon']
     when now() >= timestamptz '2026-12-29 22:00:00+00' then array['rd_riot']
     when now() >= timestamptz '2026-12-28 22:00:00+00' then array['hm_haymaker']

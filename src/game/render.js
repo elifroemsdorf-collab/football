@@ -104,13 +104,13 @@ export class Renderer {
       this.text('CONNECTING...', W / 2, H / 2, 16, '#fff');
       return;
     }
-    // Smooth positions (online guests, spectators, replays). States arrive ~11 times a second, so between
+    // Smooth positions (online guests, spectators, replays). States arrive ~7 times a second during a play, so between
     // them everyone keeps moving the way they were going (their speed is in the state), then eases to it.
     // This hides the gaps without drawing the game later than it is.
     const k = this.smooth ? Math.min(1, dt * 18) : 1;
     const nowMs = performance.now();
     if (s !== this.lastSnap) { this.lastSnap = s; this.snapAt = nowMs; }
-    const age = this.smooth ? Math.min(0.12, (nowMs - (this.snapAt || nowMs)) / 1000) : 0;
+    const age = this.smooth ? Math.min(0.2, (nowMs - (this.snapAt || nowMs)) / 1000) : 0;
     if (!this.disp || this.disp.length !== s.p.length) this.disp = s.p.map((p) => [...p]);
     else {
       for (let i = 0; i < s.p.length; i++) {

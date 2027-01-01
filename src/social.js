@@ -1,6 +1,8 @@
 // Who's online (Supabase Realtime presence) and friend challenges (duel popups).
 // Both run for as long as you're logged in, on every screen.
 
+import { whenForgotten } from './idle.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const CHALLENGE_SECONDS = 30;
 
@@ -19,9 +21,26 @@ export function setHidden(v) {
   if (v === hidden) return;
   hidden = v;
   if (presence && myInfo) {
-    try { if (hidden) presence.untrack(); else presence.track(myInfo); } catch (_) { /* ignore */ }
+    try { if (hidden) { clearTimeout(tellT); tellT = null; told = ''; presence.untrack(); } else tell(true); } catch (_) { /* ignore */ }
   }
   hideListeners.forEach((fn) => fn(hidden));
+}
+
+// Tell everyone about a change. Each one is a message to every player online, so changes that come
+// together (back on the menu + a new rank) go out as one, and nothing is sent if nothing changed.
+const TELL_MS = 2500;
+let tellT = null, told = '', offIdle = null;
+function tell(now = false) {
+  clearTimeout(tellT);
+  const go = () => {
+    tellT = null;
+    if (!presence || !myInfo || hidden) return;
+    const s = JSON.stringify(myInfo);
+    if (s === told) return;
+    told = s;
+    presence.track(myInfo);
+  };
+  if (now) go(); else tellT = setTimeout(go, TELL_MS);
 }
 
 export function onlinePlayers() { return online; }
@@ -42,41 +61,54 @@ function readPresence() {
  * opts.onChallenge(challenge, popup) is called when someone challenges you.
  */
 export function startSocial(sb, me, opts) {
-  if (presence && myInfo && myInfo.id === me.id) return;
+  if (myInfo && myInfo.id === me.id) return;
   stopSocial(sb);
   myInfo = { id: me.id, username: me.username, name: me.display_name, rank: Math.round(Number(me.rank) || 1), status: 'menu' };
   hidden = !!me.appear_offline;
-  presence = sb.channel('online-players', { config: { presence: { key: me.id } } });
-  presence.on('presence', { event: 'sync' }, readPresence);
-  presence.subscribe((status) => { if (status === 'SUBSCRIBED' && !hidden) presence.track(myInfo); });
-  watcher = watchChallenges(sb, me.id, opts.onChallenge);
+  const connect = () => {
+    const ch = sb.channel('online-players', { config: { presence: { key: me.id } } });
+    presence = ch;
+    ch.on('presence', { event: 'sync' }, () => { if (presence === ch) readPresence(); });
+    ch.subscribe((status) => { if (status === 'SUBSCRIBED' && presence === ch) { told = ''; tell(true); } });
+    watcher = watchChallenges(sb, me.id, opts.onChallenge);
+  };
+  connect();
+  offIdle = whenForgotten(() => disconnect(sb), connect);
+}
+
+function disconnect(sb) {
+  clearTimeout(tellT); tellT = null; told = '';
+  if (presence) { try { presence.untrack(); } catch (_) { /* ignore */ } sb.removeChannel(presence); }
+  presence = null;
+  if (watcher) watcher.stop();
+  watcher = null;
 }
 
 export function stopSocial(sb) {
-  if (presence) { try { presence.untrack(); } catch (_) { /* ignore */ } sb.removeChannel(presence); }
-  presence = null; myInfo = null; online = [];
+  if (offIdle) offIdle();
+  offIdle = null;
+  disconnect(sb);
+  myInfo = null; online = [];
   listeners.forEach((fn) => fn(online));
-  if (watcher) watcher.stop();
-  watcher = null;
 }
 
 // 'menu' or 'game' (shown next to names in the online list). extra.bot = details of a game vs
 // the computer ({ level, ot, ch, started, s }), which the admin sees in the live games list.
 export function setMyStatus(status, extra = {}) {
-  if (!presence || !myInfo) return;
+  if (!myInfo) return;
   const next = { id: myInfo.id, username: myInfo.username, name: myInfo.name, rank: myInfo.rank, status, ...extra };
   if (JSON.stringify(next) === JSON.stringify(myInfo)) return;
   myInfo = next;
-  if (!hidden) presence.track(myInfo);
+  tell();
 }
 
 // Your rank in the online list. Only sends an update when it changed (after a game).
 export function setMyRank(rank) {
-  if (!presence || !myInfo) return;
+  if (!myInfo) return;
   const r = Math.round(Number(rank) || 1);
   if (r === myInfo.rank) return;
   myInfo = { ...myInfo, rank: r };
-  if (!hidden) presence.track(myInfo);
+  tell();
 }
 
 // ---------------------------------------------------------------- challenges sent to me

@@ -4,6 +4,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export const UPDATES = [
   {
+    id: 'road-riot-back',
+    title: 'ROAD RIOT IS BACK',
+    items: [
+      'ROAD RIOT RETURNS AS THE DAILY SKIN AT 4PM CENTRAL ON JAN 1: THE REBEL SOLDIER WITH SPIKY BLACK HAIR, A GOLD HEADBAND AND A CRIMSON JACKET. REPLACES CAMPFIRE COMMANDO. ALREADY OWN IT? YOU KEEP IT.',
+      'ONLINE GAMES NOW USE FAR FEWER LIVE MESSAGES, SO MORE PEOPLE CAN PLAY AT THE SAME TIME.',
+    ],
+  },
+  {
     id: 'campfire-commando',
     title: 'NEW SKIN OF THE DAY: CAMPFIRE COMMANDO',
     items: [

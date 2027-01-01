@@ -1,6 +1,6 @@
 // Watch a game: anyone can watch from the online list, the admin also from the LIVE tab. Listens to the
 // same realtime channel the guest does (the host's state updates) and never sends any game input.
-// Every 2 seconds it says "spec" ({ id, a }) so the players see "ADMIN WATCHING" (a = 1) or "👁 2 WATCHING".
+// Every 4 seconds it says "spec" ({ id, a }) so the players see "ADMIN WATCHING" (a = 1) or "👁 2 WATCHING".
 // Normal watchers see the game 10 seconds late (so they can't help a player); admins see it live.
 // Watchers can send quick reactions that pop up for everyone watching (the players never see them).
 // Games vs the computer pass match.channel (the player's game only streams while the admin watches).
@@ -8,6 +8,7 @@ import { Renderer } from './render.js';
 import { fullscreenButton } from '../fullscreen.js';
 import { gameSounds, soundButton } from '../sound.js';
 import { isTouchDevice } from './touch.js';
+import { runClocks } from './net.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -88,13 +89,13 @@ export function watchMatch(root, { sb, match, onExit, admin = true, me = null, b
     channel.send({ type: 'broadcast', event: 'react', payload: { r: b.dataset.r, n } }).catch(() => {});
   }));
   say();
-  const timers = [setInterval(say, 2000), setInterval(status, 1000)];
+  const timers = [setInterval(say, 4000), setInterval(status, 1000)];
 
   function status() {
     // how many others are watching (you see it too)
     const now = performance.now();
     let n = 1, adm = false;
-    for (const [id, [t, a]] of watchers) { if (now - t > 5000) watchers.delete(id); else if (a) adm = true; else n++; }
+    for (const [id, [t, a]] of watchers) { if (now - t > 9000) watchers.delete(id); else if (a) adm = true; else n++; }
     countEl.textContent = `👁 ${n} WATCHING${adm ? ' · ADMIN HERE' : ''}`;
     countEl.classList.toggle('hidden', done);
     if (done) return;
@@ -126,6 +127,7 @@ export function watchMatch(root, { sb, match, onExit, admin = true, me = null, b
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (delay) while (buf.length && now - buf[0][0] >= delay) snap = buf.shift()[1];
+    runClocks(snap, dt);
     renderer.render(snap, { me: 'S' }, dt); // 'S' = spectator: on neither team, sees no hidden aim
     try { sounds.update(snap, 'S'); } catch (_) { /* never stop the view */ }
     if (snap && snap.over) finish('FINAL');

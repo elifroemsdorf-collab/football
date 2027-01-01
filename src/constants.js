@@ -315,8 +315,10 @@ export const RIOT_START = Date.parse('2026-12-29T22:00:00Z');   // 4:00pm Centra
 export const NOON_START = Date.parse('2026-12-30T22:00:00Z');   // 4:00pm Central
 // At midnight Jan 1 2027 HIGH NOON leaves and CAMPFIRE COMMANDO is the skin of the day.
 export const CAMP_START = Date.parse('2027-01-01T06:00:00Z');   // midnight Central
-export const dailyPool = (d = new Date()) => (d.getTime() >= CAMP_START ? CAMP_ORDER : d.getTime() >= NOON_START ? NOON_ORDER : d.getTime() >= RIOT_START ? RIOT_ORDER : d.getTime() >= HAY_START ? HAY_ORDER : d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
-export const DAILY_POOL = CAMP_ORDER;
+// ROAD RIOT comes back on Jan 1 2027 at 4pm and CAMPFIRE COMMANDO leaves.
+export const RIOT2_START = Date.parse('2027-01-01T22:00:00Z');   // 4:00pm Central
+export const dailyPool = (d = new Date()) => (d.getTime() >= RIOT2_START ? RIOT_ORDER : d.getTime() >= CAMP_START ? CAMP_ORDER : d.getTime() >= NOON_START ? NOON_ORDER : d.getTime() >= RIOT_START ? RIOT_ORDER : d.getTime() >= HAY_START ? HAY_ORDER : d.getTime() >= LOOK_START ? LOOK_ORDER : d.getTime() >= RIDGE_START ? RIDGE_ORDER : d.getTime() >= PATH_START ? PATH_ORDER : d.getTime() >= OPS_START ? OPS_ORDER : d.getTime() >= DUST_START ? DUST_ORDER : d.getTime() >= FROST_START ? FROST_ORDER : d.getTime() >= RANGER_START ? RANGER_ORDER : d.getTime() >= RECON_START ? RECON_ORDER : d.getTime() >= BONE_START ? BONE_ORDER : SCOUT_ORDER);
+export const DAILY_POOL = RIOT_ORDER;
 // Every skin that was ever a daily skin (the Airborne ones aren't sold anymore, but owners keep them)
 export const DAILY_ALL = [...CAMP_ORDER, ...NOON_ORDER, ...RIOT_ORDER, ...HAY_ORDER, ...LOOK_ORDER, ...RIDGE_ORDER, ...PATH_ORDER, ...OPS_ORDER, ...DUST_ORDER, ...FROST_ORDER, ...RANGER_ORDER, ...RECON_ORDER, ...BONE_ORDER, ...SCOUT_ORDER, 'ds_strike', ...GRAVE_ORDER, ...RAIDER_ORDER, ...TROOPER_ORDER];
 export const DAILY_PRICE = 50, DAILY_COUNT = 5;

@@ -3,6 +3,8 @@
 // (with a slow poll as a backup). Sending goes through the send_chat() database function,
 // which blocks warned and banned players and hides bad words.
 
+import { whenForgotten } from './idle.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const HISTORY = 50;
 const POLL_MS = 6000;
@@ -124,20 +126,26 @@ export function mountChat(host, opts) {
   }
 
   async function poll() {
-    if (!alive) return;
+    if (!alive || document.hidden) return;
     const { data } = await sb.from('chat_messages').select('*').eq('channel', channel).gt('id', lastId).order('id').limit(HISTORY);
     if (alive && data) data.forEach((m) => add(m, { live: true }));
   }
 
   // --- live updates
-  const rt = sb.channel(`chat-${channel}-${Math.random().toString(36).slice(2, 8)}`);
-  rt.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `channel=eq.${channel}` },
-    (p) => add(p.new, { live: true }));
-  if (alsoGlobalNotices && channel !== 'global') {
-    rt.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: 'channel=eq.global' },
-      (p) => { if (p.new && p.new.kind === 'system') add(p.new, { live: true }); });
-  }
-  rt.subscribe();
+  let rt = null;
+  const listen = () => {
+    rt = sb.channel(`chat-${channel}-${Math.random().toString(36).slice(2, 8)}`);
+    rt.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `channel=eq.${channel}` },
+      (p) => add(p.new, { live: true }));
+    if (alsoGlobalNotices && channel !== 'global') {
+      rt.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: 'kind=eq.system' },   // notices only: every global chat line used to reach every player in a game
+        (p) => { if (p.new && p.new.kind === 'system') add(p.new, { live: true }); });
+    }
+    rt.subscribe();
+  };
+  const deafen = () => { if (rt) sb.removeChannel(rt); rt = null; };
+  listen();
+  const offIdle = whenForgotten(deafen, () => { listen(); poll(); });
   loadHistory();
   const pollTimer = setInterval(poll, POLL_MS);
 
@@ -195,7 +203,7 @@ export function mountChat(host, opts) {
       alive = false;
       clearInterval(pollTimer); clearInterval(muteTimer); clearTimeout(noteTimer);
       window.removeEventListener('keydown', onKey);
-      sb.removeChannel(rt);
+      offIdle(); deafen();
       el.remove();
     },
   };

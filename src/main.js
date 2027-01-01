@@ -1,7 +1,7 @@
 import './style.css';
 import './nozoom.js';
 import { sb, configured, configProblem, usernameToEmail, USERNAME_RE } from './supabase.js';
-import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, FOREVER_ORDER, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, CAMP_ORDER, CAMP_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, NY_BALLS, NY_CRATES, ALL_CRATES, NY_SKIN_ORDER, NY_CAPE_ORDER, NY_BALL_ORDER, NY_CAPES, NY_PASS_ITEMS, nyActive, currentPass, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
+import { JERSEY_COLORS, COLOR_ORDER, HELMET_COLORS, HELMET_ORDER, helmetHex, NEON, NEON_ORDER, SKIN_PRICE, PACK_PRICE, isNeon, skinLabel, formatRank, GAME_TITLE, ADMIN_USERNAME, rankTier, ballSkinOf, SWORD_LEVELS, GRINCH_HEX, PASS_ITEMS, passGold, lookOf, METAL, MEDAL_COLORS, HERO, HERO_ORDER, HERO_PRICE, FOREVER_ORDER, isHero, skinName, HERO_BALLS, HERO_BALL_ORDER, HERO_BALL_PRICE, HERO_PACK_PRICE, heroBallOf, HEROES_ON_SALE, SUNSET_ORDER, SUNSET_PRICE, TROOPER_ORDER, RAIDER_ORDER, DAILY_POOL, DAILY_ALL, DAILY_PRICE, dailySkins, randomBotLook, RIOT_ORDER, RIOT2_START, msToGameMidnight, BUDDY_ORDER, WATER_BUDDY_ORDER, BUDDY_PRICE, BUDDY_PACK_PRICE, isBuddy, doubleWeekend, XMAS_BALLS, RARITY, CRATES, crateItemName, XMAS_SKIN_ORDER, XMAS_BALL_ORDER, passActive, NY_BALLS, NY_CRATES, ALL_CRATES, NY_SKIN_ORDER, NY_CAPE_ORDER, NY_BALL_ORDER, NY_CAPES, NY_PASS_ITEMS, nyActive, currentPass, STYLE_ORDER, STYLE_BALLS, CAPES, CAPE_ORDER, capeOf, STYLE_SKIN_PRICE, STYLE_BALL_PRICE, STYLE_CAPE_PRICE, STYLE_SET_PRICE, FOOD_ORDER, FOOD_BALLS, FOOD_SKIN_PRICE, FOOD_BALL_PRICE, FOOD_CAPE_PRICE, FOOD_SET_PRICE, ROBO_ORDER, ROBO_BALLS, ROBO_SKIN_PRICE, ROBO_BALL_PRICE, ROBO_CAPE_PRICE, ROBO_SET_PRICE, ROBO_ON_SALE, MYTH_ORDER, MYTH_BALLS, MYTH_SKIN_PRICE, MYTH_BALL_PRICE, MYTH_CAPE_PRICE, MYTH_SET_PRICE, HERO_SHOP, HERO_BALL_SHOP, BUDDIES_ON_SALE, FOOD_ON_SALE, EMOTES, EMOTE_ORDER, EMOTE_SHOP, MAX_EMOTES, emotesOf, BADGES, BEGINNER_BADGES, badgeItemName, gameDateText, gameTimeText, QUESTS, MILESTONES, QUEST_CRATE, QUEST_ODDS, QUEST_SKINS, QUEST_CAPES, BM_SKINS, BM_STARTERS, BM_BALLS, BM_CAPES, ARMOR_LEVELS, armorOf, bmActive, PICK_LEVELS } from './constants.js';
 import { mountFireworks } from './fireworks.js';
 import { drawCrown } from './crown.js';
 import { Renderer } from './game/render.js';
@@ -1540,11 +1540,11 @@ async function shopScreen() {
   const owned = await loadOwned();
   const gold = Math.max(0, Math.floor(Number(profile.gold) || 0));
   // Every item in the shop uses the same card: preview, name, price (or OWNED), plus NEW / ✓ tags
-  const NEW_IN_SHOP = new Set([...CAMP_ORDER, ...FOREVER_ORDER, ...HERO_SHOP.flatMap((n) => [n, 'pack_' + n]), ...HERO_BALL_SHOP.map((k) => 'ball_' + k),
+  const NEW_IN_SHOP = new Set([...RIOT_ORDER, ...FOREVER_ORDER, ...HERO_SHOP.flatMap((n) => [n, 'pack_' + n]), ...HERO_BALL_SHOP.map((k) => 'ball_' + k),
     ...MYTH_ORDER.flatMap((k) => ['mb_' + k, 'ball_' + k, 'cape_' + k, 'pack_myth_' + k])]);
   const today = dailySkins();
-  // Until CAMPFIRE COMMANDO arrives (midnight Jan 1), count down to that instead of midnight
-  const dailyLeft = () => { const n = Date.now(); return n < CAMP_START ? Math.min(CAMP_START - n, msToGameMidnight()) : msToGameMidnight(); };
+  // Until ROAD RIOT is back (4pm Jan 1), count down to that instead of midnight
+  const dailyLeft = () => { const n = Date.now(); return n < RIOT2_START ? Math.min(RIOT2_START - n, msToGameMidnight()) : msToGameMidnight(); };
   const leftText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}H ${m % 60}M` : `${m}M`; };
   const card = ({ art, name, item, price, have = owned.has(item), sub = '', wide = false, alt = false }) => `
     <div class="sc ${have ? 'owned' : ''} ${wide ? 'wide' : ''}" data-item="${item}" data-price="${price}" data-name="${name}" tabindex="0" role="button" title="Click to see it bigger">
@@ -2405,13 +2405,13 @@ function adminLive(body) {
     // Games vs the computer aren't in the database (easy ones aren't saved at all): players say so in their online status
     const bots = onlinePlayers().filter((p) => p.status === 'game' && p.bot && p.bot.ch).map((p) => ({
       id: p.bot.ch, channel: p.bot.ch, p1_name: p.name || p.username, p2_name: `CPU · ${String(p.bot.level || 'easy').toUpperCase()}`,
-      p1_score: (p.bot.s || [])[0] || 0, p2_score: (p.bot.s || [])[1] || 0, started: p.bot.started, mode: statusMode(p), level: p.bot.level,
+      started: p.bot.started, mode: statusMode(p), level: p.bot.level,
     }));
     const err = error ? `<p class="err">${esc(/admin_live_matches/.test(error.message) ? 'RE-RUN supabase/schema.sql TO WATCH LIVE GAMES' : error.message.toUpperCase())}</p>` : '';
     const games = [...(error ? [] : data), ...bots];
     if (!games.length) { body.innerHTML = err || '<p class="dim">NO GAMES RIGHT NOW. THIS LIST UPDATES BY ITSELF.</p>'; return; }
     body.innerHTML = err + `<div class="live-games">${games.map((m, i) => `<div class="live-game ${m.channel ? 'bot-game' : ''}">
-        <div><div class="vs">${esc(m.p1_name)} ${m.p1_score} - ${m.p2_score} ${esc(m.p2_name)}</div>
+        <div><div class="vs">${esc(m.p1_name)} ${m.channel ? 'VS' : `${m.p1_score} - ${m.p2_score}`} ${esc(m.p2_name)}</div>
         <div class="meta">${m.channel ? `VS BOT · ${MODE_NAMES[m.mode] || 'FULL GAME'} · ${String(m.level || 'easy').toUpperCase()}` : `${m.kind === 'challenge' ? 'DUEL' : 'RANKED'} · ${MODE_NAMES[m.mode || (m.kind === 'showdown' ? 'ot' : 'full')]}`} · STARTED ${ago(m.started)}</div></div>
         <button class="btn small watch" data-i="${i}">WATCH</button></div>`).join('')}</div>`;
     body.querySelectorAll('.watch').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); spectate(games[+b.dataset.i]); }));
@@ -2854,7 +2854,7 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
   // Others see you as "IN GAME" while you play the computer, and the admin can find and watch the game
-  const bot = configured ? { level, mode, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
+  const bot = configured ? { level, mode, ot: mode === 'ot', ch: `bot-${crypto.randomUUID()}`, started: Date.now() } : null;
   if (bot) setMyStatus('game', { bot });
   const leftBot = () => { if (bot) setMyStatus('menu'); };
   // Tutorial: a coach card teaches every control. Leaving the game any way goes to the menu tour.
@@ -2872,7 +2872,6 @@ async function playAI(level = 'easy', gid = null, mode = 'full', { tutorial = fa
     mode: 'ai',
     tutorial: coach,
     watchChannel: bot && bot.ch,
-    onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
     showdown: mode === 'ot',
     gameMode: mode,
     aiLevel: level,
@@ -2914,14 +2913,13 @@ async function playDynasty(g) {
   const cpu = randomBotLook(meTeam.color);   // dynasty opponents get a random look every game too
   setScreen('<div class="game-root"></div>', 'black');
   const root = app.querySelector('.game-root');
-  const bot = configured ? { level: g.aiLevel, mode: 'full', ot: false, ch: `bot-${crypto.randomUUID()}`, started: Date.now(), s: [0, 0] } : null;
+  const bot = configured ? { level: g.aiLevel, mode: 'full', ot: false, ch: `bot-${crypto.randomUUID()}`, started: Date.now() } : null;
   if (bot) setMyStatus('game', { bot });
   const leftBot = () => { if (bot) setMyStatus('menu'); };
   const stageTag = g.stage === 'final' ? 'CHAMPIONSHIP' : g.stage === 'semi' ? 'PLAYOFFS' : 'SEASON';
   const h = startMatch(root, {
     mode: 'ai',
     watchChannel: bot && bot.ch,
-    onScore: (a, b) => { if (bot) { bot.s = [a, b]; setMyStatus('game', { bot: { ...bot } }); } },
     gameMode: 'full',
     aiLevel: g.aiLevel,
     aiGid: g.gid,
